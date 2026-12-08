@@ -80,7 +80,7 @@ What is gone:
 
 - Every stock sound, the sequencer and arpeggiator, the effects, projects, samples and the DX7 library, and all their screens.
 - **MIDI out.** The keys are not sent to DIN, USB or Bluetooth, and there is no thru or clock. The stock router did that for its tracks.
-- **The web tool's transfers.** Requests for projects, samples and DX7 banks are ignored, so after an update the workbench reports that sample initialization is incomplete; nothing has been written. The one request answered is the audio statistics (see "Measuring on a device"). Firmware updates do not go through the application, so M-VAVE's updater should still work; that is not yet confirmed.
+- **The web tool's transfers.** Requests for projects, samples and DX7 banks are ignored, so after an update the workbench reports that sample initialization is incomplete; nothing has been written. The one request answered is the audio statistics (see "Measuring on a device"). Firmware updates do not go through the application, and M-VAVE's updater still reaches the device: the install page connects to the Verbalizer-only build and offers the update.
 
 What to know:
 
@@ -194,7 +194,7 @@ The build still identifies itself as the official open V14 (`app/version.h` is u
 Checked on one FM-1, by ear and with `tools\fm1_stats.ps1`:
 
 - Both builds install from the page `Build.ps1 -Package` makes, start, and play from the keys. The combined build's stock sound plays as before.
-- In the Verbalizer-only build, four held keys and fast chords drop no audio blocks over several minutes. M-VAVE's library runs without its instrument being rendered, and USB MIDI and audio work.
+- In the Verbalizer-only build, four held keys and fast chords drop no audio blocks over several minutes. M-VAVE's library runs without its instrument being rendered, USB MIDI and audio work, and the install page still connects and offers an update.
 - In the combined build, three voices play cleanly; four crackle and the overrun count climbs.
 - The first combined build was silent, stock sound included: it ran all four tracts all the time and every block missed its deadline. The fixes, now in both builds: a tract that has settled is not run; the CORDIC chooses its direction with a sign mask instead of a branch the processor mispredicts half the time (fully unrolled where flash allows); and the Verbalizer renders after the block has been handed to the output, so it has the whole block to run in and cannot make the stock sound late.
 - The combined build tells the workbench the stock sample capacity (446,464 bytes), because the page accepts no other value. The device still refuses, before erasing anything, a bank that would reach the Verbalizer's sector. The page's built-in bank is 76 KB.
@@ -211,7 +211,7 @@ Checked on a PC:
 
 Not checked yet:
 
-- **Whether the updater works from the Verbalizer-only build.** Updates are handled by M-VAVE's library, not the code that was removed, so it should; until it has been seen, keep the RP2040 recovery route ready.
+- **A complete update away from the Verbalizer-only build.** The install page connects to it and offers the update, so the way back should work, but no update has been run from it yet. Keep the RP2040 recovery route ready until one has.
 - Bluetooth MIDI and audio, and DIN MIDI, on either build.
 - Whether SAVE works on real flash, and how long the audio stops for it.
 - Whether masking interrupts in the MIDI queue is the right lock on this processor.
