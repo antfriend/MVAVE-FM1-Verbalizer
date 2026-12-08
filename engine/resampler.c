@@ -11,7 +11,7 @@ VB_CODE size_t rs_input_needed(const resampler *rs, size_t out_count)
     return (rs->position + RS_DOWN * out_count) / RS_UP;
 }
 
-VB_CODE static int32_t clip32(int64_t v)
+VB_INLINE int32_t clip32(int64_t v)
 {
     if (v > INT32_MAX)
         return INT32_MAX;

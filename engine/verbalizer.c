@@ -168,7 +168,7 @@ VB_COLD_CODE static void scan(verbalizer *vb)
         }
     }
     for (i = 0; i < VB_VOICES; i++)
-        vt_settle(&vb->voice[i].vt);
+        vb->voice_quiet[i] = vt_settle(&vb->voice[i].vt);
 }
 
 VB_COLD_CODE void vb_init(verbalizer *vb)
@@ -420,8 +420,19 @@ VB_CODE void vb_render(verbalizer *vb, int32_t *out, size_t count)
             int64_t sum = 0;
             int v;
 
-            for (v = 0; v < VB_VOICES; v++)
-                sum += vt_tick(&vb->voice[v].vt);
+            /* A settled tract would only output zeros until a frame is
+             * queued, so it is not run. This is most of the time saved on
+             * the FM-1, where the tracts are the bulk of the audio work. */
+            for (v = 0; v < VB_VOICES; v++) {
+                vocal_tract *vt = &vb->voice[v].vt;
+
+                if (vb->voice_quiet[v]) {
+                    if (!vt->count)
+                        continue;
+                    vb->voice_quiet[v] = false; /* woken until the next scan */
+                }
+                sum += vt_tick(vt);
+            }
             out[i] = soft_clip(sum);
         }
         out += n;

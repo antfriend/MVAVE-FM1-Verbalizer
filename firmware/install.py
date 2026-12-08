@@ -112,8 +112,9 @@ def leave_out_extras(sdk):
     path = os.path.join(sdk, "app", "verbalizer", "vb_config.h")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("/* Written by install.py: the combined build's program image is full. */\n"
-                "#define VB_NO_EXTRAS 1\n")
-    print("wrote vb_config.h: added phonemes and words left out")
+                "#define VB_NO_EXTRAS 1\n"
+                "#define VB_SMALL_CODE 1\n")
+    print("wrote vb_config.h: added phonemes and words left out, small tract code")
 
 
 def trim_factory_bank(sdk):

@@ -16,10 +16,12 @@
 #include <stdint.h>
 
 /*
- * A build may put a vb_config.h beside the engine. The one setting so far:
+ * A build may put a vb_config.h beside the engine. Its settings:
  *
  *   #define VB_NO_EXTRAS 1   leave out the phonemes and words that were added
  *                            to the original instrument's (about 2 KB)
+ *   #define VB_SMALL_CODE 1  keep the tract's inner loop rolled up: smaller
+ *                            (about 1 KB) but slower
  */
 #if defined(__has_include)
 #if __has_include("vb_config.h")

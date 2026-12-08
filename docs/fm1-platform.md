@@ -58,7 +58,7 @@ The SDK exposes the user flash partition as raw 4 KB sectors with read, write an
 On a PC, with no device involved:
 
 - **The stock firmware builds.** The unmodified SDK builds its V14 firmware in a few seconds with the JieLi 2.5.3 toolchain. All 22 toolchain files match the hashes in the SDK's manifest.
-- **A firmware with the Verbalizer in it builds.** [firmware/](../firmware/README.md) adds the engine to the stock application, where it plays beside the stock instrument. It links, passes the SDK's checks and packages into an update file. It has not been run.
+- **A firmware with the Verbalizer in it builds.** [firmware/](../firmware/README.md) adds the engine to the stock application, where it plays beside the stock instrument. It links, passes the SDK's checks, packages into an update file and plays on a device, with time for three Verbalizer voices beside the stock instrument; the Verbalizer-only build plays four.
 - **The engine's code ends up where it must.** In the linked image all of it is in the RAM code section, and its disassembly shows no calls or jumps into flash.
 
 JieLi's installer refuses to run without the Code::Blocks editor installed. The toolchain files can instead be unpacked from the installer with `innoextract`; only the `pi32` folder is needed.

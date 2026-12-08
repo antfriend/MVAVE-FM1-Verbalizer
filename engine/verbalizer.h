@@ -55,6 +55,7 @@ typedef struct {
 
     vb_voice voice[VB_VOICES];
     int      voice_key[VB_VOICES];        /* last key each voice played */
+    bool     voice_quiet[VB_VOICES];      /* settled at the last scan: not rendered */
 
     uint8_t  key_state[VB_NUM_KEYS];
     uint8_t  key_velocity[VB_NUM_KEYS];

@@ -1,8 +1,8 @@
 diff --git a/app/board/audio.c b/app/board/audio.c
-index 26327aa..722df2d 100644
+index 26327aa..ed972dc 100644
 --- a/app/board/audio.c
 +++ b/app/board/audio.c
-@@ -3,6 +3,7 @@
+@@ -3,16 +3,21 @@
  #include "fm1_gpio.h"
  #include "fm1_engine_control.h"
  #include "audio_output.h"
@@ -10,7 +10,11 @@ index 26327aa..722df2d 100644
  #include <string.h>
  
  #define DMA_ALIGNED __attribute__((aligned(32)))
-@@ -13,6 +14,9 @@ static struct fm1_audio_stats statistics;
+ static int32_t receive[2][FM1_BLOCK_WORDS] DMA_ALIGNED;
+ static int32_t transmit[2][FM1_BLOCK_WORDS] DMA_ALIGNED;
+ static int32_t rendered[FM1_BLOCK_WORDS] DMA_ALIGNED;
++static int32_t verbalizer_pcm[FM1_BLOCK_WORDS] DMA_ALIGNED;
+ static struct fm1_audio_stats statistics;
  static uint32_t block_ticks, previous_tick;
  static uint8_t initialized, previous_valid;
  static volatile unsigned mute_depth;
@@ -20,7 +24,7 @@ index 26327aa..722df2d 100644
  
  static inline __attribute__((always_inline)) uint32_t elapsed(uint32_t start, uint32_t end)
  {
-@@ -39,11 +43,9 @@ FM1_AUDIO_CODE __attribute__((interrupt(""))) void fm1_audio_irq(void)
+@@ -39,11 +44,11 @@ FM1_AUDIO_CODE __attribute__((interrupt(""))) void fm1_audio_irq(void)
      if (interval < block_ticks - (block_ticks >> 3)) { ++statistics.short_intervals; return; }
      if (interval > block_ticks + (block_ticks >> 3)) { ++statistics.overruns; return; }
      half = fm1_audio_free_half();
@@ -30,12 +34,35 @@ index 26327aa..722df2d 100644
 -        return;
 -    }
 +    /* Verbalizer-only: the library's instrument is never rendered. The
-+     * Verbalizer is the whole sound; APP still mixes external audio. */
-+    fm1_verbalizer_render(rendered, FM1_BLOCK_FRAMES);
++     * Verbalizer is the whole sound; APP still mixes external audio. Its
++     * block was rendered by the previous interrupt, after that one's commit,
++     * so it has the whole block to run in rather than the commit window. */
++    for (unsigned i = 0; i < FM1_BLOCK_WORDS; ++i) rendered[i] = verbalizer_pcm[i];
      fm1_output_mix(rendered);
      uint32_t flags = fm1_audio_irq_save();
      if (fm1_audio_half_owned(half) &&
-@@ -82,6 +84,7 @@ void fm1_audio_resume(void)
+@@ -58,8 +63,10 @@ FM1_AUDIO_CODE __attribute__((interrupt(""))) void fm1_audio_irq(void)
+         fm1_audio_ack(pending);
+         if (pending & 1U) ++statistics.overruns;
+     }
++    fm1_verbalizer_render(verbalizer_pcm, FM1_BLOCK_FRAMES);
+     used = elapsed(start, FM1_AUDIO_TIMER_COUNT);
+-    if (used > statistics.peak_ticks) statistics.peak_ticks = used;
++    /* Skip start-up, when the Verbalizer builds its tables, so the peak is the running one. */
++    if (statistics.blocks >= 400U && used > statistics.peak_ticks) statistics.peak_ticks = used;
+     ++statistics.blocks;
+ }
+ void fm1_audio_suspend(void)
+@@ -68,6 +75,8 @@ void fm1_audio_suspend(void)
+     if (mute_depth++ == 0) {
+         for (unsigned half = 0; half < 2; ++half)
+             for (unsigned i = 0; i < FM1_BLOCK_WORDS; ++i) transmit[half][i] = 0;
++        /* Verbalizer build: drop the block held for the next interrupt too. */
++        for (unsigned i = 0; i < FM1_BLOCK_WORDS; ++i) verbalizer_pcm[i] = 0;
+         fm1_output_reset();
+         fm1_device_fence();
+     }
+@@ -82,6 +91,7 @@ void fm1_audio_resume(void)
  int fm1_audio_start(void)
  {
      if (initialized) return 0;
@@ -43,6 +70,19 @@ index 26327aa..722df2d 100644
      uint32_t clock = fm1_device_clock();
      if (!clock) return -1;
      block_ticks = (uint32_t)((uint64_t)clock * FM1_BLOCK_FRAMES / FM1_AUDIO_HARDWARE_RATE);
+@@ -110,6 +120,12 @@ int fm1_audio_start(void)
+     initialized = 1;
+     return 0;
+ }
++/* Verbalizer build: lets the stats request report the worst block since the
++ * previous request, so a test can compare playing with resting. */
++void fm1_audio_peak_reset(void)
++{
++    statistics.peak_ticks = 0;
++}
+ void fm1_audio_stats_read(struct fm1_audio_stats *out)
+ {
+     if (!out) return;
 diff --git a/app/instrument.h b/app/instrument.h
 index 9ff80f9..28891e8 100644
 --- a/app/instrument.h
@@ -64,7 +104,7 @@ index 9ff80f9..28891e8 100644
  int groove_storage_prepare(void);
  void groove_samples_init(void);
 diff --git a/web/engine/Simulator.c b/web/engine/Simulator.c
-index da571f2..a573179 100644
+index da571f2..7542c6a 100644
 --- a/web/engine/Simulator.c
 +++ b/web/engine/Simulator.c
 @@ -7,6 +7,7 @@
@@ -75,7 +115,15 @@ index da571f2..a573179 100644
  #include <string.h>
  #include <stdlib.h>
  
-@@ -358,7 +359,8 @@ EXPORT("sim_render") const float *sim_render(void)
+@@ -45,6 +46,7 @@ void fm1_engine_stats_read(struct fm1_engine_stats *stats)
+     stats->submitted = stats->completed = (uint32_t)(frames / FM1_BLOCK_FRAMES);
+ }
+ void fm1_control_request(void) {}
++void fm1_audio_peak_reset(void) {} /* Verbalizer build: the simulator keeps no peak */
+ void fm1_audio_stats_read(struct fm1_audio_stats *stats)
+ {
+     if (!stats) return;
+@@ -358,7 +360,8 @@ EXPORT("sim_render") const float *sim_render(void)
      while (midi_read != midi_write) {
          send(midi[midi_read].data, midi[midi_read].count); midi_read = (midi_read + 1) % MIDI_QUEUE;
      }

@@ -2,10 +2,10 @@
 
 This folder holds what turns M-VAVE's open FM-1 firmware into one with the Verbalizer in it. There are two builds:
 
-- **Combined**: the Verbalizer plays beside the stock instrument. This is the smaller step away from the stock firmware and the one to flash first.
-- **Verbalizer-only**: the Verbalizer is the whole instrument and the stock sound, sequencer and screens are gone. See "The Verbalizer-only build" below.
+- **Combined**: the Verbalizer plays beside the stock instrument. This is the smaller step away from the stock firmware. It has processor time for only three Verbalizer voices: a fourth drops audio blocks, heard as crackle.
+- **Verbalizer-only**: the Verbalizer is the whole instrument and the stock sound, sequencer and screens are gone. It plays all four voices cleanly. See "The Verbalizer-only build" below.
 
-Both compile, link, pass the SDK's checks and package into an update file. **Neither has ever been run on a device.**
+**Both have run on one FM-1.** "What has been checked" at the end says how far.
 
 ## What the combined build does
 
@@ -80,7 +80,7 @@ What is gone:
 
 - Every stock sound, the sequencer and arpeggiator, the effects, projects, samples and the DX7 library, and all their screens.
 - **MIDI out.** The keys are not sent to DIN, USB or Bluetooth, and there is no thru or clock. The stock router did that for its tracks.
-- **The web tool's transfers.** Requests for projects, samples and DX7 banks are ignored. Firmware updates do not go through the application, so M-VAVE's updater should still work; that is the first thing to confirm on a device.
+- **The web tool's transfers.** Requests for projects, samples and DX7 banks are ignored, so after an update the workbench reports that sample initialization is incomplete; nothing has been written. The one request answered is the audio statistics (see "Measuring on a device"). Firmware updates do not go through the application, so M-VAVE's updater should still work; that is not yet confirmed.
 
 What to know:
 
@@ -96,10 +96,10 @@ What to know:
 |---|---|---|
 | `fm1_verbalizer.c`, `fm1_verbalizer.h` | Glue between the SDK and the engine: a queue filled by the firmware's tasks, the render call for the audio interrupt, a set of knobs for each mode, and saving them to flash | MIT |
 | `fm1_verbalizer_ui.c`, `fm1_verbalizer_ui.h` | The Verbalizer page's contents: which control is on which encoder, how it steps and how its value reads. No drawing | MIT |
-| `fm1_open.patch` | Combined build: changes to six of M-VAVE's source files, five in the firmware (audio interrupt, MIDI router, factory bank, screen, flash layout) and one in the browser simulator | GPL-3.0, as a derivative of them |
+| `fm1_open.patch` | Combined build: changes to seven of M-VAVE's source files, six in the firmware (audio interrupt, MIDI router, factory bank, screen, flash layout, transfer protocol) and one in the browser simulator | GPL-3.0, as a derivative of them |
 | `fm1_open_only.patch` | Verbalizer-only build: changes to three of M-VAVE's files (audio interrupt, flash layout, browser simulator) | GPL-3.0, as a derivative of them |
 | `only/app/screen.c` | Verbalizer-only build: the screen and panel handling, cut down from M-VAVE's `app/screen.c` | GPL-3.0, as a derivative of it |
-| `only/app/project.c`, `midi_router.c`, `transfer.c` | Verbalizer-only build: the Bluetooth settings, MIDI in, and the empty entry points M-VAVE's library still calls | MIT |
+| `only/app/project.c`, `midi_router.c`, `transfer.c` | Verbalizer-only build: the Bluetooth settings, MIDI in, and the entry points M-VAVE's library still calls, which answer only the audio statistics request | MIT |
 | `only/web/engine/only_stubs.c` | Verbalizer-only build, browser only: answers for the simulator page's stock tabs | MIT |
 | `install.py` | Puts either build into an `fm1_open` checkout. For the combined build it also writes `vb_config.h`, which leaves the added words and phonemes out | MIT |
 
@@ -132,6 +132,37 @@ cd C:\git\fm1_open_only
 powershell -ExecutionPolicy Bypass -File sdk\Build.ps1 -FirmwareOnly -Toolchain C:\JL\pi32
 ```
 
+## Installing it on an FM-1
+
+M-VAVE's workbench website installs only M-VAVE's own builds. For your own, the SDK makes a copy of the workbench page with the firmware inside it:
+
+```
+set FM1_WASI_SDK=C:\git\fm1_open\build\tools\wasi-sdk-27.0-x86_64-windows
+powershell -ExecutionPolicy Bypass -File sdk\Build.ps1 -Package -Toolchain C:\JL\pi32 -SourceUrl <https URL of the matching source>
+```
+
+This writes `build\official-web\FM1-Official-Open-Source.html`. Open it in Chrome or Edge, allow MIDI, connect and update. It installs over any build with a different build ID, including an official V14 with the same version number, and it also carries the stock V15 firmware for going back. Close it afterwards: it holds the FM-1's MIDI port.
+
+The source URL is printed in the page's licence notice; a GPL build has to point at its source.
+
+Things seen on the first installs:
+
+- On the open firmware the FM-1 appears on USB as `USB-Midi` and `USB-Audio` (3654:7756), not the stock `FM-1 Midi` (4C4A:C755).
+- After installing the Verbalizer-only build the page says sample initialization is incomplete, because that build ignores the page's sample requests. Nothing has been written; it can be ignored.
+
+## Measuring on a device
+
+`tools\fm1_stats.ps1` in this repository asks a connected FM-1 for its audio counters over USB MIDI (close the workbench page first). Both builds answer command 19:
+
+| Counter | Meaning |
+|---|---|
+| `blocks` | audio blocks rendered, about 345 a second |
+| `overruns` | blocks dropped because the audio interrupt was late. **This is the one to watch**: each is a click. One is normal, at start-up. |
+| `short_intervals` | interrupts that came too soon and were skipped; also one at start-up |
+| `peak_ticks` | the longest interrupt since the last request, in 24 MHz ticks. **Not reliable on the device**: it reads longer than a whole block (69,659 ticks) while nothing is dropped. |
+
+To test a change, read the counters, play, and read them again: if `overruns` has not moved, nothing was dropped.
+
 ## Playing it in a browser
 
 The SDK can also compile the application to WebAssembly and wrap it in a page with the device's panel, screen and keys. The patch puts the Verbalizer into that build the same way as into the firmware, so the same glue and the same MIDI routing run there.
@@ -160,6 +191,14 @@ The build still identifies itself as the official open V14 (`app/version.h` is u
 
 ## What has been checked, and what has not
 
+Checked on one FM-1, by ear and with `tools\fm1_stats.ps1`:
+
+- Both builds install from the page `Build.ps1 -Package` makes, start, and play from the keys. The combined build's stock sound plays as before.
+- In the Verbalizer-only build, four held keys and fast chords drop no audio blocks over several minutes. M-VAVE's library runs without its instrument being rendered, and USB MIDI and audio work.
+- In the combined build, three voices play cleanly; four crackle and the overrun count climbs.
+- The first combined build was silent, stock sound included: it ran all four tracts all the time and every block missed its deadline. The fixes, now in both builds: a tract that has settled is not run; the CORDIC chooses its direction with a sign mask instead of a branch the processor mispredicts half the time (fully unrolled where flash allows); and the Verbalizer renders after the block has been handed to the output, so it has the whole block to run in and cannot make the stock sound late.
+- The combined build tells the workbench the stock sample capacity (446,464 bytes), because the page accepts no other value. The device still refuses, before erasing anything, a bank that would reach the Verbalizer's sector. The page's built-in bank is 76 KB.
+
 Checked on a PC:
 
 - The SDK's own build checks pass, including its checks on which code sits in RAM.
@@ -170,13 +209,10 @@ Checked on a PC:
 
 - For the Verbalizer-only build, in the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages and SAVE work; GLO opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone (`tests/web_only_smoke.mjs`).
 
-Not checked, because it needs a device:
+Not checked yet:
 
-- For the Verbalizer-only build: whether M-VAVE's library runs correctly when its instrument is never rendered, whether Bluetooth, USB and the updater behave as on the stock firmware, and whether the stripped application starts at all. The simulator does not contain the closed library, so none of this can be seen on a PC.
-
-- Whether saving works on real flash, and how long the audio stops for it. In the simulator flash is an array.
-
-- Whether it runs at all.
-- Whether there is processor time for four vocal tracts on top of the stock instrument. If not, the audio will break up; the stock firmware counts such overruns.
+- **Whether the updater works from the Verbalizer-only build.** Updates are handled by M-VAVE's library, not the code that was removed, so it should; until it has been seen, keep the RP2040 recovery route ready.
+- Bluetooth MIDI and audio, and DIN MIDI, on either build.
+- Whether SAVE works on real flash, and how long the audio stops for it.
 - Whether masking interrupts in the MIDI queue is the right lock on this processor.
-- Whether the first audio block, which builds the lookup tables, finishes in time. If it does not, one block is dropped at start-up.
+- How long the first audio block, which builds the lookup tables, takes. One block is dropped at start-up, probably this one.

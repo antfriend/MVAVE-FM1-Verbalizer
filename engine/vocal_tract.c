@@ -61,12 +61,19 @@ enum {
 #define TUNE      0x66920000u /* scale tuned to 110.00 Hz at gp = 100 */
 #define LFSR_TAPS 0x80061000u
 
+/* Unroll the cordic steps unless the build is short of program space. */
+#if defined(__clang__) && !defined(VB_SMALL_CODE)
+#define VT_UNROLL _Pragma("clang loop unroll(full)")
+#else
+#define VT_UNROLL
+#endif
+
 static const uint32_t cordic_delta[12] VB_DATA = {
     0x4B901476u, 0x27ECE16Du, 0x14444750u, 0x0A2C350Cu, 0x05175F85u, 0x028BD879u,
     0x0145F154u, 0x00A2F94Du, 0x00517CBBu, 0x0028BE60u, 0x00145F30u, 0x000A2F98u,
 };
 
-VB_CODE static uint32_t parity32(uint32_t v)
+VB_INLINE uint32_t parity32(uint32_t v)
 {
     v ^= v >> 16;
     v ^= v >> 8;
@@ -74,14 +81,14 @@ VB_CODE static uint32_t parity32(uint32_t v)
     return (0x6996u >> (v & 15)) & 1;
 }
 
-VB_CODE static uint32_t lfsr_next(uint32_t lfsr)
+VB_INLINE uint32_t lfsr_next(uint32_t lfsr)
 {
     return (lfsr << 1) | parity32(lfsr & LFSR_TAPS);
 }
 
 /* Antilog: top 4 bits of `log` are the whole part, the next 11 the fraction.
  * Returns 0x00010000..0xFFEA0000. */
-VB_CODE static uint32_t antilog(uint32_t log)
+VB_INLINE uint32_t antilog(uint32_t log)
 {
     return (0x10000u | vt_antilog_table[(log >> 17) & 0x7FF]) << (log >> 28);
 }
@@ -89,14 +96,14 @@ VB_CODE static uint32_t antilog(uint32_t log)
 /* Multiply: 15 top bits of unsigned `scale` by 17 top bits of signed `value`.
  * The original does this with 15 shift-and-add steps, which come to the same
  * 32-bit product. */
-VB_CODE static uint32_t mult(uint32_t scale, uint32_t value)
+VB_INLINE uint32_t mult(uint32_t scale, uint32_t value)
 {
     return (uint32_t)((int32_t)(scale >> 17) * ((int32_t)value >> 15));
 }
 
 /* Scaled sine: 15 top bits of `scale` times the sine of the 13 top bits of
  * `angle` (a full turn is 2^32). */
-VB_CODE static uint32_t sine(uint32_t scale, uint32_t angle)
+VB_INLINE uint32_t sine(uint32_t scale, uint32_t angle)
 {
     uint32_t a = angle >> 19;
     uint32_t i = a & 0x7FF;
@@ -130,32 +137,35 @@ VB_CODE static void cordic(uint32_t *px, uint32_t *py, uint32_t a)
     x -= y;
     y += t;
     a -= 0x80000000u;
-    c = a >> 31; /* set when the remaining angle is negative */
 
-    for (i = 1; i <= 13; i++) {
+    /* Each step turns towards the remaining angle. Which way is chosen with
+     * a sign mask rather than a branch: s is all ones when the remaining
+     * angle is negative, and (v ^ s) - s is then -v, otherwise v. The
+     * direction is effectively random, so a branch here is mispredicted half
+     * the time, which on the FM-1 roughly doubles the cost of the tract.
+     * Unrolled, every shift and angle step is a constant. */
+    VT_UNROLL
+    for (i = 1; i <= 12; i++) {
+        uint32_t s = 0u - (a >> 31);
         uint32_t dx = SAR(y, i);
         uint32_t dy = SAR(x, i);
 
-        if (c) {
-            x += dx;
-            y -= dy;
-            if (i <= 12)
-                a += cordic_delta[i - 1];
-        } else {
-            x -= dx;
-            y += dy;
-            if (i <= 12)
-                a -= cordic_delta[i - 1];
-        }
-        c = a >> 31;
+        x -= (dx ^ s) - s;
+        y += (dy ^ s) - s;
+        a -= (cordic_delta[i - 1] ^ s) - s;
     }
+    /* the last step leaves the angle alone */
+    c = 0u - (a >> 31);
+    t = SAR(y, 13);
+    y += (SAR(x, 13) ^ c) - c;
+    x -= (t ^ c) - c;
     *px = x;
     *py = y;
 }
 
 /* ---- saturating variants (vt_set_saturate) ------------------------------ */
 
-VB_CODE static uint32_t clamp32(int64_t v)
+VB_INLINE uint32_t clamp32(int64_t v)
 {
     if (v > INT32_MAX)
         v = INT32_MAX;
@@ -164,7 +174,7 @@ VB_CODE static uint32_t clamp32(int64_t v)
     return (uint32_t)(int32_t)v;
 }
 
-VB_CODE static uint32_t sat_add(uint32_t a, uint32_t b)
+VB_INLINE uint32_t sat_add(uint32_t a, uint32_t b)
 {
     return clamp32((int64_t)(int32_t)a + (int32_t)b);
 }
