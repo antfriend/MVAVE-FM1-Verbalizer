@@ -92,8 +92,8 @@ index 9ff80f9..28891e8 100644
   * New sample transfers stop before them. Larger legacy banks stay readable;
   * writes to overlapping extension storage are rejected before erasing Flash. */
 +/* Verbalizer-only build: the two sectors before the DX7 banks hold the
-+ * Verbalizer's knobs and the Bluetooth settings. The knobs are where the
-+ * combined build keeps them, so a saved sound survives a change of build. */
++ * Verbalizer's knobs and the Bluetooth settings. Both were the end of the
++ * stock sample area, which is two sectors shorter here. */
  enum { GROOVE_TUNING_OFFSET = GROOVE_FLASH_BYTES - 4096,
         GROOVE_LIBRARY_OFFSET = GROOVE_TUNING_OFFSET - 4 * 4096,
 -       GROOVE_SAMPLE_LIMIT = GROOVE_LIBRARY_OFFSET - GROOVE_SAMPLE_OFFSET };

@@ -30,7 +30,7 @@ A phoneme knob's value divided by 7 selects one of these. The formant columns ar
 
 ## Added consonants
 
-In the original, numbers 20–33 and 36 were all the same noise phoneme. Noise stays at 20; the other fourteen are now consonants, which use the tract's nasal branch, frication and breath. A build can leave them out (`VB_NO_EXTRAS`), and then they are noise again; the combined FM-1 firmware does.
+In the original, numbers 20–33 and 36 were all the same noise phoneme. Noise stays at 20; the other fourteen are now consonants, which use the tract's nasal branch, frication and breath. A build can leave them out (`VB_NO_EXTRAS`), and then they are noise again. The FM-1 firmware keeps them.
 
 | No. | Knob value | Phoneme | How it is made | f1 / f2 / f3 / f4 (Hz) |
 |---|---|---|---|---|

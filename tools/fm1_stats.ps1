@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: MIT
 # Ask a connected FM-1 for its audio counters over USB MIDI (Windows only).
 #
-#   powershell -ExecutionPolicy Bypass -File tools\fm1_stats.ps1 [-Commands 19,18,17] [-Repeat n] [-GapMs ms]
+#   powershell -ExecutionPolicy Bypass -File tools\fm1_stats.ps1 [-Commands 19] [-Repeat n] [-GapMs ms]
 #
 # Uses the firmware's transfer protocol: F0 7D 'F' 'M' 02 cmd token checksum F7.
-#   19  audio interrupt: blocks, short intervals, overruns, peak ticks (both builds)
-#   18  stock render timing, 17 stock engine counters (combined build only)
+#   19  audio interrupt: blocks, short intervals, overruns, peak ticks
 # Overruns is the number to watch: it goes up whenever a block of audio is
 # dropped, which is heard as a crackle. Peak ticks is not reliable on the
 # device (it reads longer than a block while nothing drops). Close the
 # workbench page first: it holds the MIDI port.
-param([int[]]$Commands = @(19, 18, 17), [int]$Repeat = 1, [int]$GapMs = 1000)
+param([int[]]$Commands = @(19), [int]$Repeat = 1, [int]$GapMs = 1000)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
@@ -114,8 +113,6 @@ foreach ($m in $replies) {
     $w = @(); for ($i = 1; $i + 3 -lt $d.Length + 0; $i += 4) { $w += [BitConverter]::ToUInt32($d, $i) }
     switch ($cmd) {
         19 { "cmd19 audio irq: status=$status blocks=$($w[0]) short_intervals=$($w[1]) overruns=$($w[2]) peak_ticks=$($w[3])" }
-        18 { "cmd18 render: status=$status render_ticks=$($w[0]) peak_ticks=$($w[1]) midi_ticks=$($w[2]) adapted=$($w[3]) overloads=$($w[4]) voice_capacity=$($w[5]) master_gain=$($w[6]) deadline_ticks=$($w[7])" }
-        17 { "cmd17 engine: status=$status submitted=$($w[0]) completed=$($w[1]) underruns=$($w[2]) midi_dropped=$($w[3])" }
         default { "cmd$cmd status=$status words=$($w -join ',')" }
     }
 }

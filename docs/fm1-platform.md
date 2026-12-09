@@ -58,7 +58,7 @@ The SDK exposes the user flash partition as raw 4 KB sectors with read, write an
 On a PC, with no device involved:
 
 - **The stock firmware builds.** The unmodified SDK builds its V14 firmware in a few seconds with the JieLi 2.5.3 toolchain. All 22 toolchain files match the hashes in the SDK's manifest.
-- **A firmware with the Verbalizer in it builds.** [firmware/](../firmware/README.md) adds the engine to the stock application, where it plays beside the stock instrument. It links, passes the SDK's checks, packages into an update file and plays on a device, with time for three Verbalizer voices beside the stock instrument; the Verbalizer-only build plays four.
+- **A firmware with the Verbalizer in it builds.** [firmware/](../firmware/README.md) replaces the stock instrument and its screens with the engine. It links, passes the SDK's checks, packages into an update file and plays four voices on a device. A first build that kept the stock instrument alongside had time for only three, and has been dropped.
 - **The engine's code ends up where it must.** In the linked image all of it is in the RAM code section, and its disassembly shows no calls or jumps into flash.
 
 JieLi's installer refuses to run without the Code::Blocks editor installed. The toolchain files can instead be unpacked from the installer with `innoextract`; only the `pi32` folder is needed.
@@ -75,7 +75,7 @@ The engine first added 18.9 KB. What brought it down:
 | Compile everything that does not run per sample for size (`VB_COLD_CODE`). | 2.2 KB |
 | Cut the stock DX7 factory bank from 128 voices to 16. | 9.1 KB |
 
-The last one takes something away from the stock instrument, and was only acceptable because this is a test build. Whatever comes next (screens, patch storage) needs room too, and the only large things the open application owns are its own screens (`app/screen.c`) and demo content. A finished Verbalizer firmware will have to replace those.
+That was for the first build, which kept the stock instrument; cutting its factory bank was only acceptable in a test build. The current firmware replaces the stock screens (`app/screen.c`) and the other stock sources instead, which leaves 63 KB free.
 
 RAM is not tight: the engine needs about 4 KB of working memory, 8 KB for the two tables and 9 KB of RAM-resident code and filter table, against 276 KB the stock firmware already uses.
 

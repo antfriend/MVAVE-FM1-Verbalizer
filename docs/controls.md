@@ -55,7 +55,7 @@ Each key says the chosen word at its pitch. The word ends on its own; holding th
 
 "blah" is the original's one word, and knob 0 did nothing in the original. The other sixteen are additions. In them the duration knob stretches the vowels and glides and leaves the consonants as they are, and each has a small rise or fall of pitch built in. They have been balanced for loudness and checked on spectrograms, but **not yet tuned by ear**: expect some to need work.
 
-A build can leave the additions out (`VB_NO_EXTRAS`, see `engine/vb_platform.h`); then "blah" is the only word. The combined FM-1 firmware does, for lack of room.
+A build can leave the additions out (`VB_NO_EXTRAS`, see `engine/vb_platform.h`); then "blah" is the only word. The FM-1 firmware keeps them.
 
 ## Formants mode
 

@@ -7,7 +7,7 @@
 //
 // The default path is ../fm1_open_only/build/web/simulator.wasm, which
 // tools\Build-Web.ps1 -LocalPreview writes in an fm1_open checkout after
-// `firmware/install.py --only` has been run on it.
+// `firmware/install.py` has been run on it.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
