@@ -186,6 +186,20 @@ Tests:
 - fm1_open is GPL-3.0 with an SDK linking exception, so the built firmware is GPL-3.0, and so are `firmware/fm1_open_only.patch` and `firmware/only/app/screen.c`, which modify M-VAVE's files. The rest of `firmware/` stays MIT. A distributed build must point at its source (the `-SourceUrl` of the install page).
 - CHIMERA is MIT. We borrow ideas, not code. If any of its code is ever copied in, carry its copyright notice.
 
+## Final steps (release)
+
+Both steps publish outside this repository, so do them only when Dan says the firmware is ready, and confirm with him before anything is sent. Before either:
+
+- An update back to stock has been run from the Verbalizer-only build, so the way back is proven.
+- `README.md` and `firmware/README.md` say what has and hasn't been checked on a device, and the install steps are current.
+- The source that matches the build is public, and the install page's `-SourceUrl` points at it (GPL-3.0 requires it).
+- The release has a build to download: the install page from `Build.ps1 -Package`, the `.fwsc` file, or both. Which one goes where: `TODO(verify)` with Dan.
+
+Then:
+
+1. **Update the antfriend website** (https://antfriend.github.io/) with the Verbalizer on the FM-1: what it is, a link to this repository, and the download. The site's repo and the page to change: `TODO(verify)` with Dan.
+2. **Publish to The Firmware Hub** at https://thefirmwarehub.com/submit/. Read the form before filling it in; what it asks for, and its terms, are `TODO(verify)`. Describe the firmware as unofficial, not affiliated with M-VAVE, and installed at the user's own risk, as the README does, and link the recovery notes.
+
 ## Open decisions (ask Dan; don't decide)
 
 - Stereo spatializer: keep it, or go mono.
