@@ -15,6 +15,7 @@ An earlier combined build, with the Verbalizer playing beside the stock instrume
 - **MASTER is the volume.** USB audio and Bluetooth audio from a computer or phone are still mixed into the output.
 - **PLAY sings the monks:** Chip Gracey's 2006 demo, a hymn in four parts, on the four voices, bass on the left to soprano on the right, with its own echo. The page shows each part's note and loudness, and PLAY lights up. PLAY again or any key (or MIDI note) stops it; it ends by itself after about 30 seconds. It does not change the knobs or the saved sound.
 - **REC sings Seven:** the same hymn with every note sung as the word "seven", the phrase Chip Gracey tuned the vocal tract on. Each sung word is longer than a voice's queue, so the parts drift apart as they did on the Propeller, and it runs about 75 seconds. The page title says SEVEN and REC lights up. PLAY or REC stops it, as does any key.
+- **The battery** shows as four bars beside the eye, on every page: green, amber at one bar, a red outline when nearly empty. Only "full" is measured so far; the lower steps are an estimate (see "Not checked yet").
 - **ARP opens the Bluetooth page** (ARP again goes back, and HOME or a page button opens that page). KNOB 1 turns Bluetooth on and off, KNOB 2 Bluetooth audio, KNOB 3 chooses whether the FM-1 is a Bluetooth MIDI device or host. PRESETS picks an action and SAVE confirms it, as on the stock page. These settings are stored a moment after they change.
 - **The screen is in green CRT colours.**
 - **The Toot Toot Engineering eye watches from the header.** A white eyeball with a red iris, the symbol of antfriend.github.io, sits right of the page title on every page. Its iris and pupil glance to a new spot every 1.5 to 3 seconds, and the screen repaints only that small square each time.
@@ -180,6 +181,8 @@ Checked on a PC:
 - In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages, the page buttons and SAVE work; ARP opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone (`tests/web_only_smoke.mjs`).
 
 Not checked yet:
+
+- **The battery icon's lower steps.** The raw reading (0..1023, from the battery divider) was 632-633 fully charged on battery and 636-637 with USB plugged in; the counters reply carries it (`battery_adc` in `tools/fm1_stats.ps1`). The thresholds for three, two, one and no bars (603, 580, 558, 527) assume the reading is proportional to the cell voltage. Check them by logging the reading until the FM-1 switches itself off, which also gives the battery life.
 
 - **The mono fallback on the device.** It has never been triggered there, because four stereo voices fit.
 - The FM-1 as the Bluetooth MIDI host (central), and DIN MIDI.
