@@ -197,8 +197,8 @@ What https://thefirmwarehub.com/submit/ asks of an FM-1 firmware (read 2026-12-1
 
 | Hub requirement | Where we are | To do |
 |---|---|---|
-| Open licence, complete source public | Firmware is GPL-3.0; this repo holds only the engine, glue and a patch against fm1_open | Decided 2026-12-10: the fork, antfriend/fm1_open (below) |
-| Source **in the submitted repository itself**, at the tag of each release ("an attached archive is fine as an extra, not instead") | The complete source is fm1_open `4c7496d` plus `firmware/`; it lives in Dan's `C:\git\fm1_open_only` checkout, branch `verbalizer-only` of antfriend/fm1_open. Committed locally 2026-12-10 (`97d1d54`, from `ebf6fdd` here), with its own README (M-VAVE's kept as `README.fm1_open.md`); pushed 2026-12-10. The fork is public; its default branch is still `main` (stock fm1_open) | **Decided: submit the fork.** This repo stays the development home. Per release: `install.py` into the fork, commit, tag, build the `.fwsc` from the tag, attach it to a release on the fork. Still to do, each with Dan's OK: make `verbalizer-only` the default branch, optionally rename the fork (e.g. `fm1-verbalizer`) |
+| Open licence, complete source public | Firmware is GPL-3.0; this repo holds only the engine, glue and a patch against fm1_open | Decided 2026-12-10: the fork, antfriend/fm1-verbalizer (below) |
+| Source **in the submitted repository itself**, at the tag of each release ("an attached archive is fine as an extra, not instead") | The complete source is fm1_open `4c7496d` plus `firmware/`; it lives in Dan's `C:\git\fm1_open_only` checkout, branch `verbalizer-only` of antfriend/fm1-verbalizer (renamed from antfriend/fm1_open, 2026-12-10). Committed locally 2026-12-10 (`97d1d54`, from `ebf6fdd` here), with its own README (M-VAVE's kept as `README.fm1_open.md`); pushed 2026-12-10. The fork is public, and `verbalizer-only` is its default branch (2026-12-10) | **Decided: submit the fork.** This repo stays the development home. Per release: `install.py` into the fork, commit, tag, build the `.fwsc` from the tag, attach it to a release on the fork. |
 | A GitHub release with the `.fwsc` attached; new releases are picked up within three hours | No releases or tags yet | Tag, build `build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc` from that tag, attach it |
 | An update identity, `FM-1_` number, used by no other firmware ("not the number of the firmware you started from") | We still carry M-VAVE's open firmware's `FM1_UPDATE_PRODUCT "FM-1_8000014"` in `app/version.h`. `Build.ps1` accepts only `FM-1_8` plus six digits. | Pick a free number with the hub's identity check on the submit page, set it in `fm1_open_only.patch`, rebuild, and check the install page still accepts it |
 | The update loader is in the package, so players can leave again | `Build.ps1` packs M-VAVE's `ota.bin` loader | `TODO(verify)`: confirm it is inside the `.fwsc` |
@@ -310,7 +310,7 @@ Describe the firmware everywhere as unofficial, not affiliated with M-VAVE, and 
 - Final knob pages, and whether Tract mode gets its own page set or replaces Formants on a shift layer.
 - Whether the "save formant creations as phonemes" feature uses fm1_open's flash storage (today one sector holds one saved set of knobs).
 - Licensing of the four-monk demo data (OBEX "Other").
-- For the hub (repository decided: the antfriend/fm1_open fork): the firmware's name, one-line description and update identity number; where players download it; whether to enter the VIBE Box Challenge.
+- For the hub (repository decided: the fork, antfriend/fm1-verbalizer): the firmware's name, one-line description and update identity number; where players download it; whether to enter the VIBE Box Challenge.
 
 ## References
 
