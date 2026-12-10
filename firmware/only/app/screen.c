@@ -166,7 +166,7 @@ static uint32_t ble_stage_since;
 static uint32_t health_at, health_dropped, health_dma;
 struct draw_cache {
     unsigned shown_page;
-    uint32_t title_cache, hint_cache, eye_cache;
+    uint32_t title_cache, hint_cache, eye_cache, battery_cache;
     uint32_t foot_cache[4], row_cache[8], tile_cache[8];
 };
 static struct draw_cache saved_cache, band_cache, *cache = &saved_cache;
@@ -334,6 +334,45 @@ static __attribute__((noinline)) void eye_draw(void)
                 : EYE_WHITE;
             paint_pixels[(row - paint_top) * stride + col - paint_x] = color;
         }
+}
+/* Battery: a small horizontal cell left of the eye, its right end tucked
+ * behind the eyeball (drawn first, so the eye covers it). Four bars.
+ * The panel gives the raw ADC reading of the battery divider (PB1), 0..1023;
+ * nothing in the SDK says what voltage or charge that is.
+ * TODO(verify): the thresholds below are placeholders until they are
+ * calibrated against readings from a real FM-1 (full, half, nearly empty).
+ * Whether a connected USB cable or charging shows in the reading is not known. */
+enum { BATTERY_X = 137, BATTERY_Y = 9, BATTERY_W = 22, BATTERY_H = 11, BATTERY_MARGIN = 6 };
+static const uint16_t battery_threshold[4] = {800, 840, 870, 900}; /* TODO(verify) */
+static uint32_t battery_avg, battery_at;  /* 16 x the mean ADC reading */
+static unsigned battery_level = 4;
+static void battery_read(unsigned adc, uint32_t now)
+{
+    unsigned first = !battery_avg;
+    if (first) battery_avg = adc * 16U + 1U;
+    else if (now - battery_at >= 100U) battery_avg = battery_avg - battery_avg / 16U + adc;
+    else return;
+    battery_at = now;
+    unsigned mean = battery_avg / 16U, level = 0;
+    while (level < 4 && mean >= battery_threshold[level]) ++level;
+    /* Hysteresis: move only when the reading is clearly past the boundary. */
+    if (first) { battery_level = level; return; }
+    if (level > battery_level && mean < battery_threshold[level - 1] + BATTERY_MARGIN) return;
+    if (level < battery_level && mean + BATTERY_MARGIN >= battery_threshold[battery_level - 1]) return;
+    battery_level = level;
+}
+unsigned groove_screen_battery(void) { return battery_avg / 16U; }
+static __attribute__((noinline)) void battery_draw(void)
+{
+    uint32_t sig = 0xba770000U | battery_level;
+    if (cache->battery_cache == sig) return;
+    cache->battery_cache = sig;
+    uint16_t edge = battery_level ? TEXT : EYE_RED;
+    uint16_t fill = battery_level > 1 ? GREEN : battery_level ? AMBER : EYE_RED;
+    paint_fill(BATTERY_X, BATTERY_Y, BATTERY_W, BATTERY_H, edge);
+    paint_fill(BATTERY_X + 1, BATTERY_Y + 1, BATTERY_W - 2, BATTERY_H - 2, BACK);
+    for (unsigned i = 0; i < battery_level; ++i)
+        paint_fill(BATTERY_X + 2 + i * 5, BATTERY_Y + 2, 4, BATTERY_H - 4, fill);
 }
 static void radio_line(unsigned slot, unsigned y, const char *value, uint16_t color)
 {
@@ -538,7 +577,7 @@ static void draw_page(void)
         cache->shown_page = page;
         paint_fill(0, 0, 240, 240, BACK);
         paint_fill(0, 29, 240, 1, PANEL);
-        cache->title_cache = cache->hint_cache = cache->eye_cache = ~0U;
+        cache->title_cache = cache->hint_cache = cache->eye_cache = cache->battery_cache = ~0U;
         memset(cache->foot_cache, 0xff, sizeof cache->foot_cache);
         memset(cache->row_cache, 0xff, sizeof cache->row_cache);
         memset(cache->tile_cache, 0xff, sizeof cache->tile_cache);
@@ -547,7 +586,8 @@ static void draw_page(void)
     if (page == BLE) draw_ble(&frame_ble);
     else if (demo_shown) monks_draw();
     else verbalizer_draw();
-    eye_draw(); /* last, so it is on top of the page's header */
+    battery_draw();
+    eye_draw(); /* last, so it is on top of the page's header and the battery */
 }
 static void draw(const struct fm1_ble_status *ble)
 {
@@ -725,6 +765,7 @@ void groove_screen_control(void)
     struct fm1_controls controls;
     fm1_controls_read(&controls);
     uint32_t now = fm1_millis(), pressed = controls.buttons & ~previous_buttons;
+    battery_read(controls.battery, now);
     /* MASTER is still the stock output level, applied in fm1_output_mix. */
     unsigned master_changed = groove_master_update(controls.knob);
     if (master_changed && (!notice || notice == master_notice || (int32_t)(now - notice_until) >= 0)) {

@@ -138,6 +138,11 @@ const FX = 2, SCL = 3, EDIT = 6, CRT_GREEN = 0x37e6;
 const green = () => new Uint16Array(c.memory.buffer, c.sim_pixels(), 57600).reduce((n, p) => n + (p === CRT_GREEN), 0);
 check('the screen is in CRT green', green() > 1000, `${green()} green pixels`);
 
+// The battery sits left of the eye: the simulator reads 900, four green bars.
+const batteryBars = () => { const p = new Uint16Array(c.memory.buffer, c.sim_pixels(), 57600); let n = 0;
+  for (let y = 9; y < 20; y++) for (let x = 137; x < 159; x++) n += p[y * 240 + x] === 0x07e0; return n; };
+check('the battery shows four bars', batteryBars() > 90, `${batteryBars()} bar pixels`);
+
 // The page buttons: HOME opens Words, and the top row FX, SCL, ENV, LFO,
 // EDIT, GLO opens Trigger, Sustain, Release and Formant 1-3. Each lights up
 // while its page shows. Nothing is stored for it.

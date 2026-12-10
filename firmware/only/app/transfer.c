@@ -10,8 +10,9 @@
  *
  *   F0 7D 'F' 'M' 02 cmd token-lo token-hi packed checksum F7
  *
- * The reply sets bit 6 of cmd and packs a status byte and four 32-bit words
- * (blocks, short intervals, overruns, peak ticks) LSB first into 7-bit bytes.
+ * The reply sets bit 6 of cmd and packs a status byte and five 32-bit words
+ * (blocks, short intervals, overruns, peak ticks, and the battery: the screen's
+ * smoothed ADC reading, 0..1023) LSB first into 7-bit bytes.
  * The checksum makes the sum from 7D through it zero modulo 128. Each reply
  * resets the peak, so it is the worst block since the previous request.
  *
@@ -21,8 +22,10 @@
 #include "instrument.h"
 
 void fm1_audio_peak_reset(void); /* board/audio.c */
+unsigned groove_screen_battery(void); /* screen.c */
 
-enum { STATS_COMMAND = 19, REQUEST_BYTES = 10, REPLY_BYTES = 30 };
+/* 21 data bytes pack into 24 seven-bit bytes, plus 8 of header, sum and F7. */
+enum { STATS_COMMAND = 19, REQUEST_BYTES = 10, REPLY_BYTES = 34 };
 
 /* Written by fm1_app_sysex, read by groove_transfer_poll on the control task. */
 static volatile uint8_t request_pending;
@@ -64,7 +67,7 @@ static void put32(uint8_t *p, uint32_t v)
 static void build_reply(void)
 {
     struct fm1_audio_stats stats;
-    uint8_t data[17];
+    uint8_t data[21];
     unsigned at = 8, i, bits = 0, sum = 0;
     uint32_t value = 0;
 
@@ -75,6 +78,7 @@ static void build_reply(void)
     put32(data + 5, stats.short_intervals);
     put32(data + 9, stats.overruns);
     put32(data + 13, stats.peak_ticks);
+    put32(data + 17, groove_screen_battery());
 
     reply[0] = 0xf0; reply[1] = 0x7d; reply[2] = 'F'; reply[3] = 'M'; reply[4] = 2;
     reply[5] = STATS_COMMAND | 64;

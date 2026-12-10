@@ -4,7 +4,8 @@
 #   powershell -ExecutionPolicy Bypass -File tools\fm1_stats.ps1 [-Commands 19] [-Repeat n] [-GapMs ms]
 #
 # Uses the firmware's transfer protocol: F0 7D 'F' 'M' 02 cmd token checksum F7.
-#   19  audio interrupt: blocks, short intervals, overruns, peak ticks
+#   19  audio interrupt: blocks, short intervals, overruns, peak ticks, and
+#       (newer builds) the battery's raw ADC reading, smoothed, 0..1023
 # Overruns is the number to watch: it goes up whenever a block of audio is
 # dropped, which is heard as a crackle. Peak ticks is not reliable on the
 # device (it reads longer than a block while nothing drops). Close the
@@ -112,7 +113,8 @@ foreach ($m in $replies) {
     $cmd = $m[5] -band 63; $d = Unpack $m; $status = $d[0]
     $w = @(); for ($i = 1; $i + 3 -lt $d.Length + 0; $i += 4) { $w += [BitConverter]::ToUInt32($d, $i) }
     switch ($cmd) {
-        19 { "cmd19 audio irq: status=$status blocks=$($w[0]) short_intervals=$($w[1]) overruns=$($w[2]) peak_ticks=$($w[3])" }
+        19 { $b = if ($w.Count -gt 4) { " battery_adc=$($w[4])" } else { "" }
+             "cmd19 audio irq: status=$status blocks=$($w[0]) short_intervals=$($w[1]) overruns=$($w[2]) peak_ticks=$($w[3])$b" }
         default { "cmd$cmd status=$status words=$($w -join ',')" }
     }
 }
