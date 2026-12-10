@@ -188,17 +188,59 @@ Tests:
 
 ## Final steps (release)
 
-Both steps publish outside this repository, so do them only when Dan says the firmware is ready, and confirm with him before anything is sent. Before either:
+Both steps publish outside this repository, so do them only when Dan says the firmware is ready, and confirm with him before anything is sent. Claude prepares files and text; Dan pushes the website and fills in and sends the hub's form. Never put Dan's email address or other personal details into anything Claude sends.
 
-- An update back to stock has been run from the Verbalizer-only build, so the way back is proven.
-- `README.md` and `firmware/README.md` say what has and hasn't been checked on a device, and the install steps are current.
-- The source that matches the build is public, and the install page's `-SourceUrl` points at it (GPL-3.0 requires it).
-- The release has a build to download: the install page from `Build.ps1 -Package`, the `.fwsc` file, or both. Which one goes where: `TODO(verify)` with Dan.
+### 1. Meet The Firmware Hub's requirements
 
-Then:
+What https://thefirmwarehub.com/submit/ asks of an FM-1 firmware (read 2026-12-10; read it again before submitting, and also `/lab/rules/`, `/kb/`, `/licences/` and `/fmhub.md` there, which have not been read yet), and where this project stands:
 
-1. **Update the antfriend website** (https://antfriend.github.io/) with the Verbalizer on the FM-1: what it is, a link to this repository, and the download. The site's repo and the page to change: `TODO(verify)` with Dan.
-2. **Publish to The Firmware Hub** at https://thefirmwarehub.com/submit/. Read the form before filling it in; what it asks for, and its terms, are `TODO(verify)`. Describe the firmware as unofficial, not affiliated with M-VAVE, and installed at the user's own risk, as the README does, and link the recovery notes.
+| Hub requirement | Where we are | To do |
+|---|---|---|
+| Open licence, complete source public | Firmware is GPL-3.0; this repo holds only the engine, glue and a patch against fm1_open | Decide which repository is submitted (below) |
+| Source **in the submitted repository itself**, at the tag of each release ("an attached archive is fine as an extra, not instead") | The complete source is fm1_open `4c7496d` plus `firmware/`; it lives in Dan's `C:\git\fm1_open_only` checkout (branch `verbalizer-only` of antfriend/fm1_open), uncommitted | Either submit the fork with the full tree committed and tagged, or vendor the full source here. Decision for Dan. |
+| A GitHub release with the `.fwsc` attached; new releases are picked up within three hours | No releases or tags yet | Tag, build `build\dx7\generated\FM1_OFFICIAL_OPEN.fwsc` from that tag, attach it |
+| An update identity, `FM-1_` number, used by no other firmware ("not the number of the firmware you started from") | We still carry M-VAVE's open firmware's `FM1_UPDATE_PRODUCT "FM-1_8000014"` in `app/version.h`. `Build.ps1` accepts only `FM-1_8` plus six digits. | Pick a free number with the hub's identity check on the submit page, set it in `fm1_open_only.patch`, rebuild, and check the install page still accepts it |
+| The update loader is in the package, so players can leave again | `Build.ps1` packs M-VAVE's `ota.bin` loader | `TODO(verify)`: confirm it is inside the `.fwsc` |
+| Tested on a real FM-1: installed from V15 **and** from another firmware, and leaving it again works. An emulator run is "not enough"; untested firmware is not listed. | Installed over open V14 and over the old combined build; the page connects to it and offers an update | Install from stock V15; update from the Verbalizer back to V15 (and back again). Record both in `firmware/README.md`. |
+| Units sold since autumn 2026 have a UC25HQ80 flash (JEDEC 0xB36014); firmware that checks only 0x856014 must accept both | Flash access is in M-VAVE's SDK and closed library | `TODO(verify)`: whether V14 `4c7496d` accepts 0xB36014, and which chip Dan's unit has |
+| `fmhub.json` in the repository root (fields below) | None | Write it in the submitted repository |
+| Sounds: if the repository or package contains `.wav`, `.aif`, `.flac`, `.mp3`, `.ogg`, `.syx` or `.sf2`, `fmhub.json` needs a `sounds` line, and the form a checkbox | No such files in this repo. The image links M-VAVE's closed library, which may hold the stock sounds. | `TODO(verify)` with Dan before ticking or leaving it out |
+| Names and links must be the submitter's own | | Use Dan's name and repositories only |
+
+`fmhub.json` fields, per the page: `what` (required, up to 300 characters, no HTML, code or links); `displayname` (optional, at most 40); `author` (optional, at most 60); `kinds` (one of synth, groove, drums, chords, tracker, other: this is `synth`); `video` (optional: YouTube, Vimeo or .mp4); `play`, `editor`, `cheat` (optional links to a web page or PDF: `docs/controls.md` could serve as `cheat`); `image` (a path in the repo, square, 240×240 to 1024×1024, PNG, WebP or JPEG, at most 300 KB; a capture of the Verbalizer page from the simulator would fit); `color` (optional `#RRGGBB`, a very dark one is refused); `sounds` (only if sounds are carried); and after the confirmation mail, `"verify": "hub-<code>"`. The page asks to keep it friendly: no advertising, nothing hostile.
+
+### 2. Update the antfriend website
+
+The page is `verbalizer/index.html` in Dan's site repo (`C:\Users\antfr\Documents\GitHub\antfriend.github.io`, https://antfriend.github.io/verbalizer/). It is the install page from `Build.ps1 -Package`, so the site already offers the firmware to anyone who opens it.
+
+- Rebuild it from the release tag, with `-SourceUrl` pointing at that tag's source, and copy it over `verbalizer/index.html`.
+- Put back Dan's change: `<link rel="icon" type="image/svg+xml" href="toot-toot-eye.svg">` in the head (commit `78d857d` there). A fresh build drops it.
+- Point the home page's verbalizer card, and the README here, at the release and the hub listing once it exists.
+- Commit in the site repo; Dan pushes.
+
+### 3. Submit to The Firmware Hub
+
+The form is on the page itself; there is no file upload. Sending it again for the same repository updates the submission. After sending, Dan opens the confirmation link in the hub's mail; only then does the check start. Then add the `verify` code to `fmhub.json` and push. The hub's owner, Sven, reviews every firmware by hand.
+
+| Form field | Our answer |
+|---|---|
+| For which device? | M-VAVE FM-1 |
+| Its source | Open source: the source on GitHub |
+| Where players get it | The GitHub release page, or https://antfriend.github.io/verbalizer/: Dan decides |
+| What it is, in one line | Draft: "The Verbalizer: a four-voice vocal-tract synth that speaks phonemes and words from the keys, ported from the Propeller original." Dan decides. |
+| Free or commercial? | Free |
+| Repository | The repository chosen in step 1 |
+| Name of the firmware | Dan decides (e.g. "Verbalizer") |
+| Your name, as it should appear | Dan fills in |
+| Your address | Dan fills in. Claude never types or stores it. |
+| Which VIBE features does it use? | None (VIBE is another device); `TODO(verify)` whether the field appears for the FM-1 |
+| Enter the VIBE Box Challenge | Dan decides, after reading `/lab/rules/` |
+| "I installed this release on a real FM-1, and leaving it again works" | Tick only after the step 1 tests have passed on that exact release |
+| How you tested it | From stock V15 and from M-VAVE's open V14 to the Verbalizer, and back to V15: fill in what was really done |
+| Sounds checkbox | Only if step 1 found that the package carries sounds, and Dan may share them |
+| Anything Sven should know (optional) | Built on M-VAVE's fm1_open V14 (GPL-3.0 with the SDK linking exception); a bit-exact C port of Chip Gracey's VocalTract (MIT); Verbalizer-only, so no stock sounds or sequencer; four voices; the FM-1 screen shows the Toot Toot Engineering eye |
+
+Describe the firmware everywhere as unofficial, not affiliated with M-VAVE, and installed at the user's own risk, as the README and the hub's own footer do, and link the recovery notes.
 
 ## Open decisions (ask Dan; don't decide)
 
@@ -207,6 +249,7 @@ Then:
 - Whether the "save formant creations as phonemes" feature uses fm1_open's flash storage (today one sector holds one saved set of knobs).
 - Licensing of the four-monk demo data (OBEX "Other").
 - Which button starts the demo, if Play is taken or doesn't exist under that name.
+- For the hub: which repository holds the complete source (the antfriend/fm1_open fork, or the full tree vendored here); the firmware's name, one-line description and update identity number; where players download it; whether to enter the VIBE Box Challenge.
 
 ## References
 
