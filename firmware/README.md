@@ -163,6 +163,7 @@ Checked on one FM-1, by ear and with `tools\fm1_stats.ps1`:
 - **The singing monks, 2026-12-10:** PLAY sang the whole demo cleanly, and PLAY or a key stopped it. Over 7.4 minutes of that and normal play `overruns` stayed at the start-up 1, so four voices plus the spatializer all the time fit.
 - **Seven, 2026-12-10:** REC sang it cleanly to the end, and PLAY or a key stopped it. Logged every 3 seconds through the test, `blocks` rose at exactly real time and `overruns` stayed at 1. (An earlier check with only two reads showed fewer blocks than the test could have taken, as if the device had restarted unseen; it did not happen again while logged and is not explained.)
 - **Page buttons, 2026-12-10:** HOME and the top row FX, SCL, ENV, LFO, EDIT and GLO open their pages and light up, ARP opens the Bluetooth page, FX leaves the colours alone, and the word "seven" plays. `overruns` stayed at 1 throughout (logged every 3 seconds).
+- **Back to stock, 2026-12-10:** from this build (`338708b`), the install page's Device update tab, Recovery & force update, Restore original V15, installed M-VAVE's V15 and its 128 factory voices. The FM-1 came back as stock firmware (USB 4C4A:C755 "FM-1 Midi") and plays.
 - Getting there took three fixes, made when the first build on a device ran all four tracts all the time and missed every block's deadline: a tract that has settled is not run; the CORDIC chooses its direction with a sign mask instead of a branch the processor mispredicts half the time (fully unrolled where flash allows); and the Verbalizer renders after the block has been handed to the output, so it has the whole block to run in.
 
 Checked on a PC:
@@ -176,7 +177,6 @@ Checked on a PC:
 Not checked yet:
 
 - **The mono fallback on the device.** It has never been triggered there, because four stereo voices fit.
-- **A complete update away from this build.** The install page connects to it and offers the update, so the way back should work, but no update has been run from it yet. Keep the RP2040 recovery route ready until one has.
 - Bluetooth MIDI and audio, and DIN MIDI.
 - Whether SAVE works on real flash, and how long the audio stops for it.
 - Whether masking interrupts in the MIDI queue is the right lock on this processor.
