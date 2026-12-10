@@ -1,21 +1,25 @@
 #!/usr/bin/env python3
-"""Reference renderer: runs the ORIGINAL VocalTract.spin assembly, instruction by instruction.
+"""Reference renderer: runs the ORIGINAL Propeller assembly, instruction by instruction.
 
-This is the ground truth the C port in engine/vocal_tract.c is checked against.
-It assembles the DAT section of Chip Gracey's VocalTract.spin into a small
-Propeller cog model (512 registers, self-modifying code and all), re-implements
-only the tiny Spin method `go`, and plays a .vts script through it.
+This is the ground truth the C ports in engine/vocal_tract.c and
+engine/spatializer.c are checked against. It assembles the DAT section of
+Chip Gracey's VocalTract.spin or StereoSpatializer.spin into a small Propeller
+cog model (512 registers, self-modifying code and all), re-implements only the
+little Spin they need, and plays a script through it.
 
-VocalTract.spin is not stored in this repository. Get it from
-https://github.com/antfriend/Verbalizer and pass its path:
+The Spin files are not stored in this repository. Get them from
+https://github.com/antfriend/Verbalizer and pass their paths:
 
     python tools/pasm_ref.py --spin path/to/VocalTract.spin tests/golden/vowel.vts
-    python tools/pasm_ref.py --spin path/to/VocalTract.spin --update tests/golden
+    python tools/pasm_ref.py --spatializer path/to/StereoSpatializer.spin tests/golden/pan.vss
+    python tools/pasm_ref.py --spin path/to/VocalTract.spin \\
+        --spatializer path/to/StereoSpatializer.spin --update tests/golden
 
-With --update, every *.vts in the directory is rendered and hashes.txt is
-rewritten. The C test suite compares its own renders against that file.
+With --update, every *.vts and *.vss in the directory is rendered and
+hashes.txt is rewritten. The C test suite compares its own renders against
+that file.
 
-Script format (.vts), one command per line, '#' starts a comment:
+Tract script format (.vts), one command per line, '#' starts a comment:
 
     set ga=30 gp=100 f1=40   stage tract parameters (0..255); they persist
     go 100                   queue a frame gliding to the staged values over 100 steps
@@ -25,6 +29,23 @@ Script format (.vts), one command per line, '#' starts a comment:
 
 `go` blocks while all eight frame buffers are in use, rendering samples as it
 waits, exactly like the Spin method.
+
+Spatializer script format (.vss). Each of the four inputs is fed from a
+simple integer generator, recomputed once per sample period before the cog
+runs it, so the C test can feed exactly the same numbers:
+
+    size 4096                buffer size in longs (16..4096); before the first run
+    in 0 saw 300000 2        input 0: phase += 300000 each sample, sample = phase >> 2
+                             (phase as a signed 32-bit value, arithmetic shift)
+    in 1 noise 12345 3       input 1: xorshift32 from seed 12345, sample = x >> 3
+    in 2 off                 input 2: pointer 0, disabled (the default)
+    angle 0 0                angle word (0..32768..65535 = left..centre..right)
+    depth 1 4000             depth word (0..65535 = near..far)
+    knobs 0b001011110110     %NNN_XXX_PPP_DDD
+    run 4000                 render 4000 sample periods (20 kHz)
+
+The output is the `samples` long the cog writes each period: left in the top
+word, right in the bottom word.
 """
 import argparse
 import glob
@@ -48,6 +69,10 @@ OPS = {
     "movs": ("movs", 1), "movd": ("movd", 1), "djnz": ("djnz", 1),
     "jmpret": ("jmpret", 1), "rdbyte": ("rdbyte", 1), "rdword": ("rdword", 1),
     "rdlong": ("rdlong", 1), "wrlong": ("wrlong", 0), "waitcnt": ("waitcnt", 1),
+    # used by StereoSpatializer
+    "abs": ("abs", 1), "muxc": ("muxc", 1), "muxnz": ("muxnz", 1), "rol": ("rol", 1),
+    "ror": ("ror", 1), "max": ("max", 1), "mins": ("mins", 1), "xor": ("xor", 1),
+    "cmpsub": ("cmpsub", 1), "cmp": ("sub", 0), "wrword": ("wrword", 0),
 }
 OP_NAMES = sorted(set(v[0] for v in OPS.values()))
 OP_CODE = {name: i for i, name in enumerate(OP_NAMES)}
@@ -119,6 +144,7 @@ class Assembler:
 
     def expr(self, text, scope):
         text = re.sub(r"\$([0-9A-Fa-f_]+)", lambda m: "0x" + m.group(1).replace("_", ""), text)
+        text = re.sub(r"%([01_]+)", lambda m: "0b" + m.group(1).replace("_", ""), text)
         text = re.sub(r":(\w+)", lambda m: self.local(scope, ":" + m.group(1)), text)
         return int(eval(text, {"__builtins__": {}}, self.symbols)) & M32
 
@@ -174,13 +200,24 @@ def parity(v):
     return bin(v).count("1") & 1
 
 
-class Cog:
-    PAR = 0x1000  # hub address of the Spin object's `attenuation` long
+def rol(v, n):
+    n &= 31
+    return ((v << n) | (v >> (32 - n))) & M32 if n else v
 
-    def __init__(self, spin_path):
-        asm = Assembler(read_spin(spin_path))
-        self.reg = asm.assemble()
+
+class CogBase:
+    """One cog running a DAT program, with a 64 KB hub holding the ROM tables.
+
+    PAR is the cog's `par` register; every wrlong to CAPTURE is recorded as
+    an output sample."""
+    PAR = 0x1000
+    CAPTURE = 0x1000
+
+    def __init__(self, text):
+        self.reg = Assembler(text).assemble()
         self.hub = bytearray(0x10000)
+        for i, v in enumerate(gen_tables.log_table()):
+            struct.pack_into("<H", self.hub, 0xC000 + 2 * i, v)
         for i, v in enumerate(gen_tables.antilog_table()):
             struct.pack_into("<H", self.hub, 0xD000 + 2 * i, v)
         for i, v in enumerate(gen_tables.sine_table()):
@@ -189,11 +226,6 @@ class Cog:
         self.pc = 0
         self.c = self.z = 0
         self.samples = []
-        self.index = 0   # Spin `index`, in frames
-        self.pace = 100
-        self.frames = self.PAR + 8 * 4
-        # run the initialisation code up to the first waitcnt
-        self._run_to_waitcnt()
 
     # hub access
     def rd(self, addr, size):
@@ -203,6 +235,10 @@ class Cog:
     def wr_long(self, addr, value):
         addr &= 0xFFFC
         struct.pack_into("<I", self.hub, addr, value & M32)
+
+    def wr_word(self, addr, value):
+        addr &= 0xFFFE
+        struct.pack_into("<H", self.hub, addr, value & 0xFFFF)
 
     def _step(self):
         """Execute one instruction. Returns True if it was a waitcnt."""
@@ -270,10 +306,36 @@ class Cog:
             res = self.rd(s, 4)
         elif op == "wrlong":
             self.wr_long(s, d)
-            if (s & 0xFFFC) == self.PAR + 4:
+            if (s & 0xFFFC) == self.CAPTURE:
                 self.samples.append(d)
+        elif op == "wrword":
+            self.wr_word(s, d)
         elif op == "waitcnt":
             res = (d + s) & M32
+        elif op == "abs":
+            res, c = (-s) & M32 if s >> 31 else s, s >> 31
+        elif op == "muxc":
+            res = (d & ~s) | (s if self.c else 0)
+            c = parity(res)
+        elif op == "muxnz":
+            res = (d & ~s) | (0 if self.z else s)
+            c = parity(res)
+        elif op == "xor":
+            res = d ^ s
+            c = parity(res)
+        elif op == "rol":
+            res, c = rol(d, s), d >> 31
+        elif op == "ror":
+            res, c = rol(d, 32 - (s & 31)), d & 1
+        elif op == "max":   # unsigned: D = min(D, S)
+            res, c = min(d, s), int(d < s)
+        elif op == "mins":  # signed: D = max(D, S)
+            sd = d - (1 << 32) if d >> 31 else d
+            ss = s - (1 << 32) if s >> 31 else s
+            res, c = (s if sd < ss else d), int(sd < ss)
+        elif op == "cmpsub":
+            c = int(d >= s)
+            res = (d - s) & M32 if c else d
         if wr:
             self.reg[di] = res
         if wz:
@@ -295,6 +357,20 @@ class Cog:
         for _ in range(n):
             self._step()            # the waitcnt itself
             self._run_to_waitcnt()  # one full pass of the sample loop
+
+
+class Cog(CogBase):
+    """VocalTract. PAR is the Spin object's `attenuation` long; the sample is
+    the long after it."""
+    CAPTURE = CogBase.PAR + 4
+
+    def __init__(self, spin_path):
+        super().__init__(read_spin(spin_path))
+        self.index = 0   # Spin `index`, in frames
+        self.pace = 100
+        self.frames = self.PAR + 8 * 4
+        # run the initialisation code up to the first waitcnt
+        self._run_to_waitcnt()
 
     # Spin-side methods
     def set_attenuation(self, level):
@@ -334,6 +410,111 @@ def play_script(cog, path):
     return cog.samples
 
 
+class SpatialCog(CogBase):
+    """StereoSpatializer. PAR is the Spin object's `samples` long, which the cog
+    writes every period. The three longs before it are start()'s arguments; the
+    five after it are the pin registers (left at 0: no pins) and the period."""
+    SETTINGS = 0x2000  # the parent's word input[4], angle[4], depth[4], knobs
+    INPUTS = 0x2100    # the four longs the input words point at
+    BUFFER = 0x3000    # up to 4096 longs, so it ends below the ROM tables
+
+    def __init__(self, spin_path, size):
+        super().__init__(read_spin(spin_path))
+        if not 16 <= size <= 4096:
+            raise ValueError("buffer size must be 16..4096 longs")
+        self.wr_long(self.PAR - 12, self.SETTINGS)
+        self.wr_long(self.PAR - 8, self.BUFFER)
+        self.wr_long(self.PAR - 4, size)
+        self.wr_long(self.PAR + 20, 4000)  # cnt_ = clkfreq / 20_000 at 80 MHz
+        self._run_to_waitcnt()
+
+    def set_input(self, ch, on):
+        self.wr_word(self.SETTINGS + 2 * ch, self.INPUTS + 4 * ch if on else 0)
+
+    def set_angle(self, ch, value):
+        self.wr_word(self.SETTINGS + 8 + 2 * ch, value)
+
+    def set_depth(self, ch, value):
+        self.wr_word(self.SETTINGS + 16 + 2 * ch, value)
+
+    def set_knobs(self, value):
+        self.wr_word(self.SETTINGS + 24, value)
+
+    def feed(self, values):
+        for ch, v in enumerate(values):
+            self.wr_long(self.INPUTS + 4 * ch, v)
+
+
+class Generator:
+    """Integer test signals for the spatializer's inputs (see the .vss format)."""
+
+    def __init__(self, kind, value, shift):
+        if kind not in ("saw", "noise"):
+            raise ValueError("unknown input kind %r" % kind)
+        if kind == "noise" and not value & M32:
+            raise ValueError("noise seed must not be 0")
+        self.kind, self.shift = kind, shift
+        self.state = 0 if kind == "saw" else value & M32
+        self.inc = value & M32
+
+    def next(self):
+        if self.kind == "saw":
+            v = self.state
+            self.state = (self.state + self.inc) & M32
+        else:
+            x = self.state
+            x ^= (x << 13) & M32
+            x ^= x >> 17
+            x ^= (x << 5) & M32
+            self.state = v = x
+        return sar(v, self.shift)
+
+
+def play_spatial(spin_path, path):
+    size, cog = 4096, None
+    gens = [None] * 4
+    for raw in open(path):
+        line = raw.split("#")[0].split()
+        if not line:
+            continue
+        cmd, args = line[0], line[1:]
+        if cmd == "size":
+            if cog:
+                raise ValueError("%s: size must come first" % path)
+            size = int(args[0], 0)
+            continue
+        if cog is None:
+            cog = SpatialCog(spin_path, size)
+        if cmd == "in":
+            ch = int(args[0])
+            gens[ch] = None if args[1] == "off" else \
+                Generator(args[1], int(args[2], 0), int(args[3], 0))
+            cog.set_input(ch, gens[ch] is not None)
+        elif cmd == "angle":
+            cog.set_angle(int(args[0]), int(args[1], 0))
+        elif cmd == "depth":
+            cog.set_depth(int(args[0]), int(args[1], 0))
+        elif cmd == "knobs":
+            cog.set_knobs(int(args[0], 0))
+        elif cmd == "run":
+            for _ in range(int(args[0], 0)):
+                cog.feed([g.next() if g else 0 for g in gens])
+                cog.run(1)
+        else:
+            raise ValueError("%s: unknown command %r" % (path, cmd))
+    return cog.samples if cog else []
+
+
+def render(args, path):
+    if path.endswith(".vss"):
+        if not args.spatializer:
+            raise SystemExit("%s needs --spatializer" % path)
+        return play_spatial(args.spatializer, path)
+    if not args.spin:
+        raise SystemExit("%s needs --spin" % path)
+    return play_script(Cog(args.spin), path)
+
+
 def fnv1a64(samples):
     h = 0xCBF29CE484222325
     for s in samples:
@@ -344,17 +525,21 @@ def fnv1a64(samples):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--spin", required=True, help="path to the original VocalTract.spin")
+    ap.add_argument("--spin", help="path to the original VocalTract.spin (for .vts)")
+    ap.add_argument("--spatializer",
+                    help="path to the original StereoSpatializer.spin (for .vss)")
     ap.add_argument("--update", action="store_true",
                     help="treat the argument as a directory and rewrite its hashes.txt")
     ap.add_argument("--raw", help="also write the samples as raw little-endian int32")
-    ap.add_argument("target", help="a .vts script, or a directory with --update")
+    ap.add_argument("target", help="a .vts or .vss script, or a directory with --update")
     args = ap.parse_args()
 
     if args.update:
         rows = []
-        for path in sorted(glob.glob(os.path.join(args.target, "*.vts"))):
-            samples = play_script(Cog(args.spin), path)
+        paths = glob.glob(os.path.join(args.target, "*.vts")) + \
+            glob.glob(os.path.join(args.target, "*.vss"))
+        for path in sorted(paths, key=os.path.basename):
+            samples = render(args, path)
             name = os.path.splitext(os.path.basename(path))[0]
             rows.append("%s %d %016x" % (name, len(samples), fnv1a64(samples)))
             print(rows[-1])
@@ -363,7 +548,7 @@ def main():
             f.write("\n".join(rows) + "\n")
         return
 
-    samples = play_script(Cog(args.spin), args.target)
+    samples = render(args, args.target)
     print("%d %016x" % (len(samples), fnv1a64(samples)))
     if args.raw:
         with open(args.raw, "wb") as f:

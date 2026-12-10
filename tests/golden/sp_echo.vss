@@ -1,0 +1,25 @@
+# Spatializer: echoes through a small buffer, so they come round often.
+# Covers buffer wrap at the last long, the depth clamp, loud inputs whose
+# 16-bit sums wrap, a full-scale input (0x80000000), and turning inputs off.
+size 64
+in 0 saw 4294967 0
+in 1 noise 99 1
+in 2 saw 3000000 1
+in 3 noise 7 2
+angle 0 0
+angle 1 65535
+angle 2 32768
+angle 3 40000
+depth 0 1
+depth 1 500
+depth 2 3000
+depth 3 65535
+knobs 0b111111111000
+run 2000
+knobs 0b001100111111
+in 1 off
+run 1500
+in 0 off
+in 2 off
+in 3 off
+run 800

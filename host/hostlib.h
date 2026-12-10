@@ -32,4 +32,11 @@ bool wav_write(const char *path, const samples *s, unsigned sample_rate);
  */
 bool vts_play(const char *path, samples *out, char *err, size_t err_size);
 
+/*
+ * Play a .vss spatializer script (format described in tools/pasm_ref.py)
+ * through the spatializer, appending one sample per period: the output pair,
+ * left in the top 16 bits and right in the bottom 16.
+ */
+bool vss_play(const char *path, samples *out, char *err, size_t err_size);
+
 #endif

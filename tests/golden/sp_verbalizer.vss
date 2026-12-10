@@ -1,0 +1,30 @@
+# Spatializer set up the way VerbalizeIt.spin uses it: four voices, angle
+# (37 - key) * 1771, depth 1, and the eight knob presets of the echo pot.
+in 0 saw 1288490 3
+in 1 saw 1717986 3
+in 2 saw 2147483 3
+in 3 saw 2576980 3
+angle 0 63759
+angle 1 44278
+angle 2 24797
+angle 3 5316
+depth 0 1
+depth 1 1
+depth 2 1
+depth 3 1
+knobs 0b000000000000
+run 400
+knobs 0b001011001001
+run 400
+knobs 0b001011010010
+run 400
+knobs 0b001011010011
+run 400
+knobs 0b001011100100
+run 400
+knobs 0b001010101101
+run 400
+knobs 0b001011110110
+run 400
+knobs 0b001100111111
+run 2000

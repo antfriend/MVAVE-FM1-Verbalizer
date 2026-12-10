@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "spatializer.h"
 #include "vocal_tract.h"
 
 int32_t *samples_reserve(samples *s, size_t extra)
@@ -166,6 +167,136 @@ bool vts_play(const char *path, samples *out, char *err, size_t err_size)
             vt_set_pace(&vt, (unsigned)strtoul(arg, NULL, 10));
         } else if (strcmp(cmd, "atten") == 0) {
             vt_set_attenuation(&vt, (unsigned)strtoul(arg, NULL, 10));
+        } else {
+            ok = false;
+        }
+    }
+    fclose(f);
+    if (!ok)
+        snprintf(err, err_size, "%s:%d: bad command", path, lineno);
+    return ok;
+}
+
+/* ---- .vss spatializer scripts ------------------------------------------- */
+
+/* The integer test signals of tools/pasm_ref.py's Generator. */
+typedef struct {
+    int      kind;  /* 0 off, 1 saw, 2 noise */
+    uint32_t state;
+    uint32_t inc;
+    unsigned shift;
+} vss_input;
+
+static int32_t vss_next(vss_input *g)
+{
+    uint32_t v;
+
+    if (g->kind == 1) {
+        v = g->state;
+        g->state += g->inc;
+    } else if (g->kind == 2) {
+        v = g->state;
+        v ^= v << 13;
+        v ^= v >> 17;
+        v ^= v << 5;
+        g->state = v;
+    } else {
+        return 0;
+    }
+    return (int32_t)v >> g->shift;
+}
+
+/* A number as Python's int(text, 0) reads it: decimal, 0x... or 0b... */
+static bool vss_number(const char *text, unsigned long *value)
+{
+    char *end;
+
+    if (!text)
+        return false;
+    if (text[0] == '0' && (text[1] == 'b' || text[1] == 'B'))
+        *value = strtoul(text + 2, &end, 2);
+    else
+        *value = strtoul(text, &end, 0);
+    return *end == '\0' && end != text;
+}
+
+bool vss_play(const char *path, samples *out, char *err, size_t err_size)
+{
+    static uint16_t buffer[2 * SP_SIZE_MAX];
+    FILE *f = fopen(path, "r");
+    spatializer sp;
+    vss_input inputs[SP_INPUTS];
+    unsigned long size = SP_SIZE_MAX, a, b, c;
+    bool started = false, ok = true;
+    char line[512];
+    int lineno = 0;
+
+    if (!f) {
+        snprintf(err, err_size, "%s: cannot open", path);
+        return false;
+    }
+    memset(inputs, 0, sizeof inputs);
+
+    while (ok && fgets(line, sizeof line, f)) {
+        char *cmd, *arg1, *arg2, *arg3, *arg4;
+
+        lineno++;
+        line[strcspn(line, "#\r\n")] = '\0';
+        cmd = strtok(line, " \t");
+        if (!cmd)
+            continue;
+        arg1 = strtok(NULL, " \t");
+        arg2 = strtok(NULL, " \t");
+        arg3 = strtok(NULL, " \t");
+        arg4 = strtok(NULL, " \t");
+
+        if (strcmp(cmd, "size") == 0) {
+            ok = !started && vss_number(arg1, &size) &&
+                 size >= SP_SIZE_MIN && size <= SP_SIZE_MAX;
+            continue;
+        }
+        if (!started) {
+            sp_init(&sp, buffer, (unsigned)size);
+            started = true;
+        }
+        if (strcmp(cmd, "in") == 0) {
+            ok = vss_number(arg1, &a) && a < SP_INPUTS && arg2;
+            if (ok && strcmp(arg2, "off") == 0) {
+                inputs[a].kind = 0;
+            } else if (ok) {
+                ok = vss_number(arg3, &b) && vss_number(arg4, &c) && c < 32;
+                inputs[a].kind = strcmp(arg2, "saw") == 0 ? 1 :
+                                 strcmp(arg2, "noise") == 0 ? 2 : -1;
+                ok = ok && inputs[a].kind > 0 && (inputs[a].kind == 1 || b != 0);
+                inputs[a].state = inputs[a].kind == 1 ? 0u : (uint32_t)b;
+                inputs[a].inc = (uint32_t)b;
+                inputs[a].shift = (unsigned)c;
+            }
+        } else if (strcmp(cmd, "angle") == 0 || strcmp(cmd, "depth") == 0) {
+            ok = vss_number(arg1, &a) && a < SP_INPUTS && vss_number(arg2, &b) && b <= 0xFFFF;
+            if (ok && cmd[0] == 'a')
+                sp.angle[a] = (uint16_t)b;
+            else if (ok)
+                sp.depth[a] = (uint16_t)b;
+        } else if (strcmp(cmd, "knobs") == 0) {
+            ok = vss_number(arg1, &a) && a <= 0xFFFF;
+            if (ok)
+                sp.knobs = (uint16_t)a;
+        } else if (strcmp(cmd, "run") == 0) {
+            int32_t *dst = NULL;
+            unsigned long i;
+            int k;
+
+            ok = vss_number(arg1, &a) && (dst = samples_reserve(out, a)) != NULL;
+            for (i = 0; ok && i < a; i++) {
+                int32_t in[SP_INPUTS];
+
+                for (k = 0; k < SP_INPUTS; k++)
+                    in[k] = vss_next(&inputs[k]);
+                dst[i] = (int32_t)sp_tick(&sp, in);
+            }
+            if (ok)
+                samples_commit(out, a);
         } else {
             ok = false;
         }

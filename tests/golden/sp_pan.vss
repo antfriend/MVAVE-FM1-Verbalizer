@@ -1,0 +1,12 @@
+# Spatializer: one input panned across the field. Exercises the angle chase
+# (32 units per sample), both sine quadrants and the ear-to-ear delay.
+in 0 saw 1717986 4
+angle 0 0
+knobs 0
+run 600
+angle 0 65535
+run 2500
+angle 0 32768
+run 1200
+angle 0 20000
+run 1500

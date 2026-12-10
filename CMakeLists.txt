@@ -20,7 +20,9 @@ add_library(verbalizer_engine STATIC
   engine/voice.c
   engine/verbalizer.c
   engine/resampler.c
-  engine/resampler_table.c)
+  engine/resampler_table.c
+  engine/spatializer.c
+  engine/sp_log_table.c)
 target_include_directories(verbalizer_engine PUBLIC engine)
 
 # Desktop helpers: WAV output and the tract script player.

@@ -3,8 +3,8 @@
  *
  *   test_engine <path to tests/golden>
  *
- * The golden tests compare the C vocal tract, sample for sample, against
- * hashes produced by running the original Propeller assembly
+ * The golden tests compare the C vocal tract and spatializer, sample for
+ * sample, against hashes produced by running the original Propeller assembly
  * (tools/pasm_ref.py). The rest check the queue, the voice logic and the
  * instrument's key handling.
  */
@@ -16,6 +16,7 @@
 
 #include "hostlib.h"
 #include "resampler.h"
+#include "spatializer.h"
 #include "verbalizer.h"
 #include "vt_tables.h"
 
@@ -126,6 +127,15 @@ static void test_tables(void)
     }
 }
 
+static bool file_exists(const char *path)
+{
+    FILE *f = fopen(path, "r");
+
+    if (f)
+        fclose(f);
+    return f != NULL;
+}
+
 static void test_golden(const char *dir)
 {
     char path[1024], line[256], err[256];
@@ -146,8 +156,11 @@ static void test_golden(const char *dir)
         if (line[0] == '#' || sscanf(line, "%127s %lu %" SCNx64, name, &count, &want) != 3)
             continue;
         rows++;
+        /* a tract script, or else a spatializer script */
         snprintf(path, sizeof path, "%s/%s.vts", dir, name);
-        if (!vts_play(path, &s, err, sizeof err)) {
+        if (!(file_exists(path) ? vts_play(path, &s, err, sizeof err)
+                                : (snprintf(path, sizeof path, "%s/%s.vss", dir, name),
+                                   vss_play(path, &s, err, sizeof err)))) {
             printf("FAIL %s\n", err);
             failures++;
             continue;
@@ -166,7 +179,7 @@ static void test_golden(const char *dir)
         samples_free(&s);
     }
     fclose(f);
-    CHECK(rows >= 4);
+    CHECK(rows >= 8);
 }
 
 static void test_tract_queue(void)
@@ -1018,6 +1031,80 @@ static void test_instrument_determinism(void)
     printf("  performance hash %016" PRIx64 "\n", a);
 }
 
+static uint32_t sp_run(spatializer *sp, int32_t value, int n)
+{
+    int32_t in[SP_INPUTS];
+    uint32_t out = 0;
+    int i;
+
+    for (i = 0; i < SP_INPUTS; i++)
+        in[i] = value;
+    while (n--)
+        out = sp_tick(sp, in);
+    return out;
+}
+
+#define SP_LEFT(pair)  ((int16_t)((pair) >> 16))
+#define SP_RIGHT(pair) ((int16_t)((pair) & 0xFFFFu))
+
+static void test_spatializer(void)
+{
+    static uint16_t buffer[2 * SP_SIZE_MAX];
+    static spatializer sp;
+    int32_t in[SP_INPUTS] = { 0x40000000, 0, 0, 0 };
+    uint32_t out = 0;
+    int i, nonzero = 0;
+
+    /* the ROM log table ($C000) */
+    CHECK(sp_log_table[0] == 0);
+    CHECK(sp_log_table[1] == 46);
+    CHECK(sp_log_table[2047] == 65513);
+
+    /* silent inputs leave the buffer untouched while angles and depths move */
+    sp_init(&sp, buffer, 256);
+    sp.knobs = 0x0FFF;
+    for (i = 0; i < SP_INPUTS; i++) {
+        sp.angle[i] = (uint16_t)(20000 * i);
+        sp.depth[i] = (uint16_t)(3000 + 9000 * i);
+    }
+    for (i = 0; i < 3000; i++)
+        nonzero += sp_run(&sp, 0, 1) != 0;
+    CHECK(nonzero == 0);
+    for (i = 0; i < 2 * 256; i++)
+        nonzero += buffer[i] != 0;
+    CHECK(nonzero == 0);
+    CHECK(sp.angle_now[2] == 40000);
+
+    /* a centred input reaches both ears equally, about 3 dB down */
+    sp_init(&sp, buffer, 64);
+    sp.angle[0] = SP_ANGLE_CENTRE;
+    for (i = 0; i < 2000; i++)
+        out = sp_tick(&sp, in);
+    CHECK(SP_LEFT(out) == SP_RIGHT(out));
+    CHECK(SP_LEFT(out) > 11000 && SP_LEFT(out) < 12500); /* 16384 * 0.71, plus echo */
+
+    /* hard left: the left ear is louder */
+    sp_init(&sp, buffer, 64);
+    for (i = 0; i < 2000; i++)
+        out = sp_tick(&sp, in);
+    CHECK(SP_LEFT(out) > SP_RIGHT(out) + 4000);
+
+    /* four full-scale negative voices in one place overflow 16 bits: the
+     * original wraps, the saturating mode clips */
+    sp_init(&sp, buffer, 64);
+    for (i = 0; i < SP_INPUTS; i++)
+        sp.angle[i] = SP_ANGLE_CENTRE;
+    out = sp_run(&sp, INT32_MIN, 2000);
+    CHECK(SP_LEFT(out) != -32768);
+    sp_init(&sp, buffer, 64);
+    sp_set_saturate(&sp, true);
+    for (i = 0; i < SP_INPUTS; i++)
+        sp.angle[i] = SP_ANGLE_CENTRE;
+    out = sp_run(&sp, INT32_MIN, 2000);
+    CHECK(SP_LEFT(out) == -32768);
+    CHECK(SP_RIGHT(out) == -32768);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
@@ -1029,6 +1116,7 @@ int main(int argc, char **argv)
     test_tract_queue();
     test_tract_timing();
     test_tract_saturate();
+    test_spatializer();
     test_voice();
     test_instrument_silence();
     test_instrument_tsr();

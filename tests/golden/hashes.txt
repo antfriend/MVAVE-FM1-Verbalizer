@@ -2,4 +2,8 @@
 consonants 9449 dfa1b32d01faa847
 overflow 5000 d9e58069c3d68326
 queue 3969 0c6f67d3f4dc2093
+sp_depth 9000 7f13e7c24aa9278b
+sp_echo 4300 ac43abaafb236cff
+sp_pan 5800 b03019d02890d80f
+sp_verbalizer 4800 6871cc39d2fdf096
 vowel 6000 d7443ca41dfe5966

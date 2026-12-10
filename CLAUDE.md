@@ -54,7 +54,8 @@ engine/          Portable C99 DSP: vocal tract, voice/phoneme logic, mixing, res
   resampler.c/.h     20 kHz -> 44.1 kHz and the FM-1's block format
   vb_platform.h      Section macros (VB_CODE, VB_COLD_CODE, VB_DATA), vb_config.h hook
   artic.c/.h         Articulatory layer (planned; see below)
-  spatializer.c/.h   Port of StereoSpatializer (planned for the release; step 1c)
+  spatializer.c/.h   Port of StereoSpatializer, bit-exact; not yet used by the instrument (step 1c)
+  sp_log_table.c     Propeller ROM log table for the spatializer (generated)
 host/            Desktop tools: verbalize (score -> WAV), vt_script (tract script -> WAV)
 tests/           test_engine.c, golden tract scripts and hashes, browser smoke test
 tools/           Table generators, pasm_ref.py (emulates the original PASM), fm1_stats.ps1
@@ -164,7 +165,7 @@ powershell -ExecutionPolicy Bypass -File sdk\Build.ps1 -Package -Toolchain C:\JL
 
 Tests:
 
-- **Bit-exact tract** (exists): C output matches the original PASM, run in the emulator `tools/pasm_ref.py`, for the scripts in `tests/golden`. No captures from real Propeller hardware yet.
+- **Bit-exact tract and spatializer** (exist): C output matches the original PASM, run in the emulator `tools/pasm_ref.py`, for the scripts in `tests/golden` (`*.vts` for the tract, `sp_*.vss` for the spatializer). No captures from real Propeller hardware yet.
 - **Voice sequencing** (exists): `test_engine.c` checks trigger/sustain/release behaviour, the modes and voice allocation for scripted key events.
 - **No-float check** (to do): a grep or `nm` check that `engine/` per-sample paths don't pull in float symbols.
 - **CPU budget** (on device, run manually by Dan): four voices plus the articulatory layer must fit in the 128-frame block with headroom, judged by the overrun count. Results so far are in `firmware/README.md` ("What has been checked").
@@ -181,7 +182,7 @@ Tests:
 ## Licensing
 
 - This repository is MIT (`LICENSE`).
-- `VocalTract.spin` and `StereoSpatializer.spin`: Parallax/Chip Gracey, MIT terms in the file headers. The notice is kept in `engine/vocal_tract.c`.
+- `VocalTract.spin` and `StereoSpatializer.spin`: Parallax/Chip Gracey, MIT terms in the file headers. The notices are kept in `engine/vocal_tract.c` and `engine/spatializer.c`.
 - Verbalizer code: Dan's. The upstream repo has no top-level LICENSE yet.
 - fm1_open is GPL-3.0 with an SDK linking exception, so the built firmware is GPL-3.0, and so are `firmware/fm1_open_only.patch` and `firmware/only/app/screen.c`, which modify M-VAVE's files. The rest of `firmware/` stays MIT. A distributed build must point at its source (the `-SourceUrl` of the install page).
 - CHIMERA is MIT. We borrow ideas, not code. If any of its code is ever copied in, carry its copyright notice.
@@ -249,6 +250,8 @@ Two ways to build it:
 | RAM | 16 KB for a 4,096-long buffer. The Verbalizer-only build has about 250 KB of run-time heap and the SDK needs 48 KB of it, so this fits. | Smaller |
 
 **Recommendation: A**, with B as the fallback if A does not fit the processor budget. A keeps the project's promise to sound like the original, and it reuses the method that already made the tract bit-exact.
+
+**Progress (A):** the port is done and bit-exact: `engine/spatializer.c`, checked by `tests/golden/sp_*.vss` against the original run in `tools/pasm_ref.py --spatializer` (see `docs/porting-notes.md`). Measured on the reference, the angle gives up to 6 dB and 700 µs between the ears, twice the level figure in the file's header. Not done yet: the stereo mix in `vb_render`, the two resamplers and stereo output, the echo control, stereo WAVs from the desktop renderer, and the CPU measurement on the device.
 
 Either way:
 
