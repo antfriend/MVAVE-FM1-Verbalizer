@@ -35,7 +35,8 @@ static uint8_t started;
  * the singing monks (1 the hymn, 2 Seven) or stop them (0). */
 enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3 };
 
-/* The demo as last rendered, for the screen. Written by the audio interrupt. */
+/* The demo as last rendered, for the screen: 0 silent, 1 the hymn, 2 Seven.
+ * Written by the audio interrupt. */
 static volatile uint8_t demo_playing;
 static volatile uint8_t demo_pitch[4], demo_level[4];
 
@@ -281,7 +282,7 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
         vb_set_stereo(&instrument, true);
     }
     vb_output_render(&output_stage, output, frames);
-    demo_playing = vb_demo_playing(&instrument);
+    demo_playing = vb_demo_playing(&instrument) ? (uint8_t)(instrument.demo.piece + 1) : 0;
     if (demo_playing) {
         /* where each tract is now: the parameter's top byte */
         for (i = 0; i < 4; i++) {

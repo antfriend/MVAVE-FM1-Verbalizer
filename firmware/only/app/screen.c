@@ -6,7 +6,8 @@
  * Every other stock page is gone. What is left:
  *
  *   - the Verbalizer's page, which is where the device starts;
- *   - the singing monks on PLAY, shown in place of that page while they sing;
+ *   - the singing monks on PLAY, and Seven on REC, shown in place of that
+ *     page while they sing;
  *   - the Bluetooth page, on GLO (HOME or GLO again goes back);
  *   - the keys, which play the Verbalizer, and OCT - / OCT +;
  *   - MASTER, which is still the stock output level;
@@ -480,11 +481,11 @@ static __attribute__((noinline, cold, minsize)) void monks_draw(void)
 {
     static const char *const part[4] = {"BASS", "TENOR", "ALTO", "SOPRANO"};
     uint8_t pitch[4], level[4];
-    if (cache->title_cache != 0x4D4F4EU) {
-        cache->title_cache = 0x4D4F4EU;
+    if (cache->title_cache != 0x4D4F4E00U + demo_shown) {
+        cache->title_cache = 0x4D4F4E00U + demo_shown;
         paint_fill(0, 0, 240, 29, BACK);
         paint_fill(0, 30, 240, 200, BACK);
-        text(8, 8, "MONKS", 2, ACCENT, BACK);
+        text(8, 8, demo_shown == 2 ? "SEVEN" : "MONKS", 2, ACCENT, BACK);
         for (unsigned i = 0; i < 4; ++i) {
             paint_fill(8, 36 + i * 47, 224, 42, PANEL);
             text(14, 42 + i * 47, part[i], 2, TEXT, PANEL);
@@ -509,7 +510,8 @@ static __attribute__((noinline, cold, minsize)) void monks_draw(void)
             if (width < 212) paint_fill(14 + width, y + 31, 212 - width, 6, BACK);
         }
     }
-    const char *hint = notice ? notice : "CHIP GRACEY 2006  PLAY STOPS";
+    const char *hint = notice ? notice
+                     : demo_shown == 2 ? "CHIP GRACEY 2006  REC STOPS" : "CHIP GRACEY 2006  PLAY STOPS";
     uint32_t sig = signature(1, hint, (unsigned)strlen(hint));
     if (cache->hint_cache == sig) return;
     cache->hint_cache = sig;
@@ -526,7 +528,8 @@ static void leds(void)
         if (changed & (1U << key)) fm1_led_set(key + 14, (bits >> key) & 1U);
     led_cache = bits;
     bits = ((octave < 0) << OCT_DOWN) | ((octave > 0) << OCT_UP) |
-           ((page == VERBALIZER) << HOME) | ((page == BLE) << GLO) | (demo_shown << PLAY);
+           ((page == VERBALIZER) << HOME) | ((page == BLE) << GLO) | ((demo_shown == 1) << PLAY) |
+           ((demo_shown == 2) << REC);
     changed = bits ^ button_led_cache;
     for (unsigned key = 0; key < 14; ++key)
         if (changed & (1U << key)) fm1_led_set(key, (bits >> key) & 1U);
@@ -560,7 +563,7 @@ static void draw(const struct fm1_ble_status *ble)
         scheme = schemes[wanted];
         saved_cache.shown_page = ~0U;
     }
-    unsigned demo = fm1_verbalizer_demo_playing() ? 1U : 0U;
+    unsigned demo = fm1_verbalizer_demo_playing();
     if (demo != demo_shown) {
         demo_shown = demo;
         saved_cache.shown_page = ~0U; /* repaint the whole page */
@@ -782,9 +785,10 @@ void groove_screen_control(void)
     if (pressed & BUTTON(GLO)) page = page == BLE ? VERBALIZER : BLE;
     if (pressed & BUTTON(HOME)) page = VERBALIZER;
     if (pressed & BUTTON(FX)) vb_settings_scheme_set((vb_settings_scheme() + 1U) % SCHEMES);
-    if (pressed & BUTTON(PLAY)) {
-        /* the monks sing on the Verbalizer's page; a key also stops them */
-        unsigned start = !fm1_verbalizer_demo_playing();
+    if (pressed & (BUTTON(PLAY) | BUTTON(REC))) {
+        /* PLAY sings the hymn, REC Seven; either stops whichever is singing,
+         * and so does a key. They sing on the Verbalizer's page. */
+        unsigned start = fm1_verbalizer_demo_playing() ? 0U : (pressed & BUTTON(PLAY)) ? 1U : 2U;
         if (!fm1_verbalizer_demo(start) && start) page = VERBALIZER;
     }
     if (page != old_page) { ble_view = ble_forget = ble_action = 0; ble_result = 0; }

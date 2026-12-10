@@ -39,7 +39,7 @@ FM1_AUDIO_CODE void fm1_verbalizer_overloaded(void);
  * stops by itself at the end. The knobs and the saved sound are untouched.
  *
  * _playing() and _parts() report what the audio interrupt last rendered:
- * whether the demo is singing, and each part's (bass, tenor, alto,
+ * which piece is singing (0 none, 1 the hymn, 2 Seven), and each part's (bass, tenor, alto,
  * soprano) pitch in 1/48 octave (100 = A2) and loudness (0 = resting).
  */
 int fm1_verbalizer_demo(unsigned on);

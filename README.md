@@ -63,7 +63,7 @@ The SELECT encoder turns the pages and the other six encoders edit the page. The
 | Formant 2 | `aa` | `na` | `nf` | `fa` | `ff` | pitch offset |
 | Formant 3 | | `vp` | `vr` | | | echo |
 
-Each phase of a keystroke has a page to itself, with the same five controls in the same places. Every control the engine has is on a page. The echo picks one of the original's eight echo settings, and each voice is placed in the stereo field by its key, low keys to the left. In Formants mode the pitch `gp` comes from the key plus the pitch offset. The analogue knob stays the master volume. **PLAY** sings Chip Gracey's 2006 "singing monks" demo, a 16th-century hymn in four parts, live on the four voices; PLAY again or any key stops it. [docs/controls.md](docs/controls.md) says what each control does.
+Each phase of a keystroke has a page to itself, with the same five controls in the same places. Every control the engine has is on a page. The echo picks one of the original's eight echo settings, and each voice is placed in the stereo field by its key, low keys to the left. In Formants mode the pitch `gp` comes from the key plus the pitch offset. The analogue knob stays the master volume. **PLAY** sings Chip Gracey's 2006 "singing monks" demo, a 16th-century hymn in four parts, live on the four voices, and **REC** sings his "Seven", the same hymn on the word "seven"; either button again, or any key, stops them. [docs/controls.md](docs/controls.md) says what each control does.
 
 This is built and plays on a device: the firmware opens on it, and it can be played in a browser ([firmware/README.md](firmware/README.md)). The layout has only had a first try and will change with use.
 
@@ -118,7 +118,7 @@ build/verbalize host/scores/demo.txt demo.wav
 build/verbalize host/scores/demo.txt demo-fm1.wav 44100
 ```
 
-`host/scores/monks.txt` renders the singing monks.
+`host/scores/monks.txt` renders the singing monks, and `host/scores/seven.txt` Seven.
 
 The first is the engine's own 20 kHz output. The second goes through the resampler and 24-bit output stage the firmware will use, at the FM-1's 44.1 kHz.
 
@@ -134,7 +134,7 @@ With a multi-configuration generator such as Visual Studio the program is in `bu
 ## Credits
 
 - **Dan Ray** — The Verbalizer, original instrument and firmware.
-- **Chip Gracey / Parallax, Inc.** — `VocalTract`, `StereoSpatializer` and the singing demo heard on PLAY ("Singing 16th century 4-part harmony", 2006; MIT License).
+- **Chip Gracey / Parallax, Inc.** — `VocalTract`, `StereoSpatializer` and the singing demos heard on PLAY and REC ("Singing 16th century 4-part harmony" and "Singing (Seven)", 2006; MIT License).
 - The FM-1 custom-firmware community, whose reverse engineering and open hardware layers make this possible.
 
 ## License

@@ -276,5 +276,23 @@ while (led(PLAY) === 1 && seconds < 40) { peak(1.0); seconds++; }
 check('they finish by themselves after about 30 s', seconds >= 28 && seconds <= 32, `${seconds} s`);
 check('and the page comes back', led(PLAY) === 0 && shownPage() === VERBALIZER_PAGE, `page ${shownPage()}`);
 
+// REC: Seven, the same hymn sung on the word "seven". It starts at once.
+const REC = 13;
+press(REC);
+level = peak(3.0);
+check('REC starts Seven', level > AUDIBLE && led(REC) === 1 && led(PLAY) === 0, level.toFixed(4));
+check('and does not clip', level < 0.999, level.toFixed(4));
+press(PLAY);
+peak(1.5);
+level = peak(0.3);
+check('PLAY stops Seven too, without starting the hymn', level < SILENT && led(REC) === 0 && led(PLAY) === 0,
+  level.toExponential(2));
+press(REC);
+peak(2.0);
+press(REC);
+peak(1.5);
+level = peak(0.3);
+check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponential(2));
+
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);
