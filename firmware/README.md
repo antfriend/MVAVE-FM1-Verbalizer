@@ -127,7 +127,7 @@ Things seen on the first installs:
 | `short_intervals` | interrupts that came too soon and were skipped; also one at start-up |
 | `peak_ticks` | the longest interrupt since the last request, in 24 MHz ticks. **Not reliable on the device**: it reads longer than a whole block (69,659 ticks) while nothing is dropped. |
 
-To test a change, read the counters, play, and read them again: if `overruns` has not moved, nothing was dropped.
+To test a change, read the counters, play, and read them again: if `overruns` has not moved, nothing was dropped. Better, read them every few seconds while playing: `blocks` should rise at real time (about 345 a second), and a drop shows a restart that two reads would miss.
 
 ## Playing it in a browser
 
@@ -161,6 +161,7 @@ Checked on one FM-1, by ear and with `tools\fm1_stats.ps1`:
 - Four held keys and fast chords drop no audio blocks over several minutes. M-VAVE's library runs without its instrument being rendered, USB MIDI and audio work, and the install page still connects and offers an update.
 - **Stereo, 2026-12-10:** four held keys through the spatializer with ECHO at its deepest preset dropped no blocks over 2.6 minutes (`overruns` stayed at the start-up 1). The spread from left to right is clearly heard. The first stereo build, before the spatializer was made cheaper, played three voices and restarted the device on the fourth.
 - **The singing monks, 2026-12-10:** PLAY sang the whole demo cleanly, and PLAY or a key stopped it. Over 7.4 minutes of that and normal play `overruns` stayed at the start-up 1, so four voices plus the spatializer all the time fit.
+- **Seven, 2026-12-10:** REC sang it cleanly to the end, and PLAY or a key stopped it. Logged every 3 seconds through the test, `blocks` rose at exactly real time and `overruns` stayed at 1. (An earlier check with only two reads showed fewer blocks than the test could have taken, as if the device had restarted unseen; it did not happen again while logged and is not explained.)
 - Getting there took three fixes, made when the first build on a device ran all four tracts all the time and missed every block's deadline: a tract that has settled is not run; the CORDIC chooses its direction with a sign mask instead of a branch the processor mispredicts half the time (fully unrolled where flash allows); and the Verbalizer renders after the block has been handed to the output, so it has the whole block to run in.
 
 Checked on a PC:
