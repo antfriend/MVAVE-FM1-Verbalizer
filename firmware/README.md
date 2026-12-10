@@ -27,21 +27,24 @@ What is gone:
 What to know:
 
 - **The stock sound code is still in the image, but never runs.** It is inside M-VAVE's closed library, and the SDK's build refuses an image without it. The audio interrupt no longer calls it, so its processor time goes to the Verbalizer. On the device the library runs without complaint.
-- **The image is 391 KB of the 454 KB allowed, so 63 KB are free.**
+- **The image is 399 KB of the 454 KB allowed, so 54 KB are free.**
+- **It plays in stereo, through a port of the original's spatializer.** Each voice is placed by its key, low keys to the left, and the ECHO control picks one of the original's eight echo settings.
 
 ## The Verbalizer page
 
 | Page | Mode | ALGORITHM | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | PRESETS |
 |---|---|---|---|---|---|---|---|
-| 1 Words | Words | word | length | | | | |
-| 2 Trigger | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | |
-| 3 Sustain | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | |
-| 4 Release | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | |
+| 1 Words | Words | word | length | | | | echo |
+| 2 Trigger | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | echo |
+| 3 Sustain | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | echo |
+| 4 Release | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | echo |
 | 5 Formant 1 | Formants | voice (`ga`) | `f1` | `f2` | `f3` | `f4` | glide time |
 | 6 Formant 2 | Formants | breath (`aa`) | nasal (`na`) | nasal frequency (`nf`) | frication (`fa`) | frication frequency (`ff`) | pitch offset |
-| 7 Formant 3 | Formants | | vibrato depth (`vp`) | vibrato rate (`vr`) | | | |
+| 7 Formant 3 | Formants | | vibrato depth (`vp`) | vibrato rate (`vr`) | | | echo |
 
 The page you are on sets the engine's mode. Each mode has its own set of the sixteen knobs, so visiting the Formants pages does not disturb the Trigger / Sustain / Release sounds; Formants starts as the vowel "a".
+
+The echo is shown as the original's setting, 0 to 7; each mode keeps its own, and the three Trigger / Sustain / Release pages show the same one. Even at 0 the original's echo is not quite off: each repeat is 42 dB down.
 
 Phonemes are shown by name, times in milliseconds and formant frequencies in hertz. The phoneme control steps one phoneme at a time and passes over the fourteen identical noise phonemes as one.
 
@@ -162,10 +165,11 @@ Checked on a PC:
 - In the linked image, all of the engine's code is in the RAM code section, and its disassembly shows no calls or jumps into flash and no C library calls. This matters because the audio interrupt keeps running during flash writes, when flash cannot be reached.
 - The engine code that is compiled here is the same source that passes the desktop tests, including the bit-exact comparison with the original.
 
-- In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages and SAVE work; GLO opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone (`tests/web_only_smoke.mjs`).
+- In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages and SAVE work; GLO opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone (`tests/web_only_smoke.mjs`).
 
 Not checked yet:
 
+- **The stereo build on the device.** Whether four voices and the spatializer, with the echo at its deepest, still drop no blocks (watch `overruns` with `tools\fm1_stats.ps1`), and whether the headphone output really carries two separate channels.
 - **A complete update away from this build.** The install page connects to it and offers the update, so the way back should work, but no update has been run from it yet. Keep the RP2040 recovery route ready until one has.
 - Bluetooth MIDI and audio, and DIN MIDI.
 - Whether SAVE works on real flash, and how long the audio stops for it.

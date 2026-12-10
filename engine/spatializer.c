@@ -65,15 +65,26 @@ VB_COLD_CODE void sp_init(spatializer *sp, uint16_t *buffer, unsigned size)
     sp->clamp = (size - 16u) << 8; /* "compute buffer clamp" */
 }
 
-VB_COLD_CODE void sp_set_saturate(spatializer *sp, bool on)
+VB_COLD_CODE void sp_set_clean(spatializer *sp, bool on)
 {
-    sp->saturate = on;
+    sp->clean = on;
+}
+
+VB_COLD_CODE void sp_jump(spatializer *sp)
+{
+    int i;
+
+    for (i = 0; i < SP_INPUTS; i++) {
+        sp->angle_now[i] = sp->angle[i];
+        sp->depth_now[i] = (uint32_t)sp->depth[i] << 15;
+        sp->veloc[i] = 0;
+    }
 }
 
 /* Add the top 16 bits of `value` into a buffer word. */
 VB_INLINE void sum_word(const spatializer *sp, uint16_t *word, uint32_t value)
 {
-    if (sp->saturate) {
+    if (sp->clean) {
         int32_t s = (int32_t)(int16_t)*word + (int32_t)(int16_t)(value >> 16);
 
         if (s > 32767)
@@ -236,6 +247,11 @@ VB_CODE uint32_t sp_tick(spatializer *sp, const int32_t in[SP_INPUTS])
     right = out << 16;
     lx = SAR(left, pecho) + SAR(right, xecho);
     rx = SAR(right, pecho) + SAR(left, xecho);
+    if (sp->clean) {
+        /* round the top word towards zero, not down, so echoes reach 0 */
+        lx += 0xFFFFu & MASK(lx >> 31);
+        rx += 0xFFFFu & MASK(rx >> 31);
+    }
     pair[1] = (uint16_t)(lx >> 16);
     pair[0] = (uint16_t)(rx >> 16);
     return out;

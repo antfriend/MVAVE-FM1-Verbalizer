@@ -12,13 +12,38 @@
  *    on go() blocking to pace itself.
  *  - Changing mode releases all keys and fades the voices, so a held note
  *    cannot be left droning.
- *  - The stereo spatializer is not ported yet; the voices are mixed to mono.
+ *  - Voices are placed in the stereo field with low keys to the left,
+ *    centred on the FM-1's keyboard. The original's formula,
+ *    (37 - key) * 1771, put low keys on the right (its comment says it meant
+ *    the opposite) and wrapped round above key 37, which the FM-1 reaches.
+ *  - Unless the crackle is on, the voices enter the spatializer at half level
+ *    and leave it through the soft limit at double, so that loud chords clip
+ *    smoothly, and its echoes fade to exactly zero.
+ *  - vb_set_stereo(vb, false) gives a plain mono mix instead.
  *  - Overdriven voices clip instead of wrapping into noise, unless
  *    vb_set_crackle() asks for the original behaviour.
  *  - Silent voices are brought to rest so the output returns to exactly zero.
  *  - Velocity, pitch bend, the sustain pedal and MIDI controllers are new.
  */
 #include "verbalizer.h"
+
+typedef char spatializer_takes_every_voice[SP_INPUTS == VB_VOICES ? 1 : -1];
+
+/* The original's eight `knobs` settings for its echo pot, %NNN_XXX_PPP_DDD:
+ * dither, cross echo, parallel echo, depth decay. */
+static const uint16_t echo_knobs[VB_ECHO_PRESETS] VB_DATA = {
+    0x000, /* %000_000_000_000 */
+    0x2C9, /* %001_011_001_001 */
+    0x2D2, /* %001_011_010_010 */
+    0x2D3, /* %001_011_010_011 */
+    0x2E4, /* %001_011_100_100 */
+    0x2AD, /* %001_010_101_101 */
+    0x2F6, /* %001_011_110_110 */
+    0x33F  /* %001_100_111_111 */
+};
+
+/* Where each setting starts on the original's pot (0..4, 5..9, 10..29, ...). */
+static const uint8_t echo_from[VB_ECHO_PRESETS] = { 0, 5, 10, 30, 60, 100, 161, 250 };
 
 /* Key states. The first four are the original's. */
 enum {
@@ -46,8 +71,38 @@ VB_COLD_CODE static void started(verbalizer *vb, int k)
     vb->key_state[k] = (uint8_t)(vb->key_state[k] == TAP ? TAP_PLAYED : SUSTAIN);
 }
 
+VB_COLD_CODE static uint16_t key_angle(int key)
+{
+    int32_t angle = SP_ANGLE_CENTRE + (int32_t)(key - VB_SPACE_CENTRE_KEY) * VB_SPACE_KEY_STEP;
+
+    if (angle < SP_ANGLE_LEFT)
+        angle = SP_ANGLE_LEFT;
+    if (angle > SP_ANGLE_RIGHT)
+        angle = SP_ANGLE_RIGHT;
+    return (uint16_t)angle;
+}
+
+VB_COLD_CODE int vb_echo_preset(unsigned pot)
+{
+    int preset = 0;
+
+    while (preset + 1 < VB_ECHO_PRESETS && pot >= echo_from[preset + 1])
+        preset++;
+    return preset;
+}
+
+VB_COLD_CODE uint8_t vb_echo_pot(int preset)
+{
+    if (preset < 0)
+        preset = 0;
+    if (preset >= VB_ECHO_PRESETS - 1)
+        return (uint8_t)((echo_from[VB_ECHO_PRESETS - 1] + 255) / 2);
+    return (uint8_t)((echo_from[preset] + echo_from[preset + 1]) / 2);
+}
+
 VB_COLD_CODE static void play(verbalizer *vb, int voice, int k, play_fn fn)
 {
+    vb->space.angle[voice] = key_angle(KEY_OF(k));
     vb->voice[voice].velocity = vb->key_velocity[k];
     fn(&vb->voice[voice], KEY_OF(k));
 }
@@ -169,6 +224,23 @@ VB_COLD_CODE static void scan(verbalizer *vb)
     }
     for (i = 0; i < VB_VOICES; i++)
         vb->voice_quiet[i] = vt_settle(&vb->voice[i].vt);
+    vb->space.knobs = echo_knobs[vb_echo_preset(vb->pot[VB_POT_SPACE])];
+}
+
+/* Start the spatializer afresh, with every voice already in its place. */
+VB_COLD_CODE static void space_reset(verbalizer *vb)
+{
+    int i;
+
+    sp_init(&vb->space, vb->space_buffer, VB_SPACE_SIZE);
+    sp_set_clean(&vb->space, !vb->crackle);
+    for (i = 0; i < VB_VOICES; i++) {
+        vb->space.angle[i] = vb->voice_key[i] == NO_KEY ? (uint16_t)SP_ANGLE_CENTRE
+                                                        : key_angle(vb->voice_key[i]);
+        vb->space.depth[i] = VB_SPACE_DEPTH;
+    }
+    vb->space.knobs = echo_knobs[vb_echo_preset(vb->pot[VB_POT_SPACE])];
+    sp_jump(&vb->space);
 }
 
 VB_COLD_CODE void vb_init(verbalizer *vb)
@@ -186,14 +258,27 @@ VB_COLD_CODE void vb_init(verbalizer *vb)
     }
     for (i = 0; i < VB_VOICES; i++)
         vb_voice_null(&vb->voice[i]);
+    vb->stereo = true;
+    space_reset(vb);
 }
 
 VB_COLD_CODE void vb_set_crackle(verbalizer *vb, bool on)
 {
     int i;
 
+    vb->crackle = on;
     for (i = 0; i < VB_VOICES; i++)
         vt_set_saturate(&vb->voice[i].vt, !on);
+    sp_set_clean(&vb->space, !on);
+}
+
+VB_COLD_CODE void vb_set_stereo(verbalizer *vb, bool on)
+{
+    if (on == vb->stereo)
+        return;
+    vb->stereo = on;
+    if (on)
+        space_reset(vb);
 }
 
 VB_COLD_CODE static void silence_all(verbalizer *vb)
@@ -390,7 +475,7 @@ VB_COLD_CODE bool vb_idle(const verbalizer *vb)
  * It is computed as h - h * (h / (e + h)) with the ratio in 16 fractional
  * bits, which needs only a 32-bit division.
  */
-VB_CODE static int32_t soft_clip(int64_t sum)
+VB_INLINE int32_t soft_clip(int64_t sum)
 {
     const int64_t knee = (int64_t)1 << 30;
     uint32_t ratio, mag;
@@ -406,7 +491,14 @@ VB_CODE static int32_t soft_clip(int64_t sum)
     return sum < 0 ? -(int32_t)mag : (int32_t)mag;
 }
 
-VB_CODE void vb_render(verbalizer *vb, int32_t *out, size_t count)
+/* Spatializer output (16 bits, at half level) back to full scale through
+ * the soft limit. */
+VB_INLINE int32_t from_space(uint32_t word)
+{
+    return soft_clip((int64_t)(int16_t)word * 131072);
+}
+
+VB_CODE void vb_render_stereo(verbalizer *vb, int32_t *left, int32_t *right, size_t count)
 {
     while (count) {
         size_t n, i;
@@ -417,7 +509,9 @@ VB_CODE void vb_render(verbalizer *vb, int32_t *out, size_t count)
         }
         n = count < vb->scan_countdown ? count : vb->scan_countdown;
         for (i = 0; i < n; i++) {
+            int32_t in[VB_VOICES];
             int64_t sum = 0;
+            uint32_t pair;
             int v;
 
             /* A settled tract would only output zeros until a frame is
@@ -426,17 +520,48 @@ VB_CODE void vb_render(verbalizer *vb, int32_t *out, size_t count)
             for (v = 0; v < VB_VOICES; v++) {
                 vocal_tract *vt = &vb->voice[v].vt;
 
+                in[v] = 0;
                 if (vb->voice_quiet[v]) {
                     if (!vt->count)
                         continue;
                     vb->voice_quiet[v] = false; /* woken until the next scan */
                 }
-                sum += vt_tick(vt);
+                in[v] = vt_tick(vt);
+                sum += in[v];
             }
-            out[i] = soft_clip(sum);
+            if (!vb->stereo) {
+                left[i] = right[i] = soft_clip(sum);
+            } else if (vb->crackle) {
+                /* the original: full-level voices, sums that wrap */
+                pair = sp_tick(&vb->space, in);
+                left[i] = (int32_t)(pair & 0xFFFF0000u);
+                right[i] = (int32_t)(pair << 16);
+            } else {
+                for (v = 0; v < VB_VOICES; v++)
+                    in[v] >>= 1;
+                pair = sp_tick(&vb->space, in);
+                left[i] = from_space(pair >> 16);
+                right[i] = from_space(pair);
+            }
         }
-        out += n;
+        left += n;
+        right += n;
         count -= n;
         vb->scan_countdown -= (unsigned)n;
+    }
+}
+
+VB_CODE void vb_render(verbalizer *vb, int32_t *out, size_t count)
+{
+    int32_t left[64], right[64];
+
+    while (count) {
+        size_t n = count < 64 ? count : 64, i;
+
+        vb_render_stereo(vb, left, right, n);
+        for (i = 0; i < n; i++)
+            out[i] = (int32_t)(((int64_t)left[i] + right[i]) >> 1);
+        out += n;
+        count -= n;
     }
 }

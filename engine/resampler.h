@@ -48,10 +48,16 @@ void rs_process(resampler *rs, const int32_t *in, int32_t *out, size_t out_count
 
 /* Most frames vb_output_render() will take in one call (the FM-1 uses 128). */
 #define VB_OUTPUT_MAX_FRAMES 128
+/* Most engine samples that many frames need. */
+#define VB_OUTPUT_MAX_INPUT ((VB_OUTPUT_MAX_FRAMES * RS_DOWN + RS_UP - 1) / RS_UP + 1)
 
+/* Left and right are converted separately. The work buffers live here rather
+ * than on the stack, which on the FM-1 is the audio interrupt's. */
 typedef struct {
     verbalizer *vb;
-    resampler   rs;
+    resampler   rs[2];
+    int32_t     in[2][VB_OUTPUT_MAX_INPUT];
+    int32_t     out[2][VB_OUTPUT_MAX_FRAMES];
 } vb_output;
 
 void vb_output_init(vb_output *o, verbalizer *vb);
@@ -59,8 +65,7 @@ void vb_output_init(vb_output *o, verbalizer *vb);
 /*
  * Render `frames` (at most VB_OUTPUT_MAX_FRAMES) stereo frames at 44.1 kHz
  * into `pcm` as interleaved left/right signed 24-bit samples in 32-bit words
- * (Q23), which is what the FM-1's audio interrupt expects. The instrument is
- * mono, so both channels carry the same signal.
+ * (Q23), which is what the FM-1's audio interrupt expects.
  */
 void vb_output_render(vb_output *o, int32_t *pcm, size_t frames);
 

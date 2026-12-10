@@ -5,7 +5,7 @@
 # knobs:  phoneme time volume vib-depth vib-rate
 mode tsr
 pots 115 20 90 0 0    87 60 90 12 150    101 40 0 60 0 0
-#    ^ trigger: "boot"  ^ sustain: "a"     ^ release: "oh" (knob 12 is unused, 13 is its volume)
+#    ^ trigger: "boot"  ^ sustain: "a"     ^ release: "oh" (knob 12 is the echo, 13 the release volume)
 
 on 45
 wait 600

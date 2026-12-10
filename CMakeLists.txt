@@ -52,6 +52,8 @@ add_test(NAME score_crackle COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/crackle.txt ${CMAKE_CURRENT_BINARY_DIR}/crackle.wav)
 add_test(NAME score_all_commands COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/scores/all_commands.txt ${CMAKE_CURRENT_BINARY_DIR}/all_commands.wav)
+add_test(NAME score_space COMMAND verbalize
+  ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/space.txt ${CMAKE_CURRENT_BINARY_DIR}/space.wav)
 add_test(NAME score_demo_44k1 COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/demo.txt ${CMAKE_CURRENT_BINARY_DIR}/demo_44k1.wav 44100)
 add_test(NAME score_bad_command COMMAND verbalize

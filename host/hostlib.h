@@ -25,6 +25,10 @@ uint64_t samples_hash(const samples *s);
 /* Write 16-bit mono PCM, taking the top 16 bits of each sample. */
 bool wav_write(const char *path, const samples *s, unsigned sample_rate);
 
+/* The same for `channels` interleaved channels (1 or 2). */
+bool wav_write_channels(const char *path, const samples *s, unsigned sample_rate,
+                        unsigned channels);
+
 /*
  * Play a .vts tract script (format described in tools/pasm_ref.py) through one
  * vocal tract and append the samples to `out`. On failure returns false with

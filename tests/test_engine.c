@@ -660,13 +660,15 @@ static void test_instrument_first_note(void)
 
     /* A fresh voice's first note must not overload: with and without the
      * crackle it has to come out the same, which it only does if nothing
-     * overflowed. Four notes, so all four voices are fresh. */
+     * overflowed. Four notes, so all four voices are fresh. In mono, because
+     * the crackle also changes how the voices enter the spatializer. */
     for (crackle = 0; crackle < 2; crackle++) {
         static verbalizer vb;
         samples s = { 0 };
         int note;
 
         vb_init(&vb);
+        vb_set_stereo(&vb, false);
         vb_set_crackle(&vb, crackle != 0);
         load_patch(&vb, tsr_patch);
         for (note = 45; note < 49; note++) {
@@ -787,8 +789,9 @@ static void test_instrument_mix(void)
     int32_t one, four;
     int note;
 
-    /* one moderate voice is passed through at its own level... */
+    /* the mono mix: one moderate voice is passed through at its own level... */
     vb_init(&vb);
+    vb_set_stereo(&vb, false);
     load_patch(&vb, tsr_patch);
     vb_note_on(&vb, 45);
     render(&vb, &s, 8000, 256);
@@ -804,6 +807,92 @@ static void test_instrument_mix(void)
     CHECK(four > (1 << 30));
     CHECK(four < INT32_MAX - (1 << 24));
     samples_free(&s);
+
+    /* stereo: four overdriven voices on one key fill the spatializer's
+     * buffer, which clips, and the soft limit keeps that under full scale */
+    {
+        static int32_t left[20000], right[20000];
+        int32_t l, r;
+
+        vb_init(&vb);
+        load_patch(&vb, tsr_patch);
+        vb.pot[VB_POT_TRIG_VOLUME] = vb.pot[VB_POT_SUS_VOLUME] = 255;
+        for (note = 45; note < 49; note++)
+            vb_note_on(&vb, note);
+        vb_render_stereo(&vb, left, right, 20000);
+        l = peak(left + 10000, 10000);
+        r = peak(right + 10000, 10000);
+        CHECK(l > (1 << 29) && r > (1 << 29));
+        CHECK(l < INT32_MAX / 8 * 7 + 1000 && r < INT32_MAX / 8 * 7 + 1000);
+    }
+}
+
+static void test_instrument_space(void)
+{
+    static verbalizer vb;
+    static int32_t left[100000], right[100000];
+    int64_t energy[2] = { 0, 0 };
+    int32_t echo[2];
+    bool all_zero = true, same = true;
+    int i;
+
+    /* the echo knob picks the original's settings */
+    CHECK(vb_echo_preset(0) == 0 && vb_echo_preset(4) == 0);
+    CHECK(vb_echo_preset(5) == 1 && vb_echo_preset(29) == 2);
+    CHECK(vb_echo_preset(160) == 5 && vb_echo_preset(161) == 6);
+    CHECK(vb_echo_preset(255) == 7);
+    for (i = 0; i < VB_ECHO_PRESETS; i++)
+        CHECK(vb_echo_preset(vb_echo_pot(i)) == i);
+
+    /* a low key sounds to the left, a high key to the right */
+    for (i = 0; i < 2; i++) {
+        int n;
+
+        vb_init(&vb);
+        load_patch(&vb, tsr_patch);
+        vb_note_on(&vb, i ? 76 : 56);
+        vb_render_stereo(&vb, left, right, 8000);
+        energy[0] = energy[1] = 0;
+        for (n = 2000; n < 8000; n++) {
+            energy[0] += (int64_t)(left[n] >> 12) * (left[n] >> 12);
+            energy[1] += (int64_t)(right[n] >> 12) * (right[n] >> 12);
+        }
+        CHECK(i ? energy[1] > 2 * energy[0] : energy[0] > 2 * energy[1]);
+    }
+
+    /* the deepest echo goes on after the voice has stopped, and then dies
+     * away to exactly zero. With the knob at 0 the original still echoes,
+     * but each time 42 dB down. */
+    for (i = 0; i < 2; i++) {
+        int n;
+
+        vb_init(&vb);
+        load_patch(&vb, tsr_patch);
+        vb.pot[VB_POT_SPACE] = (uint8_t)(i ? 0 : 255);
+        vb_note_on(&vb, 57);
+        vb_render_stereo(&vb, left, right, 6000);
+        vb_note_off(&vb, 57);
+        vb_render_stereo(&vb, left, right, 100000);
+        CHECK(vb_idle(&vb));
+        /* 0.3 to 0.5 s after the release */
+        echo[i] = peak(left + 6000, 4000);
+        for (n = 80000; n < 100000; n++)
+            all_zero = all_zero && left[n] == 0 && right[n] == 0;
+    }
+    CHECK(all_zero);
+    CHECK(echo[0] > (1 << 24));
+    CHECK(echo[0] > 16 * echo[1]);
+
+    /* mono: both channels alike */
+    vb_init(&vb);
+    vb_set_stereo(&vb, false);
+    load_patch(&vb, tsr_patch);
+    vb_note_on(&vb, 56);
+    vb_render_stereo(&vb, left, right, 8000);
+    for (i = 0; i < 8000; i++)
+        same = same && left[i] == right[i];
+    CHECK(same);
+    CHECK(peak(left, 8000) > (1 << 24));
 }
 
 /* ---- resampler ---------------------------------------------------------- */
@@ -926,7 +1015,8 @@ static void test_fm1_output(void)
     static vb_output out, out2;
     static int32_t pcm[2 * 128 * 40], pcm2[2 * 128 * 40];
     int32_t biggest = 0;
-    bool stereo_same = true, in_range = true, silent = true;
+    int64_t energy[2] = { 0, 0 };
+    bool in_range = true, silent = true;
     int i, block;
 
     /* silence in, silence out */
@@ -938,7 +1028,7 @@ static void test_fm1_output(void)
         silent = silent && pcm[i] == 0;
     CHECK(silent);
 
-    /* a note: both channels alike, inside 24 bits, and actually audible */
+    /* a note left of centre: louder on the left, inside 24 bits, audible */
     load_patch(&vb, tsr_patch);
     vb_note_on(&vb, 57);
     for (block = 0; block < 40; block++)
@@ -946,12 +1036,13 @@ static void test_fm1_output(void)
     for (i = 0; i < 40 * 128; i++) {
         int32_t l = pcm[2 * i], r = pcm[2 * i + 1];
 
-        stereo_same = stereo_same && l == r;
-        in_range = in_range && l >= -8388608 && l <= 8388607;
+        energy[0] += (int64_t)(l >> 4) * (l >> 4);
+        energy[1] += (int64_t)(r >> 4) * (r >> 4);
+        in_range = in_range && l >= -8388608 && l <= 8388607 && r >= -8388608 && r <= 8388607;
         if (l > biggest)
             biggest = l;
     }
-    CHECK(stereo_same);
+    CHECK(energy[0] > energy[1]);
     CHECK(in_range);
     CHECK(biggest > (1 << 16));
 
@@ -1097,7 +1188,7 @@ static void test_spatializer(void)
     out = sp_run(&sp, INT32_MIN, 2000);
     CHECK(SP_LEFT(out) != -32768);
     sp_init(&sp, buffer, 64);
-    sp_set_saturate(&sp, true);
+    sp_set_clean(&sp, true);
     for (i = 0; i < SP_INPUTS; i++)
         sp.angle[i] = SP_ANGLE_CENTRE;
     out = sp_run(&sp, INT32_MIN, 2000);
@@ -1130,6 +1221,7 @@ int main(int argc, char **argv)
     test_instrument_rest();
     test_instrument_midi();
     test_instrument_mix();
+    test_instrument_space();
     test_resampler();
     test_fm1_output();
     test_instrument_determinism();

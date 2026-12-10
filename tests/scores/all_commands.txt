@@ -2,6 +2,8 @@
 mode tsr
 crackle on
 crackle off
+stereo off
+stereo on
 pots 115 20 90 0 0 87 60 90 12 150 101 40 0 60 0 0
 pot 2 120
 on 45

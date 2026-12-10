@@ -22,7 +22,22 @@ Each phase of a keystroke has five knobs.
 | Vibrato depth | 3 | 8 | 14 | value / 3, in 1/48 octave |
 | Vibrato rate | 4 | 9 | 15 | value / 3, in 0.0763 Hz steps |
 
-Knob 12 set the amount of echo on the original (the spatializer's settings). It does nothing yet.
+Knob 12 is the echo, as on the original: it picks one of the spatializer's eight settings. It works in every mode.
+
+| Knob 12 | Setting | Echo (parallel, cross) | Depth decay |
+|---|---|---|---|
+| 0–4 | 0 | −48 dB, −48 dB | slowest |
+| 5–9 | 1 | −42 dB, −30 dB | |
+| 10–29 | 2 | −36 dB, −30 dB | |
+| 30–59 | 3 | −36 dB, −30 dB | |
+| 60–99 | 4 | −24 dB, −30 dB | |
+| 100–160 | 5 | −18 dB, −36 dB | |
+| 161–249 | 6 | −12 dB, −30 dB | |
+| 250–255 | 7 | −6 dB, −24 dB | fastest |
+
+Each repeat comes 204 ms after the last. Parallel echo returns each side to itself, cross echo to the other side. The levels are per repeat; the depth decay hardly matters here, because every voice sits at the nearest depth.
+
+Voices are placed in the stereo field by their key: F#4, the middle of the FM-1's keyboard, is in the centre, and each key moves 1771 / 65536 of the way across, so F3 is well to the left and G5 well to the right.
 
 What a keystroke does:
 

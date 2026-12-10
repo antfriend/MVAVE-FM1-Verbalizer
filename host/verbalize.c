@@ -11,6 +11,7 @@
  *
  *   mode words|tsr|formants   select the play mode
  *   crackle on|off            wrap on overflow like the original (default off)
+ *   stereo on|off             through the spatializer (default on), or mono
  *   pot <index> <value>       set one knob (index 0..15, value 0..255)
  *   pots <v0> <v1> ...        set knobs 0, 1, ... in order
  *   on <note> [velocity]      MIDI note on  (20..83), velocity 1..127
@@ -19,8 +20,8 @@
  *   bend <value>              pitch bend, -8192..8191 for -2..+2 semitones
  *   wait <ms>                 let time pass
  *
- * When the score ends, all keys are released and the tail is rendered.
- * Output is 16-bit mono.
+ * When the score ends, all keys are released and the tail is rendered,
+ * including the echo if knob 12 has one. Output is 16-bit stereo.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,17 +34,27 @@
 /* set when writing at the FM-1's rate */
 static vb_output *fm1_output;
 
-/* Render `n` samples of engine time (20 kHz). */
+/* Render `n` samples of engine time (20 kHz), as interleaved stereo. */
 static bool render(verbalizer *vb, samples *out, size_t n)
 {
     int32_t *dst;
 
     if (!fm1_output) {
-        dst = samples_reserve(out, n);
-        if (!dst)
-            return false;
-        vb_render(vb, dst, n);
-        samples_commit(out, n);
+        while (n) {
+            int32_t left[256], right[256];
+            size_t c = n < 256 ? n : 256, i;
+
+            dst = samples_reserve(out, 2 * c);
+            if (!dst)
+                return false;
+            vb_render_stereo(vb, left, right, c);
+            for (i = 0; i < c; i++) {
+                dst[2 * i] = left[i];
+                dst[2 * i + 1] = right[i];
+            }
+            samples_commit(out, 2 * c);
+            n -= c;
+        }
         return true;
     }
     /* the same stretch of time in FM-1 blocks: 441 output frames per 200 */
@@ -53,13 +64,13 @@ static bool render(verbalizer *vb, samples *out, size_t n)
         size_t frames = n < VB_OUTPUT_MAX_FRAMES ? n : VB_OUTPUT_MAX_FRAMES;
         size_t i;
 
-        dst = samples_reserve(out, frames);
+        dst = samples_reserve(out, 2 * frames);
         if (!dst)
             return false;
         vb_output_render(fm1_output, pcm, frames);
-        for (i = 0; i < frames; i++)
-            dst[i] = (int32_t)((uint32_t)pcm[2 * i] << 8); /* left channel, Q23 back to 32 bits */
-        samples_commit(out, frames);
+        for (i = 0; i < 2 * frames; i++)
+            dst[i] = (int32_t)((uint32_t)pcm[i] << 8); /* Q23 back to 32 bits */
+        samples_commit(out, 2 * frames);
         n -= frames;
     }
     return true;
@@ -92,6 +103,12 @@ static bool play_line(verbalizer *vb, samples *out, char *line)
         if (strcmp(arg, "on") != 0 && strcmp(arg, "off") != 0)
             return false;
         vb_set_crackle(vb, strcmp(arg, "on") == 0);
+        return true;
+    }
+    if (strcmp(cmd, "stereo") == 0) {
+        if (strcmp(arg, "on") != 0 && strcmp(arg, "off") != 0)
+            return false;
+        vb_set_stereo(vb, strcmp(arg, "on") == 0);
         return true;
     }
     if (strcmp(cmd, "pot") == 0) {
@@ -185,14 +202,16 @@ int main(int argc, char **argv)
         if (vb_idle(&vb))
             break;
     }
-    if (!render(&vb, &out, VB_SAMPLE_RATE / 4))
+    /* a quarter of a second, or four seconds for an echo to die away */
+    if (!render(&vb, &out, vb.stereo && vb_echo_preset(vb.pot[VB_POT_SPACE]) > 0
+                               ? 4 * VB_SAMPLE_RATE : VB_SAMPLE_RATE / 4))
         return 1;
 
-    if (!wav_write(argv[2], &out, rate)) {
+    if (!wav_write_channels(argv[2], &out, rate, 2)) {
         fprintf(stderr, "%s: cannot write\n", argv[2]);
         return 1;
     }
-    printf("%s: %.2f s at %u Hz\n", argv[2], (double)out.count / rate, rate);
+    printf("%s: %.2f s at %u Hz, stereo\n", argv[2], (double)out.count / 2 / rate, rate);
     samples_free(&out);
     return 0;
 }

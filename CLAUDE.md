@@ -26,7 +26,7 @@ Status: the Verbalizer plays on a real FM-1. One firmware is kept, the **Verbali
 | SoC | JieLi AC791N (the SDK calls the chip WL82), pi32v2 CPU, 240 MHz | Reverse-engineered, solid |
 | FPU | Don't rely on one | Stock engine is fixed-point |
 | Audio | 44,100 Hz (11.2896 MHz = 256 fs). The audio interrupt handles blocks of 128 stereo frames (`FM1_BLOCK_FRAMES`), signed Q23 in 32-bit words, interleaved L/R. A block is about 2.9 ms, or 69,659 ticks of the 24 MHz timer. | From fm1_open source, measured on the device |
-| Output | The block is stereo and the firmware writes both channels; today it writes the same mono mix to both | Whether two different channels reach the jack: `TODO(verify)` |
+| Output | The block is stereo and the firmware writes both channels: the spatializer's left and right | Whether two different channels reach the jack: `TODO(verify)` |
 | App image | 453,921 bytes allowed. The Verbalizer-only build uses about 392 KB, so about 63 KB are free. | From the SDK's build checks |
 | RAM | Everything the audio interrupt runs or reads must be in RAM (`FM1_AUDIO_CODE`, and `VB_CODE`/`VB_DATA` in the engine): it keeps running while flash is written. No C library calls there, and no 64-bit division (a library call). | From fm1_open source |
 | CPU | Four voices fit in the Verbalizer-only build. Data-dependent branches in the per-sample code are costly (mispredicted about half the time); the CORDIC is branch-free and unrolled for that reason. | Measured on the device with `tools/fm1_stats.ps1` |
@@ -50,11 +50,11 @@ engine/          Portable C99 DSP: vocal tract, voice/phoneme logic, mixing, res
   vocal_tract.c/.h   Port of VocalTract.spin (13-byte frame -> samples), bit-exact
   vt_tables*.c/.h    Antilog and sine tables (or built in RAM at start-up)
   voice.c/.h         Port of Voice.spin (phonemes, trigger/sustain/release, words)
-  verbalizer.c/.h    Instrument: keys, modes, four-voice allocation, MIDI, mono mix
+  verbalizer.c/.h    Instrument: keys, modes, four-voice allocation, MIDI, stereo mix
   resampler.c/.h     20 kHz -> 44.1 kHz and the FM-1's block format
   vb_platform.h      Section macros (VB_CODE, VB_COLD_CODE, VB_DATA), vb_config.h hook
   artic.c/.h         Articulatory layer (planned; see below)
-  spatializer.c/.h   Port of StereoSpatializer, bit-exact; not yet used by the instrument (step 1c)
+  spatializer.c/.h   Port of StereoSpatializer, bit-exact; the instrument's stereo and echo
   sp_log_table.c     Propeller ROM log table for the spatializer (generated)
 host/            Desktop tools: verbalize (score -> WAV), vt_script (tract script -> WAV)
 tests/           test_engine.c, golden tract scripts and hashes, browser smoke test
@@ -251,7 +251,7 @@ Two ways to build it:
 
 **Recommendation: A**, with B as the fallback if A does not fit the processor budget. A keeps the project's promise to sound like the original, and it reuses the method that already made the tract bit-exact.
 
-**Progress (A):** the port is done and bit-exact: `engine/spatializer.c`, checked by `tests/golden/sp_*.vss` against the original run in `tools/pasm_ref.py --spatializer` (see `docs/porting-notes.md`). Measured on the reference, the angle gives up to 6 dB and 700 µs between the ears, twice the level figure in the file's header. Not done yet: the stereo mix in `vb_render`, the two resamplers and stereo output, the echo control, stereo WAVs from the desktop renderer, and the CPU measurement on the device.
+**Progress (A):** the port is done and bit-exact: `engine/spatializer.c`, checked by `tests/golden/sp_*.vss` against the original run in `tools/pasm_ref.py --spatializer` (see `docs/porting-notes.md`). Measured on the reference, the angle gives up to 6 dB and 700 µs between the ears, twice the level figure in the file's header. Wired in: `vb_render_stereo` (and `vb_render` as its mono average), two resamplers, stereo output to the FM-1, ECHO on the PRESETS encoder of every page, stereo WAVs from `verbalize`, and `vb_set_stereo(vb, false)` / `stereo off` as the mono fallback. The firmware builds (399 KB) and the simulator plays the lowest key left and the highest right. Not done yet: the CPU measurement and the two-channel check on the device.
 
 Either way:
 
@@ -305,7 +305,6 @@ Describe the firmware everywhere as unofficial, not affiliated with M-VAVE, and 
 
 ## Open decisions (ask Dan; don't decide)
 
-- Stereo spatializer: port the original (A) or write a simpler stereo stage (B); see step 1c. A is recommended.
 - Final knob pages, and whether Tract mode gets its own page set or replaces Formants on a shift layer.
 - Whether the "save formant creations as phonemes" feature uses fm1_open's flash storage (today one sector holds one saved set of knobs).
 - Licensing of the four-monk demo data (OBEX "Other").

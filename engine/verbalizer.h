@@ -3,12 +3,13 @@
  * handling. A port of VerbalizeIt.spin and the main loop of Verbalizer.spin
  * by Dan Ray.
  *
- * Feed it key or MIDI events and knob values, and pull mono audio at 20 kHz.
- * Nothing here touches hardware.
+ * Feed it key or MIDI events and knob values, and pull stereo audio at
+ * 20 kHz. Nothing here touches hardware.
  */
 #ifndef VERBALIZER_H
 #define VERBALIZER_H
 
+#include "spatializer.h"
 #include "voice.h"
 
 #ifdef __cplusplus
@@ -39,6 +40,17 @@ extern "C" {
 #define VB_CC_ALL_SOUND_OFF 120
 #define VB_CC_ALL_NOTES_OFF 123
 
+/*
+ * Stereo. As on the original, the voices go through the stereo spatializer:
+ * each voice is placed by the key it plays, low keys to the left, and knob
+ * VB_POT_SPACE picks one of the original's eight echo settings.
+ */
+#define VB_SPACE_SIZE       4096  /* the original's buffer: 204 ms of echo */
+#define VB_SPACE_KEY_STEP   1771  /* the original's angle per key */
+#define VB_SPACE_CENTRE_KEY 34    /* F#4, the middle of the FM-1's keyboard */
+#define VB_SPACE_DEPTH      1     /* the original's depth for every voice */
+#define VB_ECHO_PRESETS     8
+
 /* Pitch bend range, in semitones each way. */
 #define VB_BEND_SEMITONES   2
 
@@ -56,6 +68,8 @@ typedef struct {
     vb_voice voice[VB_VOICES];
     int      voice_key[VB_VOICES];        /* last key each voice played */
     bool     voice_quiet[VB_VOICES];      /* settled at the last scan: not rendered */
+    bool     stereo;                      /* through the spatializer (default) */
+    bool     crackle;
 
     uint8_t  key_state[VB_NUM_KEYS];
     uint8_t  key_velocity[VB_NUM_KEYS];
@@ -65,18 +79,35 @@ typedef struct {
     int      formants_cursor;             /* round-robin over held keys */
     unsigned formants_fade_pending;       /* releases still owed a fade */
     unsigned scan_countdown;
+
+    spatializer space;
+    uint16_t space_buffer[2 * VB_SPACE_SIZE];
 } verbalizer;
 
 /* Reset everything: knobs at 0, Trigger/Sustain/Release mode, all silent,
- * crackle off. */
+ * crackle off, stereo on. */
 void vb_init(verbalizer *vb);
 
 /*
  * The original's arithmetic wraps when a voice is driven too hard, which is
  * heard as bursts of loud noise. By default the voices clip instead. Pass
- * true to get the original's crackle back.
+ * true to get the original's crackle back. That also gives the original's
+ * spatializer, whose sums wrap as well.
  */
 void vb_set_crackle(verbalizer *vb, bool on);
+
+/*
+ * true (the default) sends the voices through the stereo spatializer, as the
+ * original did. false mixes them to mono with a soft limit, as this port did
+ * before the spatializer, and costs less processor time. Switching clears the
+ * echo.
+ */
+void vb_set_stereo(verbalizer *vb, bool on);
+
+/* Which of the original's eight echo settings (0..7) a VB_POT_SPACE value
+ * picks, and a knob value in the middle of a setting's range. */
+int vb_echo_preset(unsigned pot);
+uint8_t vb_echo_pot(int preset);
 
 void vb_set_mode(verbalizer *vb, vb_mode mode);
 
@@ -121,11 +152,15 @@ void vb_all_keys_up(verbalizer *vb);
 bool vb_idle(const verbalizer *vb);
 
 /*
- * Render `count` mono samples at 20 kHz, full-scale signed 32-bit. The four
- * voices are summed. Up to half of full scale the sum passes through
- * unchanged; above that it is squeezed smoothly so that it can never clip
- * hard. The result does not depend on how the calls are split up.
+ * Render `count` stereo samples at 20 kHz, full-scale signed 32-bit, into
+ * `left` and `right`. Up to half of full scale the voices pass through
+ * unchanged; above that they are squeezed smoothly so that they never clip
+ * hard (unless the crackle is on). The result does not depend on how the
+ * calls are split up.
  */
+void vb_render_stereo(verbalizer *vb, int32_t *left, int32_t *right, size_t count);
+
+/* The same mixed to mono: the average of left and right. */
 void vb_render(verbalizer *vb, int32_t *out, size_t count);
 
 #ifdef __cplusplus

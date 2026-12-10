@@ -55,15 +55,15 @@ The SELECT encoder turns the pages and the other six encoders edit the page. The
 
 | Page | ALGORITHM | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | PRESETS |
 |---|---|---|---|---|---|---|
-| Words | | length | | | | |
-| Trigger | phoneme | time | volume | vibrato depth | vibrato rate | |
-| Sustain | phoneme | time | volume | vibrato depth | vibrato rate | |
-| Release | phoneme | time | volume | vibrato depth | vibrato rate | |
+| Words | | length | | | | echo |
+| Trigger | phoneme | time | volume | vibrato depth | vibrato rate | echo |
+| Sustain | phoneme | time | volume | vibrato depth | vibrato rate | echo |
+| Release | phoneme | time | volume | vibrato depth | vibrato rate | echo |
 | Formant 1 | `ga` | `f1` | `f2` | `f3` | `f4` | glide time |
 | Formant 2 | `aa` | `na` | `nf` | `fa` | `ff` | pitch offset |
-| Formant 3 | | `vp` | `vr` | | | |
+| Formant 3 | | `vp` | `vr` | | | echo |
 
-Each phase of a keystroke has a page to itself, with the same five controls in the same places. Every control the engine has is on a page except the echo amount, which does nothing until the spatializer is wired in. In Formants mode the pitch `gp` comes from the key plus the pitch offset. The analogue knob stays the master volume. [docs/controls.md](docs/controls.md) says what each control does.
+Each phase of a keystroke has a page to itself, with the same five controls in the same places. Every control the engine has is on a page. The echo picks one of the original's eight echo settings, and each voice is placed in the stereo field by its key, low keys to the left. In Formants mode the pitch `gp` comes from the key plus the pitch offset. The analogue knob stays the master volume. [docs/controls.md](docs/controls.md) says what each control does.
 
 This is built and plays on a device: the firmware opens on it, and it can be played in a browser ([firmware/README.md](firmware/README.md)). The layout has only had a first try and will change with use.
 
@@ -80,9 +80,9 @@ This is built and plays on a device: the firmware opens on it, and it can be pla
 2. **Sample rate.** *Done.* Everything in the tract depends on its 20 kHz rate, so the engine keeps running at 20 kHz and stays bit-exact. A resampler converts its output to the FM-1's fixed 44.1 kHz and delivers it in the FM-1's block format (128 stereo frames, 24-bit).
 3. **Voice logic.** *Done.* `Voice.spin` and the key handling are ported: the phonemes, the three modes and four-voice allocation. The engine takes MIDI messages (notes with velocity, pitch bend, sustain pedal, controllers for every knob). The desktop build plays it from a text score; it does not read MIDI files or ports.
 4. **FM-1 integration.** *Started.* A test firmware builds on M-VAVE's official firmware and runs on a device. It removes the stock instrument and its screens, leaving the Verbalizer, the Bluetooth page and 63 KB of free program flash. The Verbalizer plays from the keys and MIDI, has a page of its own for the paged controls and a SAVE that keeps them across restarts, and adds sixteen words and fourteen consonants to the original's sounds. An earlier build that kept the stock instrument alongside has been dropped. See [firmware/README.md](firmware/README.md); [docs/fm1-platform.md](docs/fm1-platform.md) records what the SDK requires. Still to do: tuning the added words and consonants by ear, more than one stored sound, and user phonemes.
-5. **Hardware testing.** *Started.* Four voices play with no dropped audio blocks. Getting there took skipping silent tracts and a branch-free CORDIC: the first build ran all four tracts all the time and dropped every block. M-VAVE's updater still connects to the firmware and offers an update. Still to do: running a full update back from it, stereo output for the spatializer, and battery behaviour.
+5. **Hardware testing.** *Started.* Four voices play with no dropped audio blocks. Getting there took skipping silent tracts and a branch-free CORDIC: the first build ran all four tracts all the time and dropped every block. M-VAVE's updater still connects to the firmware and offers an update. Still to do: running a full update back from it, the stereo build on the device (processor time, and whether the headphone output carries two channels), and battery behaviour.
 
-The stereo spatializer, which also gave the original its echo, is ported to C and checked bit-exact against the original's assembly, but the instrument does not use it yet: the engine mixes its voices to mono for now.
+The stereo spatializer, which also gave the original its echo, is ported to C and checked bit-exact against the original's assembly, and the instrument plays through it. The FM-1 build with it has not yet been on a device.
 
 [docs/porting-notes.md](docs/porting-notes.md) has the details, including where the C code differs from the original on purpose.
 
@@ -111,7 +111,7 @@ The FM-1 test firmware needs M-VAVE's SDK and JieLi's Windows toolchain 2.5.3 (P
 
 ## Hearing it
 
-`verbalize` plays a text score through the whole instrument and writes a mono WAV file. The demo score visits all three modes:
+`verbalize` plays a text score through the whole instrument and writes a stereo WAV file (`host/scores/space.txt` shows off the stereo field and the echo). The demo score visits all three modes:
 
 ```
 build/verbalize host/scores/demo.txt demo.wav

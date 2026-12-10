@@ -62,6 +62,12 @@ static void put_le(FILE *f, uint32_t v, int bytes)
 
 bool wav_write(const char *path, const samples *s, unsigned sample_rate)
 {
+    return wav_write_channels(path, s, sample_rate, 1);
+}
+
+bool wav_write_channels(const char *path, const samples *s, unsigned sample_rate,
+                        unsigned channels)
+{
     FILE *f = fopen(path, "wb");
     uint32_t data_bytes = (uint32_t)(s->count * 2);
     size_t i;
@@ -74,10 +80,10 @@ bool wav_write(const char *path, const samples *s, unsigned sample_rate)
     fputs("WAVEfmt ", f);
     put_le(f, 16, 4);              /* fmt chunk size */
     put_le(f, 1, 2);               /* PCM */
-    put_le(f, 1, 2);               /* mono */
+    put_le(f, channels, 2);
     put_le(f, sample_rate, 4);
-    put_le(f, sample_rate * 2, 4); /* bytes per second */
-    put_le(f, 2, 2);               /* block align */
+    put_le(f, sample_rate * 2 * channels, 4); /* bytes per second */
+    put_le(f, 2 * channels, 2);               /* block align */
     put_le(f, 16, 2);              /* bits per sample */
     fputs("data", f);
     put_le(f, data_bytes, 4);

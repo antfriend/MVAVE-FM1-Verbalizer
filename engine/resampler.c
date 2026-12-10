@@ -54,24 +54,22 @@ VB_CODE void rs_process(resampler *rs, const int32_t *in, int32_t *out, size_t o
 VB_COLD_CODE void vb_output_init(vb_output *o, verbalizer *vb)
 {
     o->vb = vb;
-    rs_init(&o->rs);
+    rs_init(&o->rs[0]);
+    rs_init(&o->rs[1]);
 }
 
 VB_CODE void vb_output_render(vb_output *o, int32_t *pcm, size_t frames)
 {
-    /* 128 output frames need at most 59 input samples */
-    int32_t in[(VB_OUTPUT_MAX_FRAMES * RS_DOWN + RS_UP - 1) / RS_UP + 1];
-    int32_t mono[VB_OUTPUT_MAX_FRAMES];
     size_t i;
 
     if (frames > VB_OUTPUT_MAX_FRAMES)
         frames = VB_OUTPUT_MAX_FRAMES;
-    vb_render(o->vb, in, rs_input_needed(&o->rs, frames));
-    rs_process(&o->rs, in, mono, frames);
+    /* both converters are always at the same position */
+    vb_render_stereo(o->vb, o->in[0], o->in[1], rs_input_needed(&o->rs[0], frames));
+    rs_process(&o->rs[0], o->in[0], o->out[0], frames);
+    rs_process(&o->rs[1], o->in[1], o->out[1], frames);
     for (i = 0; i < frames; i++) {
-        int32_t q23 = mono[i] >> 8;
-
-        pcm[2 * i] = q23;
-        pcm[2 * i + 1] = q23;
+        pcm[2 * i] = o->out[0][i] >> 8;
+        pcm[2 * i + 1] = o->out[1][i] >> 8;
     }
 }

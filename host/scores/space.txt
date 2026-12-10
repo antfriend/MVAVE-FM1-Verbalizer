@@ -1,0 +1,50 @@
+# The stereo field and the echo. Render it with:
+#   verbalize host/scores/space.txt space.wav
+# Each voice is placed by its key, low keys to the left. Knob 12 picks one of
+# the original's eight echo settings: 0-4, 5-9, 10-29, 30-59, 60-99,
+# 100-160, 161-249, 250-255.
+
+mode tsr
+pots 115 20 90 0 0    87 60 90 12 150    101 40 0 60 0 0
+
+# a scale from left to right, dry
+on 53
+wait 300
+off 53
+on 60
+wait 300
+off 60
+on 66
+wait 300
+off 66
+on 72
+wait 300
+off 72
+on 79
+wait 300
+off 79
+wait 600
+
+# the same with a little echo, then the deepest
+pot 12 80
+on 53
+wait 300
+off 53
+on 66
+wait 300
+off 66
+on 79
+wait 300
+off 79
+wait 1500
+
+pot 12 255
+on 53
+on 60
+on 72
+on 79
+wait 1200
+off 53
+off 60
+off 72
+off 79

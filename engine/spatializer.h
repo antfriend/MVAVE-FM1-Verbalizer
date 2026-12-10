@@ -20,7 +20,8 @@
  *
  * It runs at the tract's 20 kHz. The output is 16 bits per channel, the top
  * 16 bits of the inputs' scale. Like the original, sums in the buffer wrap
- * at 16 bits; sp_set_saturate() makes them clip instead.
+ * at 16 bits, and a dying echo stops at -1 or -2 instead of 0 (an arithmetic
+ * shift of a negative number never reaches 0). sp_set_clean() changes both.
  *
  * The buffer belongs to the caller: 2 * size halfwords, zeroed by sp_init().
  * The original allowed 16 to 4096 longs; the Verbalizer used 4096 (204 ms of
@@ -63,7 +64,7 @@ typedef struct {
     uint32_t size;                  /* in stereo pairs (the original's longs) */
     uint32_t clamp;                 /* largest depth offset, 1/256 samples */
     uint32_t pos;                   /* read position, in pairs */
-    uint8_t  saturate;
+    uint8_t  clean;
 } spatializer;
 
 /*
@@ -73,8 +74,17 @@ typedef struct {
  */
 void sp_init(spatializer *sp, uint16_t *buffer, unsigned size);
 
-/* false (the default) wraps sums at 16 bits as the original does; true clips. */
-void sp_set_saturate(spatializer *sp, bool on);
+/*
+ * false (the default) is the original, bit for bit. true clips the sums in
+ * the buffer instead of wrapping them, and rounds the echoes towards zero so
+ * that they die away to exactly 0. Until something overflows or an echo
+ * fades out, the two sound the same.
+ */
+void sp_set_clean(spatializer *sp, bool on);
+
+/* Move every input to its target angle and depth at once, without gliding
+ * (not something the original could do; for start-up). */
+void sp_jump(spatializer *sp);
 
 /*
  * One 20 kHz sample period: take one sample from each input (full-scale

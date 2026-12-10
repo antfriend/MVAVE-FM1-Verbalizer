@@ -1,6 +1,6 @@
 // Checks the Verbalizer-only firmware inside the fm1_open browser simulator:
 // that it starts on the Verbalizer's page, that keys and MIDI play it and
-// nothing else, that its knobs and the Bluetooth settings are kept, and that
+// nothing else, in stereo, that its knobs and the Bluetooth settings are kept, and that
 // the page's stock shortcuts do no harm.
 //
 //     node tests/web_only_smoke.mjs [path to simulator.wasm]
@@ -88,6 +88,27 @@ peak(1.0);
 level = peak(0.2);
 check('silent after the note is released', level < SILENT, level.toExponential(2));
 
+// Stereo: each voice is placed by its key, low keys to the left. Returns
+// left energy over right energy while `note` plays.
+function balance(note) {
+  let left = 0, right = 0;
+  midi(0x90, note, 127);
+  for (let block = 0; block < Math.ceil(0.5 * 44100 / frames); block++) {
+    const f = new Float32Array(c.memory.buffer, c.sim_render(), frames * 2);
+    for (let i = 0; i < frames; i++) {
+      left += f[2 * i] * f[2 * i];
+      right += f[2 * i + 1] * f[2 * i + 1];
+    }
+  }
+  midi(0x80, note, 0);
+  peak(1.5);
+  return left / right;
+}
+level = balance(53);
+check('the lowest key sounds on the left', level > 2, `left/right ${level.toFixed(2)}`);
+level = balance(79);
+check('the highest on the right', level < 0.5, `left/right ${level.toFixed(2)}`);
+
 // A panel key (kind 1) plays it too, and lights its key.
 c.sim_control(1, 7, 1);
 level = peak(0.5);
@@ -132,14 +153,17 @@ check('and the page stays', shownPage() === VERBALIZER_PAGE, `page ${shownPage()
 
 // One page back from Trigger is Words, where ALGORITHM picks the word. The
 // fourteenth is "yes": it ends in a hiss, which "blah" has none of, so its
-// signal changes sign far more often.
+// signal changes sign far more often. Samples below -60 dB are not counted:
+// the faint echo of the original's spatializer (42 dB down even with the echo
+// knob at 0) wiggles round zero as each sound fades.
 const crossings = (seconds) => {
   let count = 0, last = 0;
   for (let block = 0; block < Math.ceil(seconds * 44100 / frames); block++) {
     const at = c.sim_render();
     for (const sample of new Float32Array(c.memory.buffer, at, frames * 2).filter((_, i) => i % 2 === 0)) {
+      if (Math.abs(sample) < 1e-3) continue;
       if (sample * last < 0) count++;
-      if (sample) last = sample;
+      last = sample;
     }
   }
   return count / seconds;
