@@ -26,7 +26,7 @@ Status: the Verbalizer plays on a real FM-1. One firmware is kept, the **Verbali
 | SoC | JieLi AC791N (the SDK calls the chip WL82), pi32v2 CPU, 240 MHz | Reverse-engineered, solid |
 | FPU | Don't rely on one | Stock engine is fixed-point |
 | Audio | 44,100 Hz (11.2896 MHz = 256 fs). The audio interrupt handles blocks of 128 stereo frames (`FM1_BLOCK_FRAMES`), signed Q23 in 32-bit words, interleaved L/R. A block is about 2.9 ms, or 69,659 ticks of the 24 MHz timer. | From fm1_open source, measured on the device |
-| Output | The block is stereo and the firmware writes both channels: the spatializer's left and right | Whether two different channels reach the jack: `TODO(verify)` |
+| Output | The block is stereo and the firmware writes both channels: the spatializer's left and right | Two channels reach the output: Dan heard the stereo spread on the device, 2026-12-10 |
 | App image | 453,921 bytes allowed. The Verbalizer-only build uses about 392 KB, so about 63 KB are free. | From the SDK's build checks |
 | RAM | Everything the audio interrupt runs or reads must be in RAM (`FM1_AUDIO_CODE`, and `VB_CODE`/`VB_DATA` in the engine): it keeps running while flash is written. No C library calls there, and no 64-bit division (a library call). | From fm1_open source |
 | CPU | Four voices fit in the Verbalizer-only build. Data-dependent branches in the per-sample code are costly (mispredicted about half the time); the CORDIC is branch-free and unrolled for that reason. | Measured on the device with `tools/fm1_stats.ps1` |
@@ -251,7 +251,7 @@ Two ways to build it:
 
 **Recommendation: A**, with B as the fallback if A does not fit the processor budget. A keeps the project's promise to sound like the original, and it reuses the method that already made the tract bit-exact.
 
-**Progress (A):** the port is done and bit-exact: `engine/spatializer.c`, checked by `tests/golden/sp_*.vss` against the original run in `tools/pasm_ref.py --spatializer` (see `docs/porting-notes.md`). Measured on the reference, the angle gives up to 6 dB and 700 µs between the ears, twice the level figure in the file's header. Wired in: `vb_render_stereo` (and `vb_render` as its mono average), two resamplers, stereo output to the FM-1, ECHO on the PRESETS encoder of every page, stereo WAVs from `verbalize`, and `vb_set_stereo(vb, false)` / `stereo off` as the mono fallback. The firmware builds (399 KB) and the simulator plays the lowest key left and the highest right. Not done yet: the CPU measurement and the two-channel check on the device.
+**Progress (A):** the port is done and bit-exact: `engine/spatializer.c`, checked by `tests/golden/sp_*.vss` against the original run in `tools/pasm_ref.py --spatializer` (see `docs/porting-notes.md`). Measured on the reference, the angle gives up to 6 dB and 700 µs between the ears, twice the level figure in the file's header. Wired in: `vb_render_stereo` (and `vb_render` as its mono average), two resamplers, stereo output to the FM-1, ECHO on the PRESETS encoder of every page, stereo WAVs from `verbalize`, and `vb_set_stereo(vb, false)` / `stereo off` as the mono fallback. The firmware builds (399 KB) and the simulator plays the lowest key left and the highest right. On the device (2026-12-10): four voices with ECHO 7 drop no blocks, and the stereo spread is heard. After any late block the firmware plays mono until every voice is silent (`fm1_verbalizer_overloaded`), so an overload cannot restart the device.
 
 Either way:
 
