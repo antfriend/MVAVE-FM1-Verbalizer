@@ -1,0 +1,207 @@
+# CLAUDE.md — MVAVE FM1 Verbalizer
+
+Guidance for Claude Code working in this repo. Read it before making changes.
+
+## What this project is
+
+Custom firmware that turns the **M-VAVE FM-1** pocket synth into **The Verbalizer**, Dan's vocal-tract instrument originally built on a Parallax Propeller (upstream: https://github.com/antfriend/Verbalizer).
+
+The sound engine is a C port of Chip Gracey's `VocalTract.spin`, a real-time **formant (source-filter)** synthesizer. A planned second layer, inspired by Jameson Hodge's CHIMERA (https://github.com/jamesondh/chimera-vocal-synth), adds an **articulatory control layer**: you move a virtual tongue, jaw, lips and velum, and the layer works out the formant frame. The formant engine stays the sound source. We are **not** porting CHIMERA's FDTD tube model; it is too heavy for this hardware.
+
+Status: the Verbalizer plays on a real FM-1. One firmware is kept, the **Verbalizer-only build**, in which the Verbalizer is the whole instrument. It has been flashed to one device: it starts, plays four voices without dropped audio blocks, answers over USB MIDI, and M-VAVE's update page still connects to it. Bluetooth, DIN MIDI and SAVE on real flash have not been tried on the device. A combined build that played beside the stock instrument was dropped in `6d13046` (it had time for only three voices); it is in history up to `3d49915`.
+
+## Hard rules
+
+1. **Never flash a device.** Do not run any installer, updater, flasher or USB-write script, and do not add one to a build or test target. Dan flashes by hand: Claude may build the local install page (see Build and test) and open it, and Dan clicks the update. FM-1 firmware sits in a single flash bank. The install page also carries the stock V15 firmware and connects to the Verbalizer-only build, but no update back to stock has been run from it yet, so there is still no proven recovery path short of the RP2040 method.
+2. **The desktop build comes first.** Every DSP change must build and pass the tests in `tests/` (`ctest`) before it touches `firmware/`.
+3. **Fixed-point only in the audio path.** No `float` or `double` in per-sample code. Floats are fine in host tools, offline table generators and tests.
+4. **Keep the character.** Do not "fix" the Propeller engine's quirks (for example the 19.53 Hz formant steps) unless a task says to. Add any cleanup as an option, off by default. One exception was decided on purpose: overflowing voices saturate by default, and the original's wrap-around crackle is the option (`vb_set_crackle`, `crackle on` in scores). See `docs/porting-notes.md`.
+5. **Don't guess hardware facts.** If something isn't written below or in the base firmware's source, leave a `TODO(verify):` comment and ask; don't invent register names, pins or API calls.
+6. **Licenses:** Keep every upstream notice intact (see Licensing).
+
+## Hardware: what we know
+
+| Item | Value | Confidence |
+|---|---|---|
+| SoC | JieLi AC791N (the SDK calls the chip WL82), pi32v2 CPU, 240 MHz | Reverse-engineered, solid |
+| FPU | Don't rely on one | Stock engine is fixed-point |
+| Audio | 44,100 Hz (11.2896 MHz = 256 fs). The audio interrupt handles blocks of 128 stereo frames (`FM1_BLOCK_FRAMES`), signed Q23 in 32-bit words, interleaved L/R. A block is about 2.9 ms, or 69,659 ticks of the 24 MHz timer. | From fm1_open source, measured on the device |
+| Output | The block is stereo and the firmware writes both channels; today it writes the same mono mix to both | Whether two different channels reach the jack: `TODO(verify)` |
+| App image | 453,921 bytes allowed. The Verbalizer-only build uses about 392 KB, so about 63 KB are free. | From the SDK's build checks |
+| RAM | Everything the audio interrupt runs or reads must be in RAM (`FM1_AUDIO_CODE`, and `VB_CODE`/`VB_DATA` in the engine): it keeps running while flash is written. No C library calls there, and no 64-bit division (a library call). | From fm1_open source |
+| CPU | Four voices fit in the Verbalizer-only build. Data-dependent branches in the per-sample code are costly (mispredicted about half the time); the CORDIC is branch-free and unrolled for that reason. | Measured on the device with `tools/fm1_stats.ps1` |
+| Controls | 27 note keys (F3–G5), 7 endless encoders, 1 analogue knob (MASTER), 14 buttons, 240 × 240 screen | From fm1_open source; see `docs/controls.md` |
+| MIDI | USB, DIN (`FM1_MIDI_DIN` in the SDK) and BLE | Physical DIN connector type: `TODO(verify)` |
+| USB | On the open firmware the FM-1 appears as `USB-Midi` and `USB-Audio`, ID 3654:7756 (stock firmware: `FM-1 Midi`, 4C4A:C755) | Seen on the device |
+| Toolchain | JieLi Windows toolchain 2.5.3: PI32v2 clang 4.0.1 fork (old C; no newer-standard features). The SDK checks its files by hash. Firmware builds are Windows-only. | |
+| Hardware revisions | Newer units use a different flash chip | Base firmware support may be beta |
+
+## Base firmware
+
+**fm1_open** (m-vave/fm1_open), M-VAVE's official app source at V14, commit `4c7496d`. GPL-3.0 with an SDK linking exception. The stock FM engine is a closed binary library; the Verbalizer-only build keeps it linked (the SDK requires that) but never calls it. Felucca was considered and not used.
+
+`firmware/install.py` copies the engine and glue into a checkout of its own (default `../fm1_open_only`), replaces stock sources with `firmware/only/`, and applies `firmware/fm1_open_only.patch`. Keep `engine/` free of fm1_open dependencies: platform code belongs in `firmware/`.
+
+## Repository layout
+
+```
+engine/          Portable C99 DSP: vocal tract, voice/phoneme logic, mixing, resampler.
+                 No platform headers. Fixed-point. Builds on desktop and device.
+  vocal_tract.c/.h   Port of VocalTract.spin (13-byte frame -> samples), bit-exact
+  vt_tables*.c/.h    Antilog and sine tables (or built in RAM at start-up)
+  voice.c/.h         Port of Voice.spin (phonemes, trigger/sustain/release, words)
+  verbalizer.c/.h    Instrument: keys, modes, four-voice allocation, MIDI, mono mix
+  resampler.c/.h     20 kHz -> 44.1 kHz and the FM-1's block format
+  vb_platform.h      Section macros (VB_CODE, VB_COLD_CODE, VB_DATA), vb_config.h hook
+  artic.c/.h         Articulatory layer (planned; see below)
+  spatial.c/.h       Port of StereoSpatializer (planned, only if stereo is confirmed)
+host/            Desktop tools: verbalize (score -> WAV), vt_script (tract script -> WAV)
+tests/           test_engine.c, golden tract scripts and hashes, browser smoke test
+tools/           Table generators, pasm_ref.py (emulates the original PASM), fm1_stats.ps1
+firmware/        Glue, page UI, patch and installer for fm1_open. Only place with platform code.
+docs/            Controls, phonemes, MIDI map, porting notes, FM-1 platform notes
+```
+
+There is no `reference/` folder yet; the original Spin sources are in the upstream repo.
+
+## Engine reference
+
+The `VocalTract` frame has 13 bytes:
+
+| Param | Meaning |
+|---|---|
+| `aa` | aspiration (breath) amplitude |
+| `ga`, `gp` | glottal amplitude, glottal pitch |
+| `vp`, `vr` | vibrato depth, vibrato rate |
+| `f1`–`f4` | formant resonator frequencies (one unit is 19.53 Hz at 20 kHz) |
+| `na`, `nf` | nasal anti-resonator amplitude, frequency (`nf` also 19.53 Hz units) |
+| `fa`, `ff` | frication amplitude, frequency (`ff` in 39.06 Hz units) |
+
+Facts about the original and the port:
+
+- One 80 MHz cog per voice at a 20 kHz sample rate. The Verbalizer runs four voices plus a spatializer.
+- Arithmetic: a 15-step shift-add multiply and a CORDIC rotation (a 45° first step, then 13 steps). The C port is **bit-exact**: `tools/pasm_ref.py` runs the original PASM in an emulated cog and records sample hashes in `tests/golden`, and `test_engine` must reproduce them. Any optimisation must keep those hashes.
+- Frames are interpolated over time by the object itself; the port keeps that behaviour.
+
+**Sample rate (decided):** the tract runs at its original 20 kHz, which keeps it bit-exact, and `engine/resampler.c` (16 taps, 64 phases) converts to the FM-1's 44.1 kHz. See `docs/porting-notes.md`.
+
+## Playback modes (from the original instrument)
+
+- **Words**: plays phoneme sequences; a knob sets word duration.
+- **Trigger / Sustain / Release**: key down, hold and key up each have their own phoneme and duration.
+- **Formants**: direct control of the 13 parameters.
+- **Tract** (new, planned): the articulatory layer below.
+
+On the FM-1 the SELECT encoder turns through seven pages (Words, Trigger, Sustain, Release, Formant 1–3) and the other six encoders edit the page; the page sets the mode. The layout is in `docs/controls.md` and `firmware/README.md`. It has had only a first try on the device; don't treat it as settled.
+
+## Play button: the four-monk demo (planned)
+
+Pressing the FM-1's **Play** button plays Chip Gracey's 2006 "singing monks" demo. In it, four voices sing a 16th-century hymn in four-part harmony. It shipped as about 3.1 KB of code, running four `VocalTract` objects at once with `StereoSpatializer` spreading them across the stereo field.
+
+- **Source:** the OBEX object "Singing 16th century 4-part harmony" (object ID 2237, Chip Gracey, Propeller 1, Spin), https://obex.parallax.com/obex/singing-16th-century-4-part-harmony/. It's also attached to the Parallax forum thread "Singing monk squad" (Oct 2006). Dan downloads the zip; put the original files, converted to UTF-8, in `reference/monks/`. Don't fetch or reconstruct it from memory.
+- **License:** OBEX lists it as "Other". Read the header of every file before copying anything, and keep the notices. If the terms are unclear, stop and ask Dan before the demo data goes into `firmware/`.
+- **Port, don't re-record.** Convert the demo's score and frame data into a C table (`engine/demo_monks.c`, generated by `tools/` if that's cleaner). It plays through the same `voice.c`/`vocal_tract.c` engine as live play. **No WAV or sample playback**: the point is that the FM-1 is singing it live.
+- **Voices:** four tract voices, one per part. Four voices are known to fit in the Verbalizer-only build when the keys play them; the demo adds its own control work, so check the overrun count with `tools/fm1_stats.ps1` while it plays.
+- **Stereo:** if the spatializer is ported and stereo is confirmed, use the original part positions. If not, mix to mono and keep a `TODO(verify)` comment.
+- **Behaviour:**
+  - Play starts the demo, and pressing it again stops it.
+  - Pressing any key stops the demo and returns to normal play.
+  - The demo never changes the user's patch or saved state.
+  - The screen shows the four parts (and the tract diagram, once it exists).
+- **Button mapping:** confirm the button's real name and its event in fm1_open's panel code (`TODO(verify)`). The Verbalizer-only build has no sequencer; check what, if anything, `firmware/only/app/screen.c` already does with the button before taking it over, and ask Dan if it is in use.
+- **Tests:**
+  - A host render, `out/monks.wav`, for Dan to listen to.
+  - A golden test that the four voices' frame sequences match the Spin demo's timing.
+  - A capture from a real Propeller, if Dan can make one.
+
+## Articulatory layer (planned)
+
+Goal: formant paths that curve the way a real mouth makes them. Chip Gracey pointed at this in 2006 ("lava-lamp-like morphing of the formants in response to mouth movement"), and it's what CHIMERA gets from physics. We approximate it cheaply:
+
+1. **Articulator state.** About 5 controls, each Q15:
+   - `jaw` (open)
+   - `tongue_x` (front/back)
+   - `tongue_y` (high/low)
+   - `lips` (rounding/protrusion)
+   - `velum` (nasal port)
+
+   Add a constriction or `closure` control for stops later.
+2. **Motion.** Each articulator chases its target through a critically damped second-order smoother, with a separate time constant per articulator: the tongue tip is fast, the jaw slow. Overlapping gestures give coarticulation for free (Öhman-style).
+3. **Map.** A small 2-D or 3-D lookup table maps articulator state to `f1`–`f4`, interpolated bilinearly or trilinearly. Rules for the table:
+   - **Anchor it on the vowel formants already in `Voice.spin`** (in `engine/voice.c`; see `docs/phonemes.md` for the vowels whose original values were wrong), so Tract mode sounds like the Verbalizer.
+   - Use published vowel data (e.g. Hillenbrand 1995) only to sanity-check the anchors.
+   - Lip rounding lowers the formants, mostly F2 and F3; apply it as a multiplicative trim.
+   - `velum` drives `na` and `nf`.
+   - Generate the table in `tools/` (floats are fine there) and emit a C header of fixed-point values.
+4. **Output.** The layer queues ordinary 13-byte frames into `vocal_tract.c` (`vt_go`). Nothing in the DSP changes.
+5. **Rate.** Update articulators at control rate, in the engine's scan, which runs every 40 tract samples (2 ms), not per sample. Code there is `VB_COLD_CODE` (compiled for size).
+
+Not in scope: FDTD or Kelly-Lochbaum tube simulation, two-mass folds, syrinx models. If Dan asks for them, flag the CPU cost first.
+
+## Build and test
+
+```
+# desktop (CI runs this on Windows, Ubuntu and macOS)
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build
+build/verbalize host/scores/demo.txt demo.wav           # 20 kHz
+build/verbalize host/scores/demo.txt demo-fm1.wav 44100 # through the FM-1 output stage
+```
+
+On Dan's Windows machine there is no host C compiler or CMake. Build `tests/test_engine.c` with `host/hostlib.c` and `engine/*.c` using the WASI SDK's clang (in the fm1_open checkout's `build/tools`) and run it under Node's `node:wasi`, preopening `tests/golden`.
+
+Firmware (Windows, JieLi toolchain in `C:\JL\pi32`):
+
+```
+python firmware\install.py C:\git\fm1_open_only
+cd C:\git\fm1_open_only
+powershell -ExecutionPolicy Bypass -File sdk\Build.ps1 -FirmwareOnly -Toolchain C:\JL\pi32
+powershell -ExecutionPolicy Bypass -File sdk\Build.ps1 -Package -Toolchain C:\JL\pi32 -SourceUrl <https URL of the source>
+```
+
+`-Package` writes `build\official-web\FM1-Official-Open-Source.html`, a local copy of M-VAVE's workbench page with this firmware inside; that is how Dan installs it (the workbench website only installs M-VAVE's builds). `node tests/web_only_smoke.mjs` checks the browser simulator. `tools\fm1_stats.ps1` reads the device's audio counters over USB MIDI: watch `overruns`, which counts dropped blocks (one at start-up is normal); `peak_ticks` is not reliable on the device. Details in `firmware/README.md`.
+
+Tests:
+
+- **Bit-exact tract** (exists): C output matches the original PASM, run in the emulator `tools/pasm_ref.py`, for the scripts in `tests/golden`. No captures from real Propeller hardware yet.
+- **Voice sequencing** (exists): `test_engine.c` checks trigger/sustain/release behaviour, the modes and voice allocation for scripted key events.
+- **No-float check** (to do): a grep or `nm` check that `engine/` per-sample paths don't pull in float symbols.
+- **CPU budget** (on device, run manually by Dan): four voices plus the articulatory layer must fit in the 128-frame block with headroom, judged by the overrun count. Results so far are in `firmware/README.md` ("What has been checked").
+
+## Coding conventions
+
+- C99, written for the old clang: no VLAs, no `_Generic`. The desktop build uses `-Wall -Wextra -Wpedantic`.
+- Mark engine code `VB_CODE` (per-sample, kept fast) or `VB_COLD_CODE` (key events, scans, start-up; compiled for size), and tables `VB_DATA`. Use `vb_copy`/`vb_fill`, not `memcpy`/`memset`, in anything the audio interrupt reaches.
+- The ported tract keeps the Propeller's own 32-bit fixed-point conventions. Name fixed-point types by format (`q15_t`, `q31_t`) in new code. Saturate explicitly wherever the original would overflow on purpose, and comment it.
+- No heap allocation in the audio path. Every buffer is static and sized at compile time.
+- Name tables and units clearly: a variable holding 19.53 Hz units must say so (`f1_units`, not `f1`).
+- Small commits, and each one states whether it changes the sound.
+
+## Licensing
+
+- This repository is MIT (`LICENSE`).
+- `VocalTract.spin` and `StereoSpatializer.spin`: Parallax/Chip Gracey, MIT terms in the file headers. The notice is kept in `engine/vocal_tract.c`.
+- Verbalizer code: Dan's. The upstream repo has no top-level LICENSE yet.
+- fm1_open is GPL-3.0 with an SDK linking exception, so the built firmware is GPL-3.0, and so are `firmware/fm1_open_only.patch` and `firmware/only/app/screen.c`, which modify M-VAVE's files. The rest of `firmware/` stays MIT. A distributed build must point at its source (the `-SourceUrl` of the install page).
+- CHIMERA is MIT. We borrow ideas, not code. If any of its code is ever copied in, carry its copyright notice.
+
+## Open decisions (ask Dan; don't decide)
+
+- Stereo spatializer: keep it, or go mono.
+- Final knob pages, and whether Tract mode gets its own page set or replaces Formants on a shift layer.
+- Whether the "save formant creations as phonemes" feature uses fm1_open's flash storage (today one sector holds one saved set of knobs).
+- Licensing of the four-monk demo data (OBEX "Other").
+- Which button starts the demo, if Play is taken or doesn't exist under that name.
+
+## References
+
+- Verbalizer: https://github.com/antfriend/Verbalizer
+- VocalTract (OBEX): https://obex.parallax.com/obex/vocal-tract/
+- Four-monk demo (OBEX): https://obex.parallax.com/obex/singing-16th-century-4-part-harmony/
+- "Singing monk squad" thread: https://forums.parallax.com/discussion/89291/singing-monk-squad
+- CHIMERA: https://github.com/jamesondh/chimera-vocal-synth (see `docs/architecture.md` there)
+- fm1_open: https://github.com/m-vave/fm1_open
+- Felucca (considered, not used): https://github.com/hugelton/Felucca
+- FM-1 internals: https://thesynthsource.com/inside-the-m-vave-fm-1/
+- Install and recovery: https://thesynthsource.com/fm1-custom-firmware-install-guide/
