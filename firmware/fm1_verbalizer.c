@@ -205,6 +205,15 @@ uint32_t fm1_verbalizer_dropped(void)
     return dropped;
 }
 
+/* Set by the audio interrupt when a block is late; the render then plays
+ * mono until the instrument is idle. Both only touched from that interrupt. */
+static uint8_t overload, mono;
+
+FM1_AUDIO_CODE void fm1_verbalizer_overloaded(void)
+{
+    overload = 1;
+}
+
 FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
 {
     unsigned i;
@@ -227,6 +236,14 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
         else
             vb_midi(&instrument, (uint8_t)a, (uint8_t)b, (uint8_t)c);
         queue_out = queue_out + 1U;
+    }
+    if (overload) {
+        overload = 0;
+        mono = 1;
+        vb_set_stereo(&instrument, false);
+    } else if (mono && vb_idle(&instrument)) {
+        mono = 0;
+        vb_set_stereo(&instrument, true);
     }
     vb_output_render(&output_stage, output, frames);
 }

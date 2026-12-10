@@ -42,6 +42,8 @@
  *
  * The original's test-and-shift sequences are written without branches: on
  * the FM-1 a data-dependent branch costs more than the arithmetic around it.
+ * Work that depends only on an input's angle and depth is done when they
+ * change, not every sample (place_input); the output is the same.
  */
 #include "spatializer.h"
 
@@ -78,8 +80,28 @@ VB_COLD_CODE void sp_jump(spatializer *sp)
         sp->angle_now[i] = sp->angle[i];
         sp->depth_now[i] = (uint32_t)sp->depth[i] << 15;
         sp->veloc[i] = 0;
+        sp->placed[i] = 0;
     }
 }
+
+/* Leading zeros of a non-zero value. The FM-1's processor has an
+ * instruction for it. */
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(SP_PORTABLE_CLZ)
+#define CLZ32(x) ((uint32_t)__builtin_clz(x))
+#else
+VB_INLINE uint32_t clz32_portable(uint32_t x)
+{
+    uint32_t n = 0;
+
+    if (!(x & 0xFFFF0000u)) { n += 16; x <<= 16; }
+    if (!(x & 0xFF000000u)) { n += 8; x <<= 8; }
+    if (!(x & 0xF0000000u)) { n += 4; x <<= 4; }
+    if (!(x & 0xC0000000u)) { n += 2; x <<= 2; }
+    if (!(x & 0x80000000u)) { n += 1; }
+    return n;
+}
+#define CLZ32(x) clz32_portable(x)
+#endif
 
 /* Add the top 16 bits of `value` into a buffer word. */
 VB_INLINE void sum_word(const spatializer *sp, uint16_t *word, uint32_t value)
@@ -98,45 +120,74 @@ VB_INLINE void sum_word(const spatializer *sp, uint16_t *word, uint32_t value)
 }
 
 /*
+ * Work out where an input sits from its current angle and depth: the parts
+ * of the original's per-sample work that depend only on those. They are kept
+ * until the input moves, which in the instrument is only for the first
+ * 50 ms after a voice takes a new key.
+ */
+VB_CODE static void place_input(spatializer *sp, int i)
+{
+    sp_place *p = &sp->place[i];
+    uint32_t a, t, ang, dep, place;
+
+    /* sine of the angle within quadrants 1|4; the angle stays in 0..65535 */
+    a = sp->angle_now[i] >> (16 - 12);
+    t = MASK(a < 0x800u);
+    a = ((a - 0x800u) ^ t) - t;
+    ang = vt_sine_table[a];
+    ang = (ang ^ t) - t;
+
+    dep = sp->depth_now[i] >> (19 - 16);
+    p->depth = dep;            /* "attenuate sample by depth and decay rate" */
+    dep >>= 16 - 8;
+    if (dep > sp->clamp)       /* "confine depth to buffer space" */
+        dep = sp->clamp;
+
+    /* "unique ear attenuations" */
+    ang <<= 10;
+    p->ear[1] = 0x04000000u + ang;
+    p->ear[0] = 0x04000000u - ang;
+
+    /* ear sine * 7/8 as a signed 3.8 sample offset, plus the depth; the
+     * whole part (with the centre-of-head offset) and the fraction */
+    ang -= SAR(ang, 3);
+    ang = SAR(ang, 10 + 5);
+    place = ang + dep;
+    p->step[1] = SAR(place, 8) + 8u;
+    p->frac[1] = place & 0xFFu;
+    place = (0u - ang) + dep;
+    p->step[0] = SAR(place, 8) + 8u;
+    p->frac[0] = place & 0xFFu;
+}
+
+/*
  * ":channel" - turn the log-form sample back into a signed value and sum it
- * into one buffer channel at `place` (ear sine + depth, in 1/256 samples),
- * split between two neighbouring samples by the fraction of `place`.
- * `ch` is 1 for left, 0 for right.
+ * into one buffer channel, `step` samples ahead, split between two
+ * neighbouring samples by `frac` / 256. `ch` is 1 for left, 0 for right.
  */
 VB_INLINE void sum_channel(spatializer *sp, uint32_t lx, uint32_t sign_mask,
-                           uint32_t place, unsigned ch)
+                           uint32_t step, uint32_t frac, unsigned ch)
 {
-    uint32_t off, next, r, v, whole, frac, t, t3;
+    uint32_t off, next, r, v, t;
 
-    /* "compute buffer offset for sample summing" */
-    off = SAR(place, 8) + 8u + sp->pos;
+    /* "compute buffer offset for sample summing"; step is 1..size - 1 */
+    off = step + sp->pos;
     if (off >= sp->size)
         off -= sp->size;
     next = off + 1u == sp->size ? 0u : off + 1u;
 
     /* "use fractional log to lookup antilog", shifted down by the whole log */
     r = (lx << 5) | (lx >> 27);
-    whole = r & 31u;
-    v = (((uint32_t)vt_antilog_table[r >> 21] << 15) | 0x80000000u) >> (31u - whole);
+    v = (((uint32_t)vt_antilog_table[r >> 21] << 15) | 0x80000000u) >> (31u - (r & 31u));
     v = (v ^ sign_mask) - sign_mask; /* "restore sign" */
 
-    t3 = v; /* "get whole sample" */
+    /* "compute fractional sample for precise inter-sample summation". The
+     * original's 8-step shift-and-add comes to exactly (v >> 8) * frac:
+     * the multiplier's bits all shift out, and the multiplicand has its low
+     * 7 bits clear, so no step rounds. */
+    t = SAR(v, 8) * frac;
 
-    /* "compute fractional sample for precise inter-sample summation":
-     * an 8-step shift-add multiply of the sample by the fraction */
-    frac = SAR(v, 8) << 7;
-    t = place & 0xFFu;
-    t = (t >> 1) + (frac & MASK(t & 1u));
-    t = SAR(t, 1) + (frac & MASK(t & 1u));
-    t = SAR(t, 1) + (frac & MASK(t & 1u));
-    t = SAR(t, 1) + (frac & MASK(t & 1u));
-    t = SAR(t, 1) + (frac & MASK(t & 1u));
-    t = SAR(t, 1) + (frac & MASK(t & 1u));
-    t = SAR(t, 1) + (frac & MASK(t & 1u));
-    t = SAR(t, 1) + (frac & MASK(t & 1u));
-
-    t3 -= t; /* "get whole-minus-fractional sample" */
-    sum_word(sp, &sp->buffer[2u * off + ch], t3);
+    sum_word(sp, &sp->buffer[2u * off + ch], v - t); /* "whole-minus-fractional" */
     sum_word(sp, &sp->buffer[2u * next + ch], t);
 }
 
@@ -159,83 +210,62 @@ VB_CODE uint32_t sp_tick(spatializer *sp, const int32_t in[SP_INPUTS])
     for (i = 0; i < SP_INPUTS; i++) {
         uint32_t x = (uint32_t)in[i];
         uint32_t sign_mask = MASK(x >> 31);
-        uint32_t whole, s, a, target, diff, d, v, dep, ang, t;
+        uint32_t target = sp->angle[i];
+        const sp_place *p;
+        uint32_t n, t;
 
-        /* The angle and depth chases come first here (the original does them
-         * after the log conversion; neither depends on the sample), so that a
-         * silent input can stop after them: its log form is 0, the ear
-         * attenuation (at least $400) keeps it 0, and the antilog of 0 sums 0
-         * into both buffer words. Settled tracts output exactly 0. */
+        /*
+         * The angle and depth chases come first here (the original does them
+         * after the log conversion; neither depends on the sample). Once an
+         * input has arrived they change nothing, so they are skipped. A
+         * silent input can then stop: its log form is 0, the ear attenuation
+         * (at least $400) keeps it 0, and the antilog of 0 sums 0 into both
+         * buffer words. Settled tracts output exactly 0.
+         */
+        if (sp->angle_now[i] != target || sp->veloc[i] != 0 ||
+            sp->depth_now[i] != (uint32_t)sp->depth[i] << 15) {
+            uint32_t a = sp->angle_now[i], diff, d, v;
 
-        /* "Process angle": chase the target by at most $20 per sample */
-        a = sp->angle_now[i];
-        target = sp->angle[i];
-        diff = target - a;
-        diff = (diff ^ MASK(diff >> 31)) - MASK(diff >> 31);
-        if (diff > 0x20u)
-            diff = 0x20u;
-        a = target < a ? a - diff : a + diff;
-        sp->angle_now[i] = a;
+            /* "Process angle": chase the target by at most $20 per sample */
+            diff = target - a;
+            diff = (diff ^ MASK(diff >> 31)) - MASK(diff >> 31);
+            if (diff > 0x20u)
+                diff = 0x20u;
+            sp->angle_now[i] = target < a ? a - diff : a + diff;
 
-        /* "Process depth": damped chase of the target */
-        d = sp->depth_now[i];
-        v = sp->veloc[i] + SAR(((uint32_t)sp->depth[i] << 15) - d, 19);
-        d += v;
-        d &= ~MASK(d >> 31); /* "insure current depth doesn't go negative" */
-        sp->depth_now[i] = d;
-        sp->veloc[i] = v - SAR(v, 8);
-
+            /* "Process depth": damped chase of the target */
+            d = sp->depth_now[i];
+            v = sp->veloc[i] + SAR(((uint32_t)sp->depth[i] << 15) - d, 19);
+            d += v;
+            d &= ~MASK(d >> 31); /* "insure current depth doesn't go negative" */
+            sp->depth_now[i] = d;
+            sp->veloc[i] = v - SAR(v, 8);
+            sp->placed[i] = 0;
+        }
         if (x == 0)
             continue;
+        if (!sp->placed[i]) {
+            place_input(sp, i);
+            sp->placed[i] = 1;
+        }
+        p = &sp->place[i];
 
         /* "Get sample into log form": msb-justify, tracking the exponent */
         x = (x ^ sign_mask) - sign_mask;
-        s = (uint32_t)((x >> 16) == 0) << 4;
-        x <<= s;
-        whole = s ^ 16u;
-        s = (uint32_t)((x >> 24) == 0) << 3;
-        x <<= s;
-        whole |= s ^ 8u;
-        s = (uint32_t)((x >> 28) == 0) << 2;
-        x <<= s;
-        whole |= s ^ 4u;
-        s = (uint32_t)((x >> 30) == 0) << 1;
-        x <<= s;
-        whole |= s ^ 2u;
-        s = (uint32_t)((x >> 31) == 0);
-        x <<= s;
-        whole |= s ^ 1u;
+        n = CLZ32(x);
+        x <<= n;
         x <<= 1;
-        lx = (whole << 27) | ((uint32_t)sp_log_table[x >> 21] << 11);
+        lx = ((31u - n) << 27) | ((uint32_t)sp_log_table[x >> 21] << 11);
 
-        /* sine of the angle within quadrants 1|4; a stays in 0..65535 */
-        a >>= 16 - 12;
-        t = MASK(a < 0x800u);
-        a = ((a - 0x800u) ^ t) - t;
-        ang = vt_sine_table[a];
-        ang = (ang ^ t) - t;
-
-        dep = d >> (19 - 16);
-        t = dep << decay; /* "attenuate sample by depth and decay rate" */
+        t = p->depth << decay;
         lx = lx < t ? 0u : lx - t;
-        dep >>= 16 - 8;
-        if (dep > sp->clamp)
-            dep = sp->clamp;
 
         /* "Compute left and right samples with unique ear attenuations" */
-        rx = lx;
-        ang <<= 10;
-        t = 0x04000000u + ang;
-        lx = lx < t ? 0u : lx - t;
-        t = 0x04000000u - ang;
-        rx = rx < t ? 0u : rx - t;
+        rx = lx < p->ear[0] ? 0u : lx - p->ear[0];
+        lx = lx < p->ear[1] ? 0u : lx - p->ear[1];
 
-        /* ear sine * 7/8 as a signed 3.8 sample offset */
-        ang -= SAR(ang, 3);
-        ang = SAR(ang, 10 + 5);
-
-        sum_channel(sp, lx, sign_mask, ang + dep, 1);
-        sum_channel(sp, rx, sign_mask, (0u - ang) + dep, 0);
+        sum_channel(sp, lx, sign_mask, p->step[1], p->frac[1], 1);
+        sum_channel(sp, rx, sign_mask, p->step[0], p->frac[0], 0);
     }
 
     /* "Read output samples from buffer and write echoes back" */

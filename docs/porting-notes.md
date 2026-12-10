@@ -130,6 +130,6 @@ Things that still overflow by design: the oscillator phases, and glottal pitch p
 
 - Everything listed under "Not yet known" in [fm1-platform.md](fm1-platform.md).
 - CPU load of four tracts on the AC791N. Per voice, each sample runs five CORDIC rotations of 14 shift-and-add steps and five small multiplies.
-- CPU load of the spatializer on the AC791N. Compiled for the FM-1, `sp_tick` is about 1 KB and runs roughly 300 instructions per input that is sounding; silent inputs cost only their angle and depth chase.
+- CPU load of the spatializer on the AC791N. Compiled for the FM-1, `sp_tick` runs about 160 instructions per input that is sounding while its angle and depth hold still (the first version took about 340: three voices fitted, four restarted the device). The ear levels and delays are worked out again only when the angle or depth moves, the logarithm uses the processor's count-leading-zeros, and the 8-step shift-add for the delay fraction is one multiply, `(v >> 8) * frac`, which gives the same bits. Silent inputs cost only their angle and depth chase. If a block is late anyway, the firmware drops to mono until every voice is silent (`fm1_verbalizer_overloaded`), so an overload costs a click instead of a restart.
 - Whether the FM-1's headphone output carries two separate channels.
 - The cost of the saturating mode on the AC791N. It adds a 64-bit add and compare at ten places per voice per sample, and a 64-bit rotation only while a voice is actually clipping.

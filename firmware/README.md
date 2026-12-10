@@ -121,7 +121,7 @@ Things seen on the first installs:
 | Counter | Meaning |
 |---|---|
 | `blocks` | audio blocks rendered, about 345 a second |
-| `overruns` | blocks dropped because the audio interrupt was late. **This is the one to watch**: each is a click. One is normal, at start-up. |
+| `overruns` | blocks dropped because the audio interrupt was late. **This is the one to watch**: each is a click. One is normal, at start-up. Each one also switches the Verbalizer to mono until every voice is silent, so too much work cannot starve the firmware into a restart. |
 | `short_intervals` | interrupts that came too soon and were skipped; also one at start-up |
 | `peak_ticks` | the longest interrupt since the last request, in 24 MHz ticks. **Not reliable on the device**: it reads longer than a whole block (69,659 ticks) while nothing is dropped. |
 

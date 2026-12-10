@@ -50,6 +50,14 @@ extern "C" {
 /* Propeller ROM log table ($C000): round(log2(1 + i/2048) * 65536). */
 extern const uint16_t sp_log_table[2048];
 
+/* Where an input currently sits, worked out from its angle and depth. */
+typedef struct {
+    uint32_t depth;     /* attenuation by depth, before the decay rate */
+    uint32_t ear[2];    /* [0] right, [1] left: ear attenuation, log units */
+    uint32_t step[2];   /* whole samples ahead in the buffer, 1..size - 1 */
+    uint32_t frac[2];   /* and the fraction, in 1/256 */
+} sp_place;
+
 typedef struct {
     /* Targets: write these at any time; the spatializer glides to them. */
     uint16_t angle[SP_INPUTS];  /* 0 left .. 32768 centre .. 65535 right */
@@ -64,6 +72,8 @@ typedef struct {
     uint32_t size;                  /* in stereo pairs (the original's longs) */
     uint32_t clamp;                 /* largest depth offset, 1/256 samples */
     uint32_t pos;                   /* read position, in pairs */
+    sp_place place[SP_INPUTS];
+    uint8_t  placed[SP_INPUTS];     /* place[] matches the current angle and depth */
     uint8_t  clean;
 } spatializer;
 

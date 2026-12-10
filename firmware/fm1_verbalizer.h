@@ -25,6 +25,12 @@ int fm1_verbalizer_midi(const uint8_t *message, size_t bytes);
  * (frames must be FM1_BLOCK_FRAMES or fewer). */
 FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames);
 
+/* Audio interrupt only: a block was late or dropped. Too much work in the
+ * render starves the rest of the firmware and the device restarts, so the
+ * Verbalizer drops the stereo spatializer and plays mono (which fits) until
+ * every voice is silent, then goes back to stereo. */
+FM1_AUDIO_CODE void fm1_verbalizer_overloaded(void);
+
 /* Messages dropped because the queue was full. Any context. */
 uint32_t fm1_verbalizer_dropped(void);
 
