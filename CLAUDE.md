@@ -209,6 +209,22 @@ What https://thefirmwarehub.com/submit/ asks of an FM-1 firmware (read 2026-12-1
 
 `fmhub.json` fields, per the page: `what` (required, up to 300 characters, no HTML, code or links); `displayname` (optional, at most 40); `author` (optional, at most 60); `kinds` (one of synth, groove, drums, chords, tracker, other: this is `synth`); `video` (optional: YouTube, Vimeo or .mp4); `play`, `editor`, `cheat` (optional links to a web page or PDF: `docs/controls.md` could serve as `cheat`); `image` (a path in the repo, square, 240×240 to 1024×1024, PNG, WebP or JPEG, at most 300 KB; a capture of the Verbalizer page from the simulator would fit); `color` (optional `#RRGGBB`, a very dark one is refused); `sounds` (only if sounds are carried); and after the confirmation mail, `"verify": "hub-<code>"`. The page asks to keep it friendly: no advertising, nothing hostile.
 
+### 1b. Finish the device checks the release depends on
+
+Outstanding from the device testing (README "Still to do", `firmware/README.md` "Not checked yet"). A player can reach all of these on day one:
+
+| Item | Why it belongs in the release | How |
+|---|---|---|
+| **A full update back to stock from this build** | The hub's checkbox asks for it, and it is the only proven way out | Step 1 table |
+| **SAVE on real flash**, and how long the audio stops | Players will press it. It erases and writes a flash sector; only the simulator has run it. | Dan saves, power-cycles, checks the knobs come back. Read `overruns` with `tools/fm1_stats.ps1` before and after to see the gap. |
+| **Bluetooth MIDI and audio, DIN MIDI** | The firmware keeps the Bluetooth page and listens on all three inputs; none has been tried | Dan plays it from a phone or computer over Bluetooth and from a DIN source. If one cannot be tested, say so in the release notes instead. |
+| **The MIDI queue's interrupt lock** | If it is the wrong lock on this processor, dense MIDI could drop or corrupt notes | Claude can send a dense stream of notes and controllers over USB with winmm (as `fm1_stats.ps1` does) while Dan listens for stuck or missing notes, and read the engine's dropped-message counter if one is exposed |
+| **Battery** | Players will run it unplugged | A quick check that it runs on battery and the sound holds up; battery life can be "not measured" in the notes |
+| **Tuning the added words and consonants by ear** | Not blocking, but they are what a new player hears first | Dan's call: tune before release, or call them rough in the notes |
+| **Install and return-to-stock instructions for players** | The README today explains building, not installing; the hub asks other devices for exactly this, and it is good practice for the FM-1 | Add a "Install" section to `README.md`: download, open the workbench, update, and how to go back to V15, with the recovery notes |
+
+Not part of the release (they stay in the README's plan): the stereo spatializer and its `TODO(verify)` on two output channels; more than one stored sound; user phonemes; the on-screen tract diagram; the four-monk demo and its Play-button question; the articulatory layer; comparing against recordings of the original hardware; the block dropped at start-up (inaudible, one block); and the DIN connector type in the hardware table.
+
 ### 2. Update the antfriend website
 
 The page is `verbalizer/index.html` in Dan's site repo (`C:\Users\antfr\Documents\GitHub\antfriend.github.io`, https://antfriend.github.io/verbalizer/). It is the install page from `Build.ps1 -Package`, so the site already offers the firmware to anyone who opens it.
