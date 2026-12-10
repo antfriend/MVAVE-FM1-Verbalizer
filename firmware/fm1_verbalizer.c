@@ -31,8 +31,13 @@ static vb_output output_stage;
 static uint8_t started;
 
 /* Queue entries whose first byte is below 0x80 are not MIDI but the
- * firmware's own: set a knob to a full 0..255 value, or set the mode. */
-enum { SET_KNOB = 1, SET_MODE = 2 };
+ * firmware's own: set a knob to a full 0..255 value, set the mode, or start
+ * (1) or stop (0) the singing monks. */
+enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3 };
+
+/* The demo as last rendered, for the screen. Written by the audio interrupt. */
+static volatile uint8_t demo_playing;
+static volatile uint8_t demo_pitch[4], demo_level[4];
 
 /* The knobs of each mode, as the tasks see them. Start-up values, until the
  * firmware can store patches: Words at a medium length; trigger "boot",
@@ -200,6 +205,30 @@ int fm1_verbalizer_midi(const uint8_t *message, size_t bytes)
     return result;
 }
 
+int fm1_verbalizer_demo(unsigned on)
+{
+    uint32_t flags = queue_lock();
+    int result = put(DEMO, on ? 1U : 0U, 0);
+
+    queue_unlock(flags);
+    return result;
+}
+
+unsigned fm1_verbalizer_demo_playing(void)
+{
+    return demo_playing;
+}
+
+void fm1_verbalizer_demo_parts(uint8_t pitch[4], uint8_t level[4])
+{
+    unsigned i;
+
+    for (i = 0; i < 4; i++) {
+        pitch[i] = demo_pitch[i];
+        level[i] = demo_level[i];
+    }
+}
+
 uint32_t fm1_verbalizer_dropped(void)
 {
     return dropped;
@@ -233,6 +262,12 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
             instrument.pot[b & (VB_NUM_POTS - 1U)] = (uint8_t)c;
         else if (a == SET_MODE)
             vb_set_mode(&instrument, (vb_mode)b);
+        else if (a == DEMO) {
+            if (b)
+                vb_demo_start(&instrument);
+            else
+                vb_demo_stop(&instrument);
+        }
         else
             vb_midi(&instrument, (uint8_t)a, (uint8_t)b, (uint8_t)c);
         queue_out = queue_out + 1U;
@@ -246,4 +281,12 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
         vb_set_stereo(&instrument, true);
     }
     vb_output_render(&output_stage, output, frames);
+    demo_playing = vb_demo_playing(&instrument);
+    if (demo_playing) {
+        /* where each tract is now: the parameter's top byte */
+        for (i = 0; i < 4; i++) {
+            demo_pitch[i] = (uint8_t)(instrument.voice[i].vt.cur[2] >> 24);
+            demo_level[i] = (uint8_t)(instrument.voice[i].vt.cur[1] >> 24);
+        }
+    }
 }

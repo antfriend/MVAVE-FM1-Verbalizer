@@ -241,5 +241,40 @@ peak(2.0);
 check("someone else's data in the two sectors is left alone",
   flashCopy().subarray(SETTINGS, SETTINGS + 2 * 4096).every((byte) => byte === 0x5a), 'sectors compared');
 
+// PLAY: the singing monks. They start silent (a glide of about 0.7 s), sing
+// in stereo with their own page and the PLAY light, and stop on PLAY or on
+// any key, which then plays as usual.
+const PLAY = 12;
+start();
+peak(0.5);
+const before = flashCopy();
+press(PLAY);
+level = peak(3.0);
+check('PLAY starts the singing monks', level > AUDIBLE, level.toFixed(4));
+check('and does not clip', level < 0.999, level.toFixed(4));
+check('PLAY lights up while they sing', led(PLAY) === 1, 'button light');
+const monksPixels = lit();
+check('their page shows the four parts', monksPixels > 2000, `${monksPixels} pixels`);
+press(PLAY);
+peak(1.5);
+level = peak(0.3);
+check('PLAY again stops them', level < SILENT && led(PLAY) === 0, level.toExponential(2));
+press(PLAY);
+peak(2.0);
+c.sim_control(1, 7, 1);
+peak(0.3);
+check('a key stops them too', led(PLAY) === 0, 'button light');
+level = peak(0.5);
+check('and plays as usual', level > AUDIBLE, level.toFixed(4));
+c.sim_control(1, 7, 0);
+peak(1.5);
+check('the monks leave the stored sound alone', flashCopy().every((b, i) => b === before[i]), 'flash compared');
+press(PLAY);
+peak(0.5);
+let seconds = 0.5;
+while (led(PLAY) === 1 && seconds < 40) { peak(1.0); seconds++; }
+check('they finish by themselves after about 30 s', seconds >= 28 && seconds <= 32, `${seconds} s`);
+check('and the page comes back', led(PLAY) === 0 && shownPage() === VERBALIZER_PAGE, `page ${shownPage()}`);
+
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

@@ -13,6 +13,7 @@ An earlier combined build, with the Verbalizer playing beside the stock instrume
 - **MIDI from DIN, USB and Bluetooth plays it, on every channel.** MIDI controllers 102–119 work too (see [docs/midi.md](../docs/midi.md)), and the page shows what they set.
 - **SAVE keeps the knobs** so that the next start-up comes back with them. Until the first save it starts in Trigger / Sustain / Release mode with trigger "boot", sustain "a", release "oh". See "Where the knobs are kept" below.
 - **MASTER is the volume.** USB audio and Bluetooth audio from a computer or phone are still mixed into the output.
+- **PLAY sings the monks:** Chip Gracey's 2006 demo, a hymn in four parts, on the four voices, bass on the left to soprano on the right, with its own echo. The page shows each part's note and loudness, and PLAY lights up. PLAY again or any key (or MIDI note) stops it; it ends by itself after about 30 seconds. It does not change the knobs or the saved sound.
 - **GLO opens the Bluetooth page** (HOME or GLO again goes back). KNOB 1 turns Bluetooth on and off, KNOB 2 Bluetooth audio, KNOB 3 chooses whether the FM-1 is a Bluetooth MIDI device or host. PRESETS picks an action and SAVE confirms it, as on the stock page. These settings are stored a moment after they change.
 - **The screen is in green CRT colours.** FX swaps between that and M-VAVE's colours, and the choice is stored with the Bluetooth settings.
 - **The Toot Toot Engineering eye watches from the header.** A white eyeball with a red iris, the symbol of antfriend.github.io, sits right of the page title on every page. Its iris and pupil glance to a new spot every 1.5 to 3 seconds, and the screen repaints only that small square each time.
@@ -170,6 +171,7 @@ Checked on a PC:
 
 Not checked yet:
 
+- **The singing monks on the device.** Whether they drop any blocks (four voices and the spatializer all the time; watch `overruns`).
 - **The mono fallback on the device.** It has never been triggered there, because four stereo voices fit.
 - **A complete update away from this build.** The install page connects to it and offers the update, so the way back should work, but no update has been run from it yet. Keep the RP2040 recovery route ready until one has.
 - Bluetooth MIDI and audio, and DIN MIDI.

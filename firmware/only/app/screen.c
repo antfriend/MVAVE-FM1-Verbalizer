@@ -6,6 +6,7 @@
  * Every other stock page is gone. What is left:
  *
  *   - the Verbalizer's page, which is where the device starts;
+ *   - the singing monks on PLAY, shown in place of that page while they sing;
  *   - the Bluetooth page, on GLO (HOME or GLO again goes back);
  *   - the keys, which play the Verbalizer, and OCT - / OCT +;
  *   - MASTER, which is still the stock output level;
@@ -154,6 +155,7 @@ enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLA
 static unsigned page = VERBALIZER, vb_page = 1, vb_loaded;
 static int octave;
 static const char *notice;
+static unsigned demo_shown;
 static uint32_t notice_until;
 static char master_notice[24];
 static uint8_t key_note[27];
@@ -462,6 +464,58 @@ static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
     paint_fill(6, 231, 228, 7, BACK);
     text(6, 231, hint, 1, DIM, BACK);
 }
+/* The singing monks: each part's sounding note and how loud it is. */
+static void monks_note(char out[4], unsigned pitch)
+{
+    static const char names[12][3] = {"A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"};
+    int semis = ((int)pitch + 2 - 100) >> 2; /* 4 units a semitone, 100 = A2 */
+    int name = semis % 12, octave = 2 + (semis + 9 + 120) / 12 - 10;
+    if (name < 0) name += 12;
+    unsigned n = names[name][1] ? 2U : 1U;
+    memcpy(out, names[name], n);
+    out[n] = octave >= 0 && octave <= 9 ? (char)('0' + octave) : '?';
+    out[n + 1] = '\0';
+}
+static __attribute__((noinline, cold, minsize)) void monks_draw(void)
+{
+    static const char *const part[4] = {"BASS", "TENOR", "ALTO", "SOPRANO"};
+    uint8_t pitch[4], level[4];
+    if (cache->title_cache != 0x4D4F4EU) {
+        cache->title_cache = 0x4D4F4EU;
+        paint_fill(0, 0, 240, 29, BACK);
+        paint_fill(0, 30, 240, 200, BACK);
+        text(8, 8, "MONKS", 2, ACCENT, BACK);
+        for (unsigned i = 0; i < 4; ++i) {
+            paint_fill(8, 36 + i * 47, 224, 42, PANEL);
+            text(14, 42 + i * 47, part[i], 2, TEXT, PANEL);
+        }
+        memset(cache->row_cache, 0xff, sizeof cache->row_cache);
+    }
+    fm1_verbalizer_demo_parts(pitch, level);
+    for (unsigned i = 0; i < 4; ++i) {
+        unsigned y = 36 + i * 47, width = level[i] >= 160 ? 212U : level[i] * 212U / 160U;
+        char note[4] = "-";
+        if (level[i]) monks_note(note, pitch[i]);
+        uint32_t sig = signature(i, note, (unsigned)strlen(note));
+        if (cache->row_cache[i] != sig) {
+            cache->row_cache[i] = sig;
+            paint_fill(150, y + 4, 76, 21, PANEL);
+            text(150, y + 4, note, 3, colors[i], PANEL);
+        }
+        width &= ~3U;
+        if (cache->row_cache[4 + i] != width) {
+            cache->row_cache[4 + i] = width;
+            if (width) paint_fill(14, y + 31, width, 6, colors[i]);
+            if (width < 212) paint_fill(14 + width, y + 31, 212 - width, 6, BACK);
+        }
+    }
+    const char *hint = notice ? notice : "CHIP GRACEY 2006  PLAY STOPS";
+    uint32_t sig = signature(1, hint, (unsigned)strlen(hint));
+    if (cache->hint_cache == sig) return;
+    cache->hint_cache = sig;
+    paint_fill(6, 231, 228, 7, BACK);
+    text(6, 231, hint, 1, DIM, BACK);
+}
 static void leds(void)
 {
     uint32_t bits = 0;
@@ -472,7 +526,7 @@ static void leds(void)
         if (changed & (1U << key)) fm1_led_set(key + 14, (bits >> key) & 1U);
     led_cache = bits;
     bits = ((octave < 0) << OCT_DOWN) | ((octave > 0) << OCT_UP) |
-           ((page == VERBALIZER) << HOME) | ((page == BLE) << GLO);
+           ((page == VERBALIZER) << HOME) | ((page == BLE) << GLO) | (demo_shown << PLAY);
     changed = bits ^ button_led_cache;
     for (unsigned key = 0; key < 14; ++key)
         if (changed & (1U << key)) fm1_led_set(key, (bits >> key) & 1U);
@@ -491,6 +545,7 @@ static void draw_page(void)
     }
     if (!paint_rendering) leds();
     if (page == BLE) draw_ble(&frame_ble);
+    else if (demo_shown) monks_draw();
     else verbalizer_draw();
     eye_draw(); /* last, so it is on top of the page's header */
 }
@@ -504,6 +559,11 @@ static void draw(const struct fm1_ble_status *ble)
         scheme_shown = wanted;
         scheme = schemes[wanted];
         saved_cache.shown_page = ~0U;
+    }
+    unsigned demo = fm1_verbalizer_demo_playing() ? 1U : 0U;
+    if (demo != demo_shown) {
+        demo_shown = demo;
+        saved_cache.shown_page = ~0U; /* repaint the whole page */
     }
     eye_update(frame_time);
     frame_ble = *ble;
@@ -722,6 +782,11 @@ void groove_screen_control(void)
     if (pressed & BUTTON(GLO)) page = page == BLE ? VERBALIZER : BLE;
     if (pressed & BUTTON(HOME)) page = VERBALIZER;
     if (pressed & BUTTON(FX)) vb_settings_scheme_set((vb_settings_scheme() + 1U) % SCHEMES);
+    if (pressed & BUTTON(PLAY)) {
+        /* the monks sing on the Verbalizer's page; a key also stops them */
+        unsigned start = !fm1_verbalizer_demo_playing();
+        if (!fm1_verbalizer_demo(start) && start) page = VERBALIZER;
+    }
     if (page != old_page) { ble_view = ble_forget = ble_action = 0; ble_result = 0; }
     octave = clamp(octave + !!(pressed & BUTTON(OCT_UP)) - !!(pressed & BUTTON(OCT_DOWN)), -2, 2);
     if (page == BLE) ble_controls(&controls, pressed, &ble);

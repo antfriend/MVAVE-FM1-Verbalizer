@@ -31,6 +31,20 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames);
  * every voice is silent, then goes back to stereo. */
 FM1_AUDIO_CODE void fm1_verbalizer_overloaded(void);
 
+/*
+ * The singing monks, Chip Gracey's four-part demo (engine/demo_monks.h).
+ * Any task. fm1_verbalizer_demo(1) starts it and (0) stops it; returns 0,
+ * or -1 if the queue is full. Any key or MIDI note also stops it, and it
+ * stops by itself at the end. The knobs and the saved sound are untouched.
+ *
+ * _playing() and _parts() report what the audio interrupt last rendered:
+ * whether the demo is singing, and each part's (bass, tenor, alto,
+ * soprano) pitch in 1/48 octave (100 = A2) and loudness (0 = resting).
+ */
+int fm1_verbalizer_demo(unsigned on);
+unsigned fm1_verbalizer_demo_playing(void);
+void fm1_verbalizer_demo_parts(uint8_t pitch[4], uint8_t level[4]);
+
 /* Messages dropped because the queue was full. Any context. */
 uint32_t fm1_verbalizer_dropped(void);
 
