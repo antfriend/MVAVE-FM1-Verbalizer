@@ -1110,7 +1110,7 @@ static uint64_t performance(size_t chunk, unsigned *dropped)
 
 /* ---- the singing monks --------------------------------------------------- */
 
-#define MONKS_GOLDEN_MAX 512
+#define MONKS_GOLDEN_MAX 4096
 
 typedef struct {
     int part;
@@ -1118,13 +1118,13 @@ typedef struct {
     uint8_t par[VT_NUM_PARAMS];
 } monks_frame;
 
-static int monks_load(const char *dir, monks_frame *frames)
+static int monks_load(const char *dir, const char *name, monks_frame *frames)
 {
     char path[1024], line[256];
     FILE *f;
     int n = 0;
 
-    snprintf(path, sizeof path, "%s/monks.txt", dir);
+    snprintf(path, sizeof path, "%s/%s", dir, name);
     f = fopen(path, "r");
     if (!f)
         return -1;
@@ -1148,20 +1148,20 @@ static int monks_load(const char *dir, monks_frame *frames)
     return n;
 }
 
-/* Frames part `part` queued since `seen`, checked against the golden list. */
+/* Frames part `part` queued since `seen`, checked against the golden list.
+ * `next` is where the search for the part's next golden frame starts. */
 static void monks_compare(const monks *m, const vocal_tract *vt, int part, uint32_t *seen,
-                          const monks_frame *golden, int golden_count, int *mismatches)
+                          int *next, const monks_frame *golden, int golden_count,
+                          int *mismatches)
 {
     while (*seen < m->frames[part]) {
         uint32_t back = m->frames[part] - *seen;
         const vt_frame *f = &vt->queue[(vt->head + vt->count - back) & (VT_QUEUE_FRAMES - 1)];
-        int g, k = 0;
+        int g;
 
-        /* the seen-th golden frame of this part */
-        for (g = 0; g < golden_count; g++) {
-            if (golden[g].part == part && k++ == (int)*seen)
-                break;
-        }
+        for (g = *next; g < golden_count && golden[g].part != part; g++)
+            ;
+        *next = g + 1;
         if (g == golden_count ||
             f->step != 0x01000000u / (golden[g].time < 2 ? 2 : golden[g].time) ||
             memcmp(f->par, golden[g].par, VT_NUM_PARAMS) != 0)
@@ -1170,41 +1170,42 @@ static void monks_compare(const monks *m, const vocal_tract *vt, int part, uint3
     }
 }
 
-static void test_monks(const char *dir)
+/* Play a piece on four bare tracts and check it against its golden list.
+ * Returns the sample at which it ended. */
+static long monks_play(const char *dir, const char *name, monks_piece piece, int min_frames)
 {
     static monks_frame golden[MONKS_GOLDEN_MAX];
     static vocal_tract vt[MONKS_PARTS];
     vocal_tract *tract[MONKS_PARTS];
     monks m;
     uint32_t seen[MONKS_PARTS] = { 0 };
+    int next[MONKS_PARTS] = { 0 };
     int golden_count, mismatches = 0, underruns = 0, i;
     long sample, end = -1;
 
-    /* Spin's ?var, from 0: values from tools/monks_ref.py */
-    CHECK(monks_random(0) == 0xD0000001u);
-    CHECK(monks_random(0xD0000001u) == 0x51000001u);
-    CHECK(monks_random(0x51000001u) == 0xB8D00001u);
-
-    golden_count = monks_load(dir, golden);
-    CHECK(golden_count > 300);
+    golden_count = monks_load(dir, name, golden);
+    CHECK(golden_count > min_frames && golden_count < MONKS_GOLDEN_MAX);
     if (golden_count <= 0)
-        return;
+        return -1;
 
     for (i = 0; i < MONKS_PARTS; i++) {
         vt_init(&vt[i]);
         tract[i] = &vt[i];
     }
-    monks_start(&m, tract);
-    CHECK(vt[0].attenuation == MONKS_ATTENUATION);
+    monks_start(&m, tract, piece);
+    CHECK(vt[0].attenuation == (piece == MONKS_SEVEN ? 0 : MONKS_ATTENUATION));
     /* The tracts play while the scheduler is called every 2 ms, as in the
      * instrument. Every frame must match the golden list. A part may run dry
      * only where the Spin's loop let it, while waiting on another part. */
-    for (sample = 0; sample < 40L * VT_SAMPLE_RATE; sample++) {
+    for (sample = 0; sample < 100L * VT_SAMPLE_RATE && end < 0; sample++) {
+        if (m.pending && !monks_blocked(&m, tract))
+            (void)monks_scan(&m, tract);     /* as the instrument: at once */
         if (sample % 40 == 0) {
             if (!monks_scan(&m, tract) && end < 0)
                 end = sample;
             for (i = 0; i < MONKS_PARTS; i++) {
-                monks_compare(&m, &vt[i], i, &seen[i], golden, golden_count, &mismatches);
+                monks_compare(&m, &vt[i], i, &seen[i], &next[i], golden, golden_count,
+                              &mismatches);
                 if (m.at[i] >= 0 && vt_empty(&vt[i]) && m.turn == i)
                     underruns++;
             }
@@ -1215,8 +1216,27 @@ static void test_monks(const char *dir)
     CHECK(mismatches == 0);
     CHECK(underruns == 0);
     CHECK((int)(seen[0] + seen[1] + seen[2] + seen[3]) == golden_count);
-    /* about 29 s: the longest part's frames, 700 us a step */
+    return end;
+}
+
+static void test_monks(const char *dir)
+{
+    long end;
+
+    /* Spin's ?var, from 0: values from tools/monks_ref.py */
+    CHECK(monks_random(0) == 0xD0000001u);
+    CHECK(monks_random(0xD0000001u) == 0x51000001u);
+    CHECK(monks_random(0x51000001u) == 0xB8D00001u);
+
+    /* the hymn: about 29 s, the longest part's frames at 700 us a step */
+    end = monks_play(dir, "monks.txt", MONKS_HYMN, 300);
     CHECK(end > 28L * VT_SAMPLE_RATE && end < 30L * VT_SAMPLE_RATE);
+    /* Seven: 40 s of notes, but each "seven" is 18 frames and a tract holds
+     * 8, so the Spin's loop waits on one part while the others run dry and
+     * the parts come out staggered: about 75 s */
+    end = monks_play(dir, "seven.txt", MONKS_SEVEN, 2000);
+    CHECK(end > 74L * VT_SAMPLE_RATE && end < 77L * VT_SAMPLE_RATE);
+    CHECK(monks_angle(MONKS_SEVEN, 1) == 0x5C00 && monks_angle(MONKS_HYMN, 1) == 0x5555);
 }
 
 static double channel_energy(const int32_t *x, size_t n)
@@ -1240,7 +1260,7 @@ static void test_instrument_monks(void)
     vb.pot[VB_POT_SPACE] = vb_echo_pot(3);
     vb.pot[0] = 77;
     vb_copy(pots, vb.pot, sizeof pots);
-    vb_demo_start(&vb);
+    vb_demo_start(&vb, MONKS_HYMN);
     CHECK(vb_demo_playing(&vb));
     CHECK(!vb_idle(&vb));
     CHECK(vb.space.knobs == MONKS_KNOBS);
@@ -1269,13 +1289,26 @@ static void test_instrument_monks(void)
 
     /* placed left to right, bass to soprano; played to the end, after which
      * the instrument is idle again */
-    vb_demo_start(&vb);
+    vb_demo_start(&vb, MONKS_HYMN);
     for (i = 0; i < VB_VOICES; i++)
         CHECK(vb.space.angle[i] == (uint16_t)(i * MONKS_ANGLE_STEP) && vb.space.depth[i] == 0);
     for (seconds = 0; seconds < 40 && vb_demo_playing(&vb); seconds++)
         vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
     CHECK(!vb_demo_playing(&vb));
     CHECK(seconds >= 28 && seconds <= 31);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb_idle(&vb));
+    CHECK(memcmp(pots, vb.pot, sizeof pots) == 0);
+
+    /* Seven: its own placement, full-level tracts, and back to normal after */
+    vb_demo_start(&vb, MONKS_SEVEN);
+    for (i = 0; i < VB_VOICES; i++)
+        CHECK(vb.space.angle[i] == seven_angle[i] && vb.voice[i].vt.attenuation == 0);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(channel_energy(left, VB_SAMPLE_RATE) > 0 && channel_energy(right, VB_SAMPLE_RATE) > 0);
+    for (seconds = 1; seconds < 90 && vb_demo_playing(&vb); seconds++)
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(seconds >= 75 && seconds <= 77);
     vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
     CHECK(vb_idle(&vb));
     CHECK(memcmp(pots, vb.pot, sizeof pots) == 0);

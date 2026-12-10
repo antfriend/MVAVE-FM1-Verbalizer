@@ -1,9 +1,10 @@
 /*
  * The singing monks.
  *
- * A C port of "Singing Demo v1.0" by Chip Gracey, Copyright (c) 2006
- * Parallax, Inc. (SingingDemo.spin; reference/monks), which carries these
- * terms:
+ * A C port of "Singing Demo v1.0" and "Singing Demo (Seven) v1.0" by Chip
+ * Gracey, Copyright (c) 2006 Parallax, Inc. (SingingDemo.spin and
+ * SingingDemoSeven.spin; reference/monks and reference/seven), which carry
+ * these terms:
  *
  * TERMS OF USE: MIT License
  *
@@ -132,11 +133,111 @@ VB_COLD_CODE static void advance(monks *m, vocal_tract *vt, int part)
     }
 }
 
-VB_COLD_CODE void monks_start(monks *m, vocal_tract *const tract[MONKS_PARTS])
+/* Seven: PRI set_formants, which scales them up for the higher parts */
+VB_COLD_CODE static void seven_formants(vt_params *p, int part, unsigned f1, unsigned f2,
+                                        unsigned f3, unsigned f4)
+{
+    unsigned d = 19u - (unsigned)part;
+
+    p->f1 = (uint8_t)(f1 / d);
+    p->f2 = (uint8_t)(f2 / d);
+    p->f3 = (uint8_t)(f3 / d);
+    p->f4 = (uint8_t)(f4 / d);
+}
+
+/* Seven: PRI seven(pace), one sung "seven" */
+VB_COLD_CODE static void seven(monks *m, vocal_tract *vt, int t, unsigned pace)
+{
+    vt_params *p = &m->p[t];
+    unsigned hi = seven_hivol[t], lo = seven_lowvol[t];
+
+    vt_set_pace(vt, pace);
+    seven_formants(p, t, 470, 1650, 2500, 3500);           /* s */
+    p->ff = (uint8_t)(165 + (t << 3));
+    go(m, vt, t, 10);
+    p->fa = (uint8_t)(hi / 3);
+    go(m, vt, t, 200);
+    p->aa = (uint8_t)(hi / 2);
+    go(m, vt, t, 50);
+    p->fa = 0;
+    go(m, vt, t, 50);
+    p->ga = (uint8_t)hi;                                    /* e */
+    seven_formants(p, t, 700, 1750, 2500, 3500);
+    go(m, vt, t, 70);
+    seven_formants(p, t, 700, 1500, 2400, 3400);
+    go(m, vt, t, 150);
+    seven_formants(p, t, 600, 1440, 2300, 3300);
+    go(m, vt, t, 50);
+    p->ga = (uint8_t)lo;                                    /* v */
+    p->aa = 0;
+    p->ff = (uint8_t)(240 + (t << 2));
+    go(m, vt, t, 20);
+    p->fa = (uint8_t)(hi / 4);
+    go(m, vt, t, 20);
+    go(m, vt, t, 80);
+    p->fa = 0;
+    go(m, vt, t, 50);
+    p->ga = (uint8_t)hi;                                    /* e */
+    p->aa = (uint8_t)(hi >> 2);
+    seven_formants(p, t, 500, 1440, 2300, 3300);
+    go(m, vt, t, 25);
+    seven_formants(p, t, 550, 1750, 2400, 3400);
+    go(m, vt, t, 60);
+    go(m, vt, t, 50);
+    seven_formants(p, t, 250, 1700, 2300, 3400);            /* n */
+    p->nf = (uint8_t)(2000 / (19 - t));
+    p->na = 0xFF;
+    go(m, vt, t, 60);
+    p->ga = (uint8_t)hi;
+    go(m, vt, t, 150);
+    p->ga = 0;
+    p->aa = 0;
+    go(m, vt, t, 80);
+    p->na = 0;
+    go(m, vt, t, 200);
+}
+
+/* Seven: PRI advance(tractx) */
+VB_COLD_CODE static void advance_seven(monks *m, vocal_tract *vt, int part)
+{
+    unsigned note = monks_part[part][m->at[part]++];
+
+    if (!note) {
+        m->at[part] = -1;
+        return;
+    }
+    m->p[part].gp = (uint8_t)((int)(note & 0xFCu) + SEVEN_SHIFT);
+    if (note & PAUSE_NOTE) {
+        seven(m, vt, part, SEVEN_PAUSE_PACE);
+        go(m, vt, part, SEVEN_PAUSE_TIME);
+    } else if (note & HALF_NOTE) {
+        seven(m, vt, part, SEVEN_HALF_PACE);
+    } else {
+        seven(m, vt, part, SEVEN_NORMAL_PACE);
+    }
+}
+
+VB_COLD_CODE uint16_t monks_angle(monks_piece piece, int part)
+{
+    return piece == MONKS_SEVEN ? seven_angle[part & 3] : (uint16_t)(part * MONKS_ANGLE_STEP);
+}
+
+VB_COLD_CODE void monks_start(monks *m, vocal_tract *const tract[MONKS_PARTS], monks_piece piece)
 {
     int i;
 
     vb_fill(m, 0, sizeof *m);
+    m->piece = (uint8_t)piece;
+    if (piece == MONKS_SEVEN) {
+        /* no attenuation, and only vibrato set: the first note starts at once */
+        for (i = 0; i < MONKS_PARTS; i++) {
+            vt_set_attenuation(tract[i], 0);
+            vt_set_pace(tract[i], 100);
+            m->p[i].vp = SEVEN_VIBRATO_DEPTH;
+            m->p[i].vr = (uint8_t)(SEVEN_VIBRATO_RATE + i * SEVEN_VIBRATO_STEP);
+        }
+        return;
+    }
     for (i = 0; i < MONKS_PARTS; i++) {
         vt_set_attenuation(tract[i], MONKS_ATTENUATION);
         vt_set_pace(tract[i], 100);
@@ -176,7 +277,10 @@ VB_COLD_CODE bool monks_scan(monks *m, vocal_tract *const tract[MONKS_PARTS])
                 break;            /* every part has ended */
         } else {
             waiting = 0;
-            advance(m, tract[part], part);
+            if (m->piece == MONKS_SEVEN)
+                advance_seven(m, tract[part], part);
+            else
+                advance(m, tract[part], part);
             if (!flush(m, tract[part]))
                 break;
         }

@@ -40,3 +40,9 @@ const uint8_t monks_formants[MONKS_PARTS][4] VB_DATA = {
     { 14, 107, 160, 189 },
     { 34, 63, 131, 184 },
 };
+
+/* Singing Demo (Seven) v1.0, same author, year and terms: the same score,
+ * each note sung as the word "seven". */
+const uint8_t seven_hivol[MONKS_PARTS] VB_DATA = { 70, 60, 50, 40 };
+const uint8_t seven_lowvol[MONKS_PARTS] VB_DATA = { 10, 8, 6, 5 };
+const uint16_t seven_angle[MONKS_PARTS] VB_DATA = { 0x0000, 0x5C00, 0xA400, 0xFFFF };

@@ -1,0 +1,4 @@
+# Seven: Chip Gracey's 2006 demo, the singing monks' hymn with every note
+# sung as the word "seven", the phrase he tuned the vocal tract on. The
+# parts come out staggered, as on the Propeller (about 75 seconds).
+monks seven

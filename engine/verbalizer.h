@@ -155,13 +155,14 @@ bool vb_midi(verbalizer *vb, uint8_t status, uint8_t data1, uint8_t data2);
 void vb_all_keys_up(verbalizer *vb);
 
 /*
- * The singing monks (demo_monks.h): Chip Gracey's 2006 demo, a 16th-century
- * hymn in four parts on the four voices, placed left to right from bass to
- * soprano with the demo's own echo. Starting it fades out whatever is
- * playing. A key, a mode change or vb_demo_stop() ends it with a short fade,
- * and it ends by itself after about 30 seconds. It never changes the knobs.
+ * The singing monks (demo_monks.h): Chip Gracey's 2006 demos, a 16th-century
+ * hymn in four parts on the four voices, on vowels (MONKS_HYMN) or on the
+ * word "seven" (MONKS_SEVEN), placed left to right from bass to soprano with
+ * the demo's own echo. Starting one fades out whatever is playing. A key, a
+ * mode change or vb_demo_stop() ends it with a short fade, and it ends by
+ * itself at the end of the piece. It never changes the knobs.
  */
-void vb_demo_start(verbalizer *vb);
+void vb_demo_start(verbalizer *vb, monks_piece piece);
 void vb_demo_stop(verbalizer *vb);
 bool vb_demo_playing(const verbalizer *vb);
 

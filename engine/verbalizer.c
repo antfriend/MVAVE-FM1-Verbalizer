@@ -207,7 +207,7 @@ VB_COLD_CODE static void demo_tracts(verbalizer *vb, vocal_tract *tract[VB_VOICE
         tract[i] = &vb->voice[i].vt;
 }
 
-VB_COLD_CODE void vb_demo_start(verbalizer *vb)
+VB_COLD_CODE void vb_demo_start(verbalizer *vb, monks_piece piece)
 {
     vocal_tract *tract[VB_VOICES];
     int i;
@@ -222,13 +222,22 @@ VB_COLD_CODE void vb_demo_start(verbalizer *vb)
         vb->voice_key[i] = NO_KEY;
         vb->voice_quiet[i] = false;
         /* the demo's placement; the spatializer glides there */
-        vb->space.angle[i] = (uint16_t)(i * MONKS_ANGLE_STEP);
+        vb->space.angle[i] = monks_angle(piece, i);
         vb->space.depth[i] = 0;
     }
     vb->space.knobs = MONKS_KNOBS;
     demo_tracts(vb, tract);
-    monks_start(&vb->demo, tract);
+    monks_start(&vb->demo, tract, piece);
     vb->demo_state = VB_DEMO_PLAYING;
+}
+
+VB_COLD_CODE static void demo_resume(verbalizer *vb)
+{
+    vocal_tract *tract[VB_VOICES];
+
+    demo_tracts(vb, tract);
+    if (!monks_blocked(&vb->demo, tract))
+        (void)monks_scan(&vb->demo, tract);
 }
 
 VB_COLD_CODE void vb_demo_stop(verbalizer *vb)
@@ -618,6 +627,10 @@ VB_CODE void vb_render_stereo(verbalizer *vb, int32_t *left, int32_t *right, siz
                 in[v] = vt_tick(vt);
                 sum += in[v];
             }
+            /* The demo's Spin loop went on the moment a blocked go() found
+             * room; do the same, rather than wait for the next scan. */
+            if (vb->demo_state == VB_DEMO_PLAYING && vb->demo.pending)
+                demo_resume(vb);
             if (!vb->stereo) {
                 left[i] = right[i] = soft_clip(sum);
             } else if (vb->crackle) {

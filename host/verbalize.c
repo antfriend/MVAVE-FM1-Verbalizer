@@ -19,7 +19,7 @@
  *   pedal on|off              sustain pedal
  *   bend <value>              pitch bend, -8192..8191 for -2..+2 semitones
  *   wait <ms>                 let time pass
- *   monks [off]               start (or stop) the singing monks demo
+ *   monks [seven|off]         start the singing monks (the hymn, or Seven), or stop them
  *
  * When the score ends, all keys are released and the tail is rendered,
  * including the echo if knob 12 has one, and the monks sing to the end. Output is 16-bit stereo.
@@ -153,7 +153,9 @@ static bool play_line(verbalizer *vb, samples *out, char *line)
         return vb_note_off(vb, (int)strtol(arg, NULL, 10));
     if (strcmp(cmd, "monks") == 0) {
         if (*arg == '\0')
-            vb_demo_start(vb);
+            vb_demo_start(vb, MONKS_HYMN);
+        else if (strcmp(arg, "seven") == 0)
+            vb_demo_start(vb, MONKS_SEVEN);
         else if (strcmp(arg, "off") == 0)
             vb_demo_stop(vb);
         else
@@ -206,10 +208,10 @@ int main(int argc, char **argv)
     }
     fclose(f);
 
-    /* release everything, let the voices (or the monks) finish, 60 s at
+    /* release everything, let the voices (or the monks) finish, 2 minutes at
      * most, then ring out */
     vb_all_keys_up(&vb);
-    for (guard = 0; guard < 6000; guard++) {
+    for (guard = 0; guard < 12000; guard++) {
         if (!render(&vb, &out, VB_SAMPLE_RATE / 100))
             return 1;
         if (vb_idle(&vb))
