@@ -29,6 +29,56 @@ Each keystroke moves through three phases (trigger, sustain, release), and each 
 
 This project moves that engine onto the FM-1, which adds a screen, patch storage and MIDI over USB, DIN and Bluetooth.
 
+## Install
+
+The Verbalizer replaces the FM-1's own firmware: while it is installed, the FM-1 is the Verbalizer and nothing else. You can go back to M-VAVE's firmware at any time with the same page (see [Going back to M-VAVE's firmware](#going-back-to-m-vaves-firmware)). This is unofficial firmware, not made or supported by M-VAVE, and you install it at your own risk.
+
+### What you need
+
+- An M-VAVE FM-1, charged or on USB power.
+- A USB cable that carries data (not a charge-only cable), plugged straight into the computer rather than through a hub.
+- A computer with Microsoft Edge or Google Chrome. The page talks to the FM-1 over USB MIDI from the browser; we have tested Edge on Windows.
+- The install page: [antfriend.github.io/verbalizer](https://antfriend.github.io/verbalizer/). It is a copy of M-VAVE's own update page with the Verbalizer inside, and it also carries M-VAVE's original V15 firmware for going back. Nothing is downloaded separately.
+
+### Before you start
+
+- **Back up anything you want to keep.** Installing replaces the FM-1's voices, and the Verbalizer does not use projects or samples. Use M-VAVE's tools to save them first.
+- **Find out which firmware your FM-1 has.** The page can install the Verbalizer over M-VAVE's own firmware (the stock V15, or M-VAVE's open firmware) and over an earlier Verbalizer. It cannot install over other custom firmware such as Felucca or the firmwares built on it (on a computer they show up as "Felucca" or "Felucca Update"): the update stops with "The device stopped requesting data". Go back to M-VAVE's V15 with that firmware's own installer first, then come back here.
+- **Keep the FM-1 connected and powered until the page says it has finished.** The FM-1 holds one copy of its firmware, so an update cut short can leave it unable to start (see [Safety and recovery](#safety-and-recovery)).
+- Close other programs that use the FM-1's MIDI port, and other copies of the page.
+
+### Installing the Verbalizer
+
+The page may show Chinese; the Chinese labels are given in brackets.
+
+1. Open the install page and click the **Device update** tab (设备更新). Under it, the firmware should be the Verbalizer's open build, not "Original V15". If it says Original V15, open **Recovery & force update** (恢复与强制更新) and click **Switch to Official Open firmware** (切回官方 Open 固件).
+2. Tick **I have backed up the sounds, projects and samples I want to keep** (已保存需要保留的音色、工程和采样).
+3. Click **Connect device** (连接设备), choose the FM-1, and allow MIDI access when the browser asks.
+4. What happens next depends on the firmware the FM-1 has now:
+   - **M-VAVE's stock V15**, or any firmware the page reports as different: the page says *"Different firmware detected. Click Enable force flash and reconnect to migrate."* Click **Enable force flash and reconnect** (启用强制烧录并重新连接); this only reconnects and writes nothing yet. Then click **Force flash** (强制烧录) and accept the compatibility warning.
+   - **M-VAVE's open firmware or an earlier Verbalizer**: click **Start update** (开始更新).
+5. Wait until the page says the update is complete. If it stops partway, do not unplug: reconnect on the same page and try again.
+6. Close the page. The FM-1 starts on the Verbalizer's page, with the green screen and the eye in its corner. Play a key.
+
+On a computer the FM-1 now appears as "USB-Midi" and "USB-Audio" instead of "FM-1 Midi". If you have never pressed SAVE on the Verbalizer, it starts with its built-in sound; SAVE keeps your knobs for the next start. How to play it is in [firmware/README.md](firmware/README.md) and [docs/controls.md](docs/controls.md): HOME and the top row of buttons open the pages, PLAY and REC sing Chip Gracey's demos, and ARP opens Bluetooth.
+
+### Going back to M-VAVE's firmware
+
+1. Open the install page, click **Device update** (设备更新), and open **Recovery & force update** (恢复与强制更新).
+2. Click **Restore original V15** (刷回原厂 V15). It is greyed out for a moment while the page checks its contents.
+3. Tick the backup box, click **Connect device** (连接设备) and choose the FM-1.
+4. Click **Install original V15** (刷入原厂 V15) and accept the warning: the four voice banks are replaced.
+5. Wait for *"Original V15 and all 128 factory voices restored."* The page installs V15 first and then the voices; do not unplug in between.
+6. Close the page. The FM-1 is back on M-VAVE's firmware with its factory voices, and shows up as "FM-1 Midi" again.
+
+Both directions, Verbalizer to V15 and V15 to Verbalizer, have been tested on a real FM-1.
+
+### If something goes wrong
+
+- **The page shows an error or stops:** keep the FM-1 connected, reload the same page and repeat the steps. An interrupted update can be retried.
+- **The page cannot find the FM-1:** check the cable carries data, close other programs using MIDI and other copies of the page, and allow MIDI access in the browser's site settings.
+- **The FM-1 does not start at all:** see [Safety and recovery](#safety-and-recovery) and the community recovery guide linked there.
+
 ## Why the FM-1
 
 - The FM-1's JieLi AC791N runs at 240 MHz and already renders 12 voices of 6-operator FM. One vocal tract needs a single 80 MHz Propeller cog.
@@ -128,7 +178,7 @@ With a multi-configuration generator such as Visual Studio the program is in `bu
 
 - The FM-1 keeps its firmware in a single flash bank. An interrupted update can leave the device unable to boot.
 - Back up your projects, voices and samples before installing any custom firmware.
-- Keep the official firmware file and a recovery method ready before you flash. Community recovery tools exist, including flash access through a small RP2040 board wired to the USB lines.
+- The install page carries M-VAVE's original V15 and can put it back (see [Going back to M-VAVE's firmware](#going-back-to-m-vaves-firmware)). If the FM-1 will not start at all, community recovery tools exist, including flash access through a small RP2040 board wired to the USB lines: see the [custom firmware install guide](https://thesynthsource.com/fm1-custom-firmware-install-guide/) at The Synth Source.
 - Newer FM-1 units use a different flash chip. Check that your installer supports your unit.
 
 ## Credits
