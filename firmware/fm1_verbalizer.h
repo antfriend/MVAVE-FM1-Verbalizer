@@ -33,7 +33,8 @@ FM1_AUDIO_CODE void fm1_verbalizer_overloaded(void);
 
 /*
  * The singing monks, Chip Gracey's four-part demo (engine/demo_monks.h).
- * Any task. fm1_verbalizer_demo(1) starts it and (0) stops it; returns 0,
+ * Any task. fm1_verbalizer_demo(1) starts the hymn, (2) Seven, the same
+ * hymn sung on the word "seven", and (0) stops it; returns 0,
  * or -1 if the queue is full. Any key or MIDI note also stops it, and it
  * stops by itself at the end. The knobs and the saved sound are untouched.
  *

@@ -32,7 +32,7 @@ static uint8_t started;
 
 /* Queue entries whose first byte is below 0x80 are not MIDI but the
  * firmware's own: set a knob to a full 0..255 value, set the mode, or start
- * (1) or stop (0) the singing monks. */
+ * the singing monks (1 the hymn, 2 Seven) or stop them (0). */
 enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3 };
 
 /* The demo as last rendered, for the screen. Written by the audio interrupt. */
@@ -208,7 +208,7 @@ int fm1_verbalizer_midi(const uint8_t *message, size_t bytes)
 int fm1_verbalizer_demo(unsigned on)
 {
     uint32_t flags = queue_lock();
-    int result = put(DEMO, on ? 1U : 0U, 0);
+    int result = put(DEMO, on > 2 ? 1U : on, 0);
 
     queue_unlock(flags);
     return result;
@@ -264,7 +264,7 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
             vb_set_mode(&instrument, (vb_mode)b);
         else if (a == DEMO) {
             if (b)
-                vb_demo_start(&instrument);
+                vb_demo_start(&instrument, b == 2 ? MONKS_SEVEN : MONKS_HYMN);
             else
                 vb_demo_stop(&instrument);
         }
