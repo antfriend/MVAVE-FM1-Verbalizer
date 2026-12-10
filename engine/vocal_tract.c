@@ -354,6 +354,19 @@ VB_COLD_CODE bool vt_go(vocal_tract *vt, const vt_params *params, uint32_t time)
     return true;
 }
 
+VB_COLD_CODE void vt_cut(vocal_tract *vt)
+{
+    int i;
+
+    /* A new frame glides from next[] (the last frame's target), so make that
+     * where the parameters are now, and let the handler look for a frame. */
+    for (i = 0; i < VT_NUM_PARAMS; i++)
+        vt->next[i] = vt->cur[i];
+    vt->count = 0;
+    vt->frame_cnt = 0;
+    vt->state = ST_WAIT;
+}
+
 VB_CODE unsigned vt_queued(const vocal_tract *vt)
 {
     return vt->count;

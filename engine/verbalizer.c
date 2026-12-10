@@ -197,10 +197,97 @@ VB_COLD_CODE static void scan_formants(verbalizer *vb)
     }
 }
 
+/* ---- the singing monks ---------------------------------------------- */
+
+VB_COLD_CODE static void demo_tracts(verbalizer *vb, vocal_tract *tract[VB_VOICES])
+{
+    int i;
+
+    for (i = 0; i < VB_VOICES; i++)
+        tract[i] = &vb->voice[i].vt;
+}
+
+VB_COLD_CODE void vb_demo_start(verbalizer *vb)
+{
+    vocal_tract *tract[VB_VOICES];
+    int i;
+
+    /* Forget the keys and let each voice glide from where it is into the
+     * demo's first frame, which starts silent: no click. */
+    vb->formants_fade_pending = 0;
+    vb_fill(vb->key_state, SILENCE, sizeof vb->key_state);
+    vb_fill(vb->key_pedalled, 0, sizeof vb->key_pedalled);
+    for (i = 0; i < VB_VOICES; i++) {
+        vt_cut(&vb->voice[i].vt);
+        vb->voice_key[i] = NO_KEY;
+        vb->voice_quiet[i] = false;
+        /* the demo's placement; the spatializer glides there */
+        vb->space.angle[i] = (uint16_t)(i * MONKS_ANGLE_STEP);
+        vb->space.depth[i] = 0;
+    }
+    vb->space.knobs = MONKS_KNOBS;
+    demo_tracts(vb, tract);
+    monks_start(&vb->demo, tract);
+    vb->demo_state = VB_DEMO_PLAYING;
+}
+
+VB_COLD_CODE void vb_demo_stop(verbalizer *vb)
+{
+    int i;
+
+    if (vb->demo_state != VB_DEMO_PLAYING)
+        return;
+    for (i = 0; i < VB_VOICES; i++) {
+        vt_cut(&vb->voice[i].vt);
+        vb_voice_null(&vb->voice[i]);     /* a 21 ms fade */
+        vb->voice_quiet[i] = false;
+        vb->space.angle[i] = SP_ANGLE_CENTRE;
+        vb->space.depth[i] = VB_SPACE_DEPTH;
+    }
+    vb->demo_state = VB_DEMO_FADING;
+}
+
+VB_COLD_CODE bool vb_demo_playing(const verbalizer *vb)
+{
+    return vb->demo_state == VB_DEMO_PLAYING;
+}
+
+/* While the demo plays it has the voices and the spatializer to itself; keys
+ * wait until its fade has finished and the voices are back to normal. */
+VB_COLD_CODE static bool scan_demo(verbalizer *vb)
+{
+    vocal_tract *tract[VB_VOICES];
+    int i;
+
+    if (vb->demo_state == VB_DEMO_PLAYING) {
+        demo_tracts(vb, tract);
+        if (!monks_scan(&vb->demo, tract))
+            vb_demo_stop(vb);
+    }
+    if (vb->demo_state == VB_DEMO_FADING) {
+        for (i = 0; i < VB_VOICES; i++) {
+            if (!vb_voice_done(&vb->voice[i]))
+                break;
+        }
+        if (i == VB_VOICES) {
+            for (i = 0; i < VB_VOICES; i++)
+                vt_set_attenuation(&vb->voice[i].vt, 0);
+            vb->demo_state = VB_DEMO_OFF;
+        }
+    }
+    if (vb->demo_state == VB_DEMO_OFF)
+        return false;
+    for (i = 0; i < VB_VOICES; i++)
+        vb->voice_quiet[i] = vt_settle(&vb->voice[i].vt);
+    return true;
+}
+
 VB_COLD_CODE static void scan(verbalizer *vb)
 {
     int k, i;
 
+    if (scan_demo(vb))
+        return;
     switch (vb->mode) {
     case VB_MODE_WORDS:    scan_words(vb); break;
     case VB_MODE_TSR:      scan_tsr(vb); break;
@@ -294,6 +381,7 @@ VB_COLD_CODE static void silence_all(verbalizer *vb)
 
 VB_COLD_CODE void vb_set_mode(verbalizer *vb, vb_mode mode)
 {
+    vb_demo_stop(vb);
     if (mode == vb->mode)
         return;
     vb->mode = mode;
@@ -310,6 +398,7 @@ VB_COLD_CODE bool vb_key_down_velocity(verbalizer *vb, int key, int velocity)
         velocity = 1;
     if (velocity > 127)
         velocity = 127;
+    vb_demo_stop(vb);
     vb->key_pedalled[k] = 0;
     if (vb->key_state[k] != SUSTAIN) {
         vb->key_state[k] = TRIGGER;
@@ -452,7 +541,7 @@ VB_COLD_CODE bool vb_idle(const verbalizer *vb)
 {
     int i;
 
-    if (vb->formants_fade_pending)
+    if (vb->formants_fade_pending || vb->demo_state != VB_DEMO_OFF)
         return false;
     for (i = 0; i < VB_NUM_KEYS; i++) {
         if (vb->key_state[i] != SILENCE)

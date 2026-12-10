@@ -9,6 +9,7 @@
 #ifndef VERBALIZER_H
 #define VERBALIZER_H
 
+#include "demo_monks.h"
 #include "spatializer.h"
 #include "voice.h"
 
@@ -82,7 +83,12 @@ typedef struct {
 
     spatializer space;
     uint16_t space_buffer[2 * VB_SPACE_SIZE];
+
+    uint8_t  demo_state;                  /* VB_DEMO_* */
+    monks    demo;
 } verbalizer;
+
+enum { VB_DEMO_OFF, VB_DEMO_PLAYING, VB_DEMO_FADING };
 
 /* Reset everything: knobs at 0, Trigger/Sustain/Release mode, all silent,
  * crackle off, stereo on. */
@@ -148,7 +154,19 @@ bool vb_midi(verbalizer *vb, uint8_t status, uint8_t data1, uint8_t data2);
 /* Release every key, pedal or not. */
 void vb_all_keys_up(verbalizer *vb);
 
-/* True when no key is held and every voice has finished speaking. */
+/*
+ * The singing monks (demo_monks.h): Chip Gracey's 2006 demo, a 16th-century
+ * hymn in four parts on the four voices, placed left to right from bass to
+ * soprano with the demo's own echo. Starting it fades out whatever is
+ * playing. A key, a mode change or vb_demo_stop() ends it with a short fade,
+ * and it ends by itself after about 30 seconds. It never changes the knobs.
+ */
+void vb_demo_start(verbalizer *vb);
+void vb_demo_stop(verbalizer *vb);
+bool vb_demo_playing(const verbalizer *vb);
+
+/* True when no key is held, every voice has finished speaking and the demo
+ * is not playing. */
 bool vb_idle(const verbalizer *vb);
 
 /*

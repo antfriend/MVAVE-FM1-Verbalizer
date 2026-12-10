@@ -114,6 +114,13 @@ void vt_set_pace(vocal_tract *vt, unsigned percent);
  */
 bool vt_go(vocal_tract *vt, const vt_params *params, uint32_t time);
 
+/*
+ * Drop every queued frame, the one in progress too, so that the next frame
+ * queued glides on from wherever the tract is now instead of jumping. Not in
+ * the original; it lets a long phrase be cut short without a click.
+ */
+void vt_cut(vocal_tract *vt);
+
 /* Frames queued, including the one in progress. */
 unsigned vt_queued(const vocal_tract *vt);
 

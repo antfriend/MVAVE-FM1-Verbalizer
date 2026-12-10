@@ -1,0 +1,3 @@
+# The singing monks: Chip Gracey's 2006 four-part demo, as the PLAY button
+# plays it on the FM-1. It sings to the end (about 30 seconds).
+monks
