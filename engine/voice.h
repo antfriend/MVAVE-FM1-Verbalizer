@@ -56,13 +56,15 @@ enum {
 };
 
 /* Words mode. The word is knob value / 15; word 0 is the original's "blah",
- * which is the only word when the extras are left out (VB_NO_EXTRAS). */
+ * which is the only word when the extras are left out (VB_NO_EXTRAS). The
+ * last word, "seven", has the knob's top value, 255, to itself, so that
+ * adding it moved none of the others. */
 enum {
     VB_POT_WORD      = 0,
     VB_POT_WORD_TIME = 1
 };
 #ifndef VB_NO_EXTRAS
-#define VB_WORDS 17
+#define VB_WORDS 18
 #else
 #define VB_WORDS 1
 #endif

@@ -54,7 +54,7 @@ function check(name, ok, detail) {
 }
 
 const SILENT = 1e-4, AUDIBLE = 0.01;
-const OCT_UP = 1, GLO = 7, HOME = 8, SAVE = 9;           // buttons
+const OCT_UP = 1, GLO = 7, HOME = 8, SAVE = 9, ARP = 10; // buttons
 const SELECT = 0, ALGORITHM = 1, KNOB1 = 2, KNOB2 = 3;   // encoders
 const VERBALIZER_PAGE = 19, BLUETOOTH_PAGE = 7;
 const state = () => new Uint8Array(c.memory.buffer, c.sim_state(), 225);
@@ -133,19 +133,34 @@ press(OCT_UP);
 peak(0.1);
 check('OCT + lights up', led(OCT_UP) === 1, 'button light');
 
-// The screen starts in the green CRT colours; FX swaps to the stock colours
-// and back.
-const FX = 2, CRT_GREEN = 0x37e6;
+// The screen is in the green CRT colours, and stays so.
+const FX = 2, SCL = 3, EDIT = 6, CRT_GREEN = 0x37e6;
 const green = () => new Uint16Array(c.memory.buffer, c.sim_pixels(), 57600).reduce((n, p) => n + (p === CRT_GREEN), 0);
-check('the screen starts in CRT green', green() > 1000, `${green()} green pixels`);
-check('the settings sector starts blank', word(flashCopy(), SETTINGS) === 0xffffffff, word(flashCopy(), SETTINGS).toString(16));
+check('the screen is in CRT green', green() > 1000, `${green()} green pixels`);
+
+// The page buttons: HOME opens Words, and the top row FX, SCL, ENV, LFO,
+// EDIT, GLO opens Trigger, Sustain, Release and Formant 1-3. Each lights up
+// while its page shows. Nothing is stored for it.
+const vbPage = () => (c.sim_lcd_context() >> 8) & 0xff;
+press(FX);
+peak(0.1);
+check('FX opens the Trigger page and lights up', vbPage() === 1 && led(FX) === 1 && led(HOME) === 0, `page ${vbPage()}`);
+check('and is no longer a colour switch', green() > 1000, `${green()} green pixels`);
+press(EDIT);
+peak(0.1);
+check('EDIT opens Formant 2', vbPage() === 5 && led(EDIT) === 1 && led(FX) === 0, `page ${vbPage()}`);
+press(GLO);
+peak(0.1);
+check('GLO opens Formant 3', vbPage() === 6 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
+press(HOME);
+peak(0.1);
+check('HOME opens Words', vbPage() === 0 && led(HOME) === 1, `page ${vbPage()}`);
+press(SCL);
+peak(0.1);
+check('SCL opens Sustain', vbPage() === 2 && led(SCL) === 1, `page ${vbPage()}`);
 press(FX);
 peak(2.0);
-check('the choice is stored', word(flashCopy(), SETTINGS) === 0x31534256 && flashCopy()[SETTINGS + 6] === 1, 'settings record');
-check('FX swaps to the stock colours', green() === 0 && lit() > 2000, `${green()} green pixels`);
-press(FX);
-peak(0.3);
-check('and back', green() > 1000, `${green()} green pixels`);
+check('the settings sector is still blank', word(flashCopy(), SETTINGS) === 0xffffffff, word(flashCopy(), SETTINGS).toString(16));
 
 // The page's shortcuts into the stock editors have nothing to open.
 check('a stock editor shortcut is refused', c.sim_open(2) === -1, 'sim_open(2)');
@@ -200,11 +215,11 @@ press(SAVE);
 peak(0.2);
 check('SAVE writes the knobs', word(flashCopy(), KNOBS) === 0x31424256, word(flashCopy(), KNOBS).toString(16));
 
-// GLO opens the Bluetooth page; KNOB 1 anticlockwise turns Bluetooth off, and
+// ARP opens the Bluetooth page; KNOB 1 anticlockwise turns Bluetooth off, and
 // the setting is written a moment later without a SAVE.
-press(GLO);
+press(ARP);
 peak(0.1);
-check('GLO opens the Bluetooth page', shownPage() === BLUETOOTH_PAGE, `page ${shownPage()}`);
+check('ARP opens the Bluetooth page', shownPage() === BLUETOOTH_PAGE, `page ${shownPage()}`);
 turn(KNOB1, -1);
 peak(2.0);
 let saved = flashCopy();
@@ -212,7 +227,7 @@ check('a changed Bluetooth setting is written', word(saved, SETTINGS) === 0x3153
 check('as Bluetooth off', saved[SETTINGS + 4] === 1, `flags ${saved[SETTINGS + 4]}`);
 press(HOME);
 peak(0.1);
-check('HOME goes back to the Verbalizer page', shownPage() === VERBALIZER_PAGE, `page ${shownPage()}`);
+check('HOME goes back to the Verbalizer page, on Words', shownPage() === VERBALIZER_PAGE && vbPage() === 0, `page ${shownPage()}`);
 
 // A power cycle: Formants mode with VOICE at nothing, so a note is silent.
 start(saved);
@@ -222,7 +237,7 @@ level = peak(0.5);
 check('after a restart the saved knobs are back', level < SILENT, level.toExponential(2));
 midi(0x80, 60, 0);
 // Bluetooth is still off: turning Bluetooth audio off as well must store both.
-press(GLO);
+press(ARP);
 turn(KNOB2, -1);
 peak(2.0);
 saved = flashCopy();
@@ -235,7 +250,7 @@ foreign.fill(0x5a, SETTINGS, SETTINGS + 2 * 4096);
 start(foreign);
 peak(0.3);
 press(SAVE);
-press(GLO);
+press(ARP);
 turn(KNOB1, 1);
 peak(2.0);
 check("someone else's data in the two sectors is left alone",

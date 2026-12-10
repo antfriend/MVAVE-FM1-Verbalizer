@@ -99,7 +99,7 @@ static const char phonemes[] =
 /* The words of Words mode, seven characters each. */
 static const char words[VB_WORDS][7] = {
     "BLAH", "YEAH", "WOW", "WHY", "YOU", "OH", "LA", "AH-OO", "REALLY",
-    "MAMA", "NO", "NOW", "ONE", "AMEN", "YES", "HELLO", "ROBOT"
+    "MAMA", "NO", "NOW", "ONE", "AMEN", "YES", "HELLO", "ROBOT", "SEVEN"
 };
 #else
     "BLAH\0AH\0\0\0";

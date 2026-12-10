@@ -301,7 +301,10 @@ static const uint8_t words[] VB_DATA = {
                  S_L, 30, 0,  S_OH, LEN | 30, 2,  S_OH, LEN | 50, 0,  S_OO, LEN | 40, (uint8_t)-3,  END,
     /* robot  */ S_R, 35, 0,  S_OH, LEN | 30, 0,  S_OH, LEN | 30, 0,  S_B, 30, 0,  S_B, 25, 0,
                  S_AH, LEN | 20, (uint8_t)-2,  S_AH, LEN | 40, (uint8_t)-2,  S_QUIET, 35, (uint8_t)-2,
-                 S_T, 8, (uint8_t)-2,  S_QUIET, 20, (uint8_t)-2,  END
+                 S_T, 8, (uint8_t)-2,  S_QUIET, 20, (uint8_t)-2,  END,
+    /* seven  */ S_S, 25, 0,  S_S, 80, 0,  S_EH, LEN | 35, 0,  S_EH, LEN | 30, 0,  S_V, 25, 0,
+                 S_V, 30, (uint8_t)-1,  S_EH, LEN | 20, (uint8_t)-2,  S_N, 40, (uint8_t)-2,
+                 S_N, 60, (uint8_t)-3,  END
 };
 
 /* `word` is 1..VB_WORDS - 1. */

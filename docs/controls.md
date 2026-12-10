@@ -65,10 +65,10 @@ Each key says the chosen word at its pitch. The word ends on its own; holding th
 | 60–74 | you | | 195–209 | amen |
 | 75–89 | oh | | 210–224 | yes |
 | 90–104 | la | | 225–239 | hello |
-| 105–119 | ah-oo | | 240–255 | robot |
-| 120–134 | really | | | |
+| 105–119 | ah-oo | | 240–254 | robot |
+| 120–134 | really | | 255 | seven |
 
-"blah" is the original's one word, and knob 0 did nothing in the original. The other sixteen are additions. In them the duration knob stretches the vowels and glides and leaves the consonants as they are, and each has a small rise or fall of pitch built in. They have been balanced for loudness and checked on spectrograms, but **not yet tuned by ear**: expect some to need work.
+"blah" is the original's one word, and knob 0 did nothing in the original. The other seventeen are additions; "seven", the word Chip Gracey tuned the vocal tract on, has only the knob's top value, so that adding it moved none of the others (the FM-1's ALGORITHM encoder steps onto it like any other word). In them the duration knob stretches the vowels and glides and leaves the consonants as they are, and each has a small rise or fall of pitch built in. They have been balanced for loudness and checked on spectrograms, but **not yet tuned by ear**: expect some to need work.
 
 A build can leave the additions out (`VB_NO_EXTRAS`, see `engine/vb_platform.h`); then "blah" is the only word. The FM-1 firmware keeps them.
 

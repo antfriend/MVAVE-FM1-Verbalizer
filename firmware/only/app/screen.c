@@ -8,28 +8,23 @@
  *   - the Verbalizer's page, which is where the device starts;
  *   - the singing monks on PLAY, and Seven on REC, shown in place of that
  *     page while they sing;
- *   - the Bluetooth page, on GLO (HOME or GLO again goes back);
+ *   - the page buttons: HOME opens Words, and the row FX, SCL, ENV, LFO, EDIT,
+ *     GLO opens Trigger, Sustain, Release and Formant 1-3;
+ *   - the Bluetooth page, on ARP (ARP again goes back);
  *   - the keys, which play the Verbalizer, and OCT - / OCT +;
  *   - MASTER, which is still the stock output level;
- *   - two colour schemes, swapped with FX: a green CRT and M-VAVE's colours.
+ *   - green CRT colours.
  */
 #include "instrument.h"
 #include "fm1_engine_control.h"
 #include "verbalizer/fm1_verbalizer.h"
 #include "verbalizer/fm1_verbalizer_ui.h"
 #include <string.h>
-/* The colours are looked up in the current scheme. The first seven have the
- * stock names; the other eight are the knob colours. */
-enum { SCHEME_CRT, SCHEME_STOCK, SCHEMES, SCHEME_COLORS = 15 };
-static const uint16_t schemes[SCHEMES][SCHEME_COLORS] = {
-    /* a green phosphor screen: black, three greens and a near-white highlight */
-    [SCHEME_CRT] = {0x0000, 0x0140, 0x37e6, 0xaff5, 0x0400, 0x07e0, 0xaff5,
-                    0x07e0, 0x37e6, 0x07e0, 0x37e6, 0x07e0, 0x37e6, 0x07e0, 0x37e6},
-    [SCHEME_STOCK] = {0x0000, 0x18e3, 0xef5d, 0x07ff, 0x738e, 0x07e0, 0xfd20,
-                      0x3c9f, 0x07bf, 0x4eae, 0x06d4, 0xac9f, 0xed18, 0xff06, 0xfba5}
-};
-static const uint16_t *scheme = schemes[SCHEME_CRT];
-static unsigned scheme_shown;
+/* The screen's colours, a green phosphor screen: black, three greens and a
+ * near-white highlight. The first seven have the stock names; the other eight
+ * are the knob colours. */
+static const uint16_t scheme[15] = {0x0000, 0x0140, 0x37e6, 0xaff5, 0x0400, 0x07e0, 0xaff5,
+                                    0x07e0, 0x37e6, 0x07e0, 0x37e6, 0x07e0, 0x37e6, 0x07e0, 0x37e6};
 #define BACK   (scheme[0])
 #define PANEL  (scheme[1])
 #define TEXT   (scheme[2])
@@ -38,9 +33,6 @@ static unsigned scheme_shown;
 #define GREEN  (scheme[5])
 #define AMBER  (scheme[6])
 #define colors (scheme + 7)
-/* Kept with the Bluetooth settings, in project.c. */
-unsigned vb_settings_scheme(void);
-void vb_settings_scheme_set(unsigned value);
 /* Five columns per glyph, bit 0 at the top. Digits followed by uppercase. */
 static const uint8_t font[36][5] = {
     {0x3e, 0x51, 0x49, 0x45, 0x3e}, {0, 0x42, 0x7f, 0x40, 0},       {0x42, 0x61, 0x51, 0x49, 0x46},
@@ -152,6 +144,10 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
 /* The page numbers are the stock ones, so the browser page reads the same. */
 enum { BLE = 7, VERBALIZER = 19 };
 enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC };
+/* The button that opens each of the Verbalizer's pages: HOME for Words, then
+ * the top row for Trigger, Sustain, Release and Formant 1-3. */
+static const uint8_t page_button[FM1_VB_PAGES] = {HOME, FX, SCL, ENV, LFO, EDIT, GLO};
+typedef char one_button_per_page[FM1_VB_PAGES == 7 ? 1 : -1];
 #define BUTTON(b) (1U << (b))
 static unsigned page = VERBALIZER, vb_page = 1, vb_loaded;
 static int octave;
@@ -428,7 +424,7 @@ static __attribute__((noinline)) void draw_ble(const struct fm1_ble_status *stat
         : ble_result ? "COMMAND UNAVAILABLE"
         : status->error <= FM1_BLE_LINK_LOST ? errors[status->error] : "";
     radio_line(3, 213, error, AMBER);
-    radio_line(4, 229, "PRESETS ACTION  SAVE OK  HOME BACK", DIM);
+    radio_line(4, 229, "PRESETS ACTION  SAVE OK  ARP BACK", DIM);
 }
 static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
 {
@@ -458,7 +454,7 @@ static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
         text(14, y + 22, label, 2, TEXT, PANEL);
         text(110, y + 16, value, 3, colors[row ? 5 : 0], PANEL);
     }
-    const char *hint = notice ? notice : "SELECT PAGE  SAVE KEEP  GLO RADIO";
+    const char *hint = notice ? notice : "SAVE KEEP  ARP RADIO  PLAY REC SING";
     uint32_t sig = signature(0, hint, (unsigned)strlen(hint));
     if (cache->hint_cache == sig) return;
     cache->hint_cache = sig;
@@ -528,8 +524,9 @@ static void leds(void)
         if (changed & (1U << key)) fm1_led_set(key + 14, (bits >> key) & 1U);
     led_cache = bits;
     bits = ((octave < 0) << OCT_DOWN) | ((octave > 0) << OCT_UP) |
-           ((page == VERBALIZER) << HOME) | ((page == BLE) << GLO) | ((demo_shown == 1) << PLAY) |
+           ((page == BLE) << ARP) | ((demo_shown == 1) << PLAY) |
            ((demo_shown == 2) << REC);
+    if (page == VERBALIZER && !demo_shown) bits |= 1U << page_button[vb_page];
     changed = bits ^ button_led_cache;
     for (unsigned key = 0; key < 14; ++key)
         if (changed & (1U << key)) fm1_led_set(key, (bits >> key) & 1U);
@@ -556,13 +553,6 @@ static void draw(const struct fm1_ble_status *ble)
 {
     frame_time = fm1_millis();
     if (notice && (int32_t)(frame_time - notice_until) >= 0) notice = NULL;
-    /* Read here, not only on FX: the stored choice arrives after start-up. */
-    unsigned wanted = vb_settings_scheme() < SCHEMES ? vb_settings_scheme() : SCHEME_CRT;
-    if (wanted != scheme_shown) {
-        scheme_shown = wanted;
-        scheme = schemes[wanted];
-        saved_cache.shown_page = ~0U;
-    }
     unsigned demo = fm1_verbalizer_demo_playing();
     if (demo != demo_shown) {
         demo_shown = demo;
@@ -782,9 +772,15 @@ void groove_screen_control(void)
     for (unsigned key = 0; key < 27; ++key)
         if (keys_down & (1U << key)) { eye_glance_key(key, now); break; }
     unsigned old_page = page;
-    if (pressed & BUTTON(GLO)) page = page == BLE ? VERBALIZER : BLE;
-    if (pressed & BUTTON(HOME)) page = VERBALIZER;
-    if (pressed & BUTTON(FX)) vb_settings_scheme_set((vb_settings_scheme() + 1U) % SCHEMES);
+    if (pressed & BUTTON(ARP)) page = page == BLE ? VERBALIZER : BLE;
+    for (unsigned i = 0; i < FM1_VB_PAGES; ++i)
+        if (pressed & BUTTON(page_button[i])) {
+            /* a page button opens its page, from anywhere */
+            page = VERBALIZER;
+            vb_page = i;
+            fm1_vb_page_open(vb_page);
+            break;
+        }
     if (pressed & (BUTTON(PLAY) | BUTTON(REC))) {
         /* PLAY sings the hymn, REC Seven; either stops whichever is singing,
          * and so does a key. They sing on the Verbalizer's page. */

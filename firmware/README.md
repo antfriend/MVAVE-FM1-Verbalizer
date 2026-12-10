@@ -8,17 +8,17 @@ An earlier combined build, with the Verbalizer playing beside the stock instrume
 
 ## What it does
 
-- **It starts on the Verbalizer's page.** The SELECT encoder turns through seven pages and the other six encoders edit what the page shows. See "The Verbalizer page" below.
+- **It starts on the Verbalizer's page.** The SELECT encoder turns through seven pages, and each page has a button: HOME opens Words, and the top row FX, SCL, ENV, LFO, EDIT and GLO opens Trigger, Sustain, Release and Formant 1–3, lighting up while its page shows. The other six encoders edit what the page shows. See "The Verbalizer page" below.
 - **The keys play the Verbalizer**, from F below middle C as on the stock firmware. OCT − and OCT + shift them by up to two octaves.
 - **MIDI from DIN, USB and Bluetooth plays it, on every channel.** MIDI controllers 102–119 work too (see [docs/midi.md](../docs/midi.md)), and the page shows what they set.
 - **SAVE keeps the knobs** so that the next start-up comes back with them. Until the first save it starts in Trigger / Sustain / Release mode with trigger "boot", sustain "a", release "oh". See "Where the knobs are kept" below.
 - **MASTER is the volume.** USB audio and Bluetooth audio from a computer or phone are still mixed into the output.
 - **PLAY sings the monks:** Chip Gracey's 2006 demo, a hymn in four parts, on the four voices, bass on the left to soprano on the right, with its own echo. The page shows each part's note and loudness, and PLAY lights up. PLAY again or any key (or MIDI note) stops it; it ends by itself after about 30 seconds. It does not change the knobs or the saved sound.
 - **REC sings Seven:** the same hymn with every note sung as the word "seven", the phrase Chip Gracey tuned the vocal tract on. Each sung word is longer than a voice's queue, so the parts drift apart as they did on the Propeller, and it runs about 75 seconds. The page title says SEVEN and REC lights up. PLAY or REC stops it, as does any key.
-- **GLO opens the Bluetooth page** (HOME or GLO again goes back). KNOB 1 turns Bluetooth on and off, KNOB 2 Bluetooth audio, KNOB 3 chooses whether the FM-1 is a Bluetooth MIDI device or host. PRESETS picks an action and SAVE confirms it, as on the stock page. These settings are stored a moment after they change.
-- **The screen is in green CRT colours.** FX swaps between that and M-VAVE's colours, and the choice is stored with the Bluetooth settings.
+- **ARP opens the Bluetooth page** (ARP again goes back, and HOME or a page button opens that page). KNOB 1 turns Bluetooth on and off, KNOB 2 Bluetooth audio, KNOB 3 chooses whether the FM-1 is a Bluetooth MIDI device or host. PRESETS picks an action and SAVE confirms it, as on the stock page. These settings are stored a moment after they change.
+- **The screen is in green CRT colours.**
 - **The Toot Toot Engineering eye watches from the header.** A white eyeball with a red iris, the symbol of antfriend.github.io, sits right of the page title on every page. Its iris and pupil glance to a new spot every 1.5 to 3 seconds, and the screen repaints only that small square each time.
-- **It has seventeen words and fourteen more phonemes** than the original instrument. On the Words page ALGORITHM picks the word, and the phoneme controls of the Trigger, Sustain and Release pages go on past NOISE through M, N, NG, W, Y, H, F, S, SH, V, Z, B, D and G. [docs/controls.md](../docs/controls.md) and [docs/phonemes.md](../docs/phonemes.md) list them.
+- **It has eighteen words and fourteen more phonemes** than the original instrument. On the Words page ALGORITHM picks the word, and the phoneme controls of the Trigger, Sustain and Release pages go on past NOISE through M, N, NG, W, Y, H, F, S, SH, V, Z, B, D and G. [docs/controls.md](../docs/controls.md) and [docs/phonemes.md](../docs/phonemes.md) list them.
 
 What is gone:
 
@@ -170,7 +170,7 @@ Checked on a PC:
 - In the linked image, all of the engine's code is in the RAM code section, and its disassembly shows no calls or jumps into flash and no C library calls. This matters because the audio interrupt keeps running during flash writes, when flash cannot be reached.
 - The engine code that is compiled here is the same source that passes the desktop tests, including the bit-exact comparison with the original.
 
-- In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages and SAVE work; GLO opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone (`tests/web_only_smoke.mjs`).
+- In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages, the page buttons and SAVE work; ARP opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone (`tests/web_only_smoke.mjs`).
 
 Not checked yet:
 

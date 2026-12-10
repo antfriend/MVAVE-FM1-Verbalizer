@@ -531,7 +531,7 @@ static void test_instrument_extras(void)
 
             vb_init(&vb);
             vb_set_mode(&vb, VB_MODE_WORDS);
-            vb.pot[VB_POT_WORD] = (uint8_t)(word * 15 + 7);
+            vb.pot[VB_POT_WORD] = (uint8_t)(word * 15 + 7 > 255 ? 255 : word * 15 + 7);
             vb.pot[VB_POT_WORD_TIME] = lengths[i];
             vb_note_on(&vb, 45);
             render(&vb, &s, 140000, 256);
@@ -551,7 +551,7 @@ static void test_instrument_extras(void)
         for (j = 1; j < i; j++)
             CHECK(seen[i] != seen[j]);
 
-    /* a knob past the last word says the last word */
+    /* the knob's top value says the last word */
     {
         samples s = { 0 };
 
