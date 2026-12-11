@@ -10,7 +10,7 @@ An earlier combined build, with the Verbalizer playing beside the stock instrume
 
 - **It starts on the Verbalizer's page.** The SELECT encoder turns through seven pages, and each page has a button: HOME opens Words, and the top row FX, SCL, ENV, LFO, EDIT and GLO opens Trigger, Sustain, Release and Formant 1–3, lighting up while its page shows. The other six encoders edit what the page shows. See "The Verbalizer page" below.
 - **The keys play the Verbalizer**, from F below middle C as on the stock firmware. OCT − and OCT + shift them by up to two octaves.
-- **MIDI from DIN, USB and Bluetooth plays it, on every channel.** MIDI controllers 102–119 work too (see [docs/midi.md](../docs/midi.md)), and the page shows what they set.
+- **MIDI from DIN, USB and Bluetooth plays it, on every channel**, with velocity, pitch bend, the mod wheel (vibrato) and the sustain pedal. MIDI controllers 102–119 work too (see [docs/midi.md](../docs/midi.md)), and the page shows what they set.
 - **SAVE keeps the knobs** so that the next start-up comes back with them. Until the first save it starts in Trigger / Sustain / Release mode with trigger "boot", sustain "a", release "oh". See "Where the knobs are kept" below.
 - **MASTER is the volume.** USB audio and Bluetooth audio from a computer or phone are still mixed into the output.
 - **PLAY sings the monks:** Chip Gracey's 2006 demo, a hymn in four parts, on the four voices, bass on the left to soprano on the right, with its own echo. The page shows each part's note and loudness, and PLAY lights up. PLAY again or any key (or MIDI note) stops it; it ends by itself after about 30 seconds. It does not change the knobs or the saved sound.

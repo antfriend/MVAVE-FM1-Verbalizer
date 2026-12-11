@@ -408,6 +408,33 @@ static void test_voice(void)
     while (!vb_voice_done(&v))
         vt_tick(&v.vt);
 
+    /* the mod wheel raises the queued vibrato depth, never lowers it, and
+     * gives a rate only where the knobs set none */
+    pot[VB_POT_SUS_VIB_DEPTH] = 2 * 3;
+    pot[VB_POT_SUS_VIB_RATE] = 0;
+    v.mod = 5;
+    vb_voice_sustain(&v, 13);
+    CHECK(v.p.vp == 2 && v.p.vr == 0); /* the staged frame is the knobs' */
+    CHECK(v.vt.queue[v.vt.head].par[3] == 5);
+    CHECK(v.vt.queue[v.vt.head].par[4] == VB_MOD_VIBRATO_RATE);
+    while (!vb_voice_done(&v))
+        vt_tick(&v.vt);
+    pot[VB_POT_SUS_VIB_DEPTH] = 9 * 3;
+    pot[VB_POT_SUS_VIB_RATE] = 40 * 3;
+    vb_voice_sustain(&v, 13);
+    CHECK(v.vt.queue[v.vt.head].par[3] == 9);
+    CHECK(v.vt.queue[v.vt.head].par[4] == 40);
+    while (!vb_voice_done(&v))
+        vt_tick(&v.vt);
+    v.mod = 0;
+    pot[VB_POT_SUS_VIB_DEPTH] = 0;
+    vb_voice_sustain(&v, 13);
+    CHECK(v.vt.queue[v.vt.head].par[3] == 0);
+    CHECK(v.vt.queue[v.vt.head].par[4] == 40);
+    pot[VB_POT_SUS_VIB_RATE] = 0;
+    while (!vb_voice_done(&v))
+        vt_tick(&v.vt);
+
     /* the closing fade leaves the formants alone whatever the knobs say */
     pot[VB_POT_REL_TIME] = VB_PH_HAT * 7;
     vb_voice_sustain(&v, 13);
@@ -776,7 +803,14 @@ static void test_instrument_midi(void)
     CHECK(vb.mode == VB_MODE_FORMANTS);
     vb_midi(&vb, 0xB0, VB_CC_MODE, 64);
     CHECK(vb.mode == VB_MODE_TSR);
-    CHECK(!vb_midi(&vb, 0xB0, 1, 64));  /* mod wheel: not used */
+    /* mod wheel: 0..127 gives every voice 0..VB_MOD_DEPTH of vibrato */
+    CHECK(vb_midi(&vb, 0xB0, VB_CC_MOD, 127));
+    CHECK(vb.voice[0].mod == VB_MOD_DEPTH && vb.voice[VB_VOICES - 1].mod == VB_MOD_DEPTH);
+    vb_midi(&vb, 0xB0, VB_CC_MOD, 64);
+    CHECK(vb.voice[0].mod == 4);
+    vb_midi(&vb, 0xB0, VB_CC_MOD, 0);
+    CHECK(vb.voice[0].mod == 0);
+    CHECK(!vb_midi(&vb, 0xB0, 2, 64));  /* breath controller: not used */
     CHECK(!vb_midi(&vb, 0xC0, 5, 0));   /* program change: not used */
     CHECK(total_dropped(&vb) == 0);
     samples_free(&s);

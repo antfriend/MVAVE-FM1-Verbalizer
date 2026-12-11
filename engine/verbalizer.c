@@ -23,7 +23,8 @@
  *  - Overdriven voices clip instead of wrapping into noise, unless
  *    vb_set_crackle() asks for the original behaviour.
  *  - Silent voices are brought to rest so the output returns to exactly zero.
- *  - Velocity, pitch bend, the sustain pedal and MIDI controllers are new.
+ *  - Velocity, pitch bend, the mod wheel, the sustain pedal and MIDI
+ *    controllers are new.
  */
 #include "verbalizer.h"
 
@@ -493,6 +494,19 @@ VB_COLD_CODE void vb_set_pitch_bend(verbalizer *vb, int bend)
         vb->voice[i].bend = (int8_t)bend;
 }
 
+VB_COLD_CODE void vb_set_mod_wheel(verbalizer *vb, int value)
+{
+    int i;
+
+    if (value < 0)
+        value = 0;
+    if (value > 127)
+        value = 127;
+    value = (value * VB_MOD_DEPTH + 63) / 127;
+    for (i = 0; i < VB_VOICES; i++)
+        vb->voice[i].mod = (uint8_t)value;
+}
+
 VB_COLD_CODE bool vb_midi(verbalizer *vb, uint8_t status, uint8_t data1, uint8_t data2)
 {
     data1 &= 0x7F;
@@ -515,6 +529,9 @@ VB_COLD_CODE bool vb_midi(verbalizer *vb, uint8_t status, uint8_t data1, uint8_t
             return true;
         }
         switch (data1) {
+        case VB_CC_MOD:
+            vb_set_mod_wheel(vb, data2);
+            return true;
         case VB_CC_PEDAL:
             vb_set_pedal(vb, data2 >= 64);
             return true;

@@ -34,6 +34,7 @@ extern "C" {
 #define VB_TAP_WAIT_SCANS 50
 
 /* MIDI controllers understood by vb_midi(). See docs/midi.md. */
+#define VB_CC_MOD           1    /* mod wheel: vibrato */
 #define VB_CC_PEDAL         64
 #define VB_CC_KNOB_FIRST    102  /* 102..117 set knobs 0..15 */
 #define VB_CC_MODE          118  /* 0..42 words, 43..85 trigger/sustain/release, 86..127 formants */
@@ -54,6 +55,10 @@ extern "C" {
 
 /* Pitch bend range, in semitones each way. */
 #define VB_BEND_SEMITONES   2
+
+/* The mod wheel's vibrato depth at full, in the tract's vp units (48 is
+ * +-1/2 octave): 8 is +-1 semitone. */
+#define VB_MOD_DEPTH        8
 
 typedef enum {
     VB_MODE_WORDS,    /* each key says a word */
@@ -145,8 +150,15 @@ void vb_set_pedal(verbalizer *vb, bool down);
 void vb_set_pitch_bend(verbalizer *vb, int bend);
 
 /*
+ * Mod wheel, 0..127: vibrato of at least 0..VB_MOD_DEPTH, at
+ * VB_MOD_VIBRATO_RATE where the patch sets no rate. Like bend, it applies to
+ * frames queued from now on. The demos do not follow it.
+ */
+void vb_set_mod_wheel(verbalizer *vb, int value);
+
+/*
  * Feed one MIDI channel message (any channel). Handles note on/off with
- * velocity, pitch bend, the sustain pedal, all-notes-off, and the VB_CC_*
+ * velocity, pitch bend, the mod wheel, the sustain pedal, all-notes-off, and the VB_CC_*
  * controllers. Returns false for messages it does not use.
  */
 bool vb_midi(verbalizer *vb, uint8_t status, uint8_t data1, uint8_t data2);

@@ -21,7 +21,7 @@
  *    left the nasal branch on for whatever came next.
  *  - A voice starts with its formants on a neutral vowel instead of 0 Hz, so
  *    its first note does not sweep up through an overload.
- *  - Velocity and pitch bend, which the original had no notion of.
+ *  - Velocity, pitch bend and the mod wheel, which the original had no notion of.
  *  - Fourteen consonants take the places of repeats of the noise phoneme,
  *    and Words mode has sixteen more words. See "sounds added" below.
  */
@@ -38,6 +38,13 @@ VB_COLD_CODE static void go(vb_voice *v, uint32_t time)
         p.ga = BYTE(p.ga * v->velocity / 127);
         p.aa = BYTE(p.aa * v->velocity / 127);
         p.fa = BYTE(p.fa * v->velocity / 127);
+    }
+    /* The mod wheel (new): at least this much vibrato, at a usual rate if
+     * the frame has none. At 0 the frame is exactly what the knobs set. */
+    if (v->mod > p.vp) {
+        p.vp = v->mod;
+        if (!p.vr)
+            p.vr = VB_MOD_VIBRATO_RATE;
     }
     if (!vt_go(&v->vt, &p, time))
         v->dropped++;
@@ -355,6 +362,7 @@ VB_COLD_CODE void vb_voice_start(vb_voice *v, const uint8_t *pot)
     v->pot = pot;
     v->velocity = 127;
     v->bend = 0;
+    v->mod = 0;
     v->dropped = 0;
     set_gp_to_pitch(v, 1);
     setformants(v, 500, 1500, 2500, 3500);

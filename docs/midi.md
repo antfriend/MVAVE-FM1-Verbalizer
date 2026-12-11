@@ -9,6 +9,7 @@
 | Note on, notes 20–83 | Starts the note. Other notes are ignored. Velocity 0 is a note off. |
 | Note off | Releases the note. |
 | Pitch bend | ±2 semitones, in quarter-semitone steps. |
+| CC 1, mod wheel | Vibrato: up to ±1 semitone at full. See below. |
 | CC 64, sustain pedal | 64 and above is down. Notes released while it is down keep sounding until it comes up. |
 | CC 102–117 | Set knobs 0–15. The value 0–127 is spread over the knob's 0–255. |
 | CC 118 | Mode: 0–42 Words, 43–85 Trigger / Sustain / Release, 86–127 Formants. |
@@ -31,6 +32,12 @@ Velocity scales the loudness of everything the note queues: the glottal, aspirat
 The tract's pitch unit is 1/48 octave, a quarter of a semitone, and bend moves in those steps: eight down, seven up.
 
 Bend is applied when frames are queued, not continuously. A held note in Trigger / Sustain / Release mode picks it up each time its sustain phase repeats, so how quickly it follows the wheel depends on the sustain time knob. With a short sustain time it tracks closely; with a long one it lags and glides.
+
+## Mod wheel
+
+The wheel sets a least vibrato depth for every note, from none at 0 to ±1 semitone at 127 (`VB_MOD_DEPTH`, 8 in the tract's vibrato units, where 48 is ±½ octave). Where the patch's own vibrato is deeper, the patch wins; the wheel never takes vibrato away. If the patch sets no vibrato rate, the wheel's vibrato runs at about 5.5 Hz (`VB_MOD_VIBRATO_RATE`); otherwise at the patch's rate.
+
+Like bend, it is applied when frames are queued, so a held note picks it up each time its sustain phase repeats. With the wheel at 0, every frame is exactly what the knobs set. The singing demos do not follow it.
 
 ## Very short notes
 

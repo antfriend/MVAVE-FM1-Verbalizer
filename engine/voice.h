@@ -17,6 +17,10 @@ extern "C" {
 
 #define VB_NUM_POTS 16
 
+/* The mod wheel's vibrato rate, for frames whose own rate is 0: 72 steps of
+ * 0.0763 Hz, about 5.5 Hz. */
+#define VB_MOD_VIBRATO_RATE 72
+
 /* Trigger / Sustain / Release mode. Each key phase has its own five knobs. */
 enum {
     VB_POT_TRIG_PHONEME   = 0,  /* /7 selects a phoneme, see docs/phonemes.md */
@@ -116,6 +120,7 @@ typedef struct {
     const uint8_t *pot;      /* the instrument's VB_NUM_POTS knobs */
     uint8_t        velocity; /* 1..127 scales ga, aa and fa; 127 = as set */
     int8_t         bend;     /* pitch offset in gp units (1/48 octave) */
+    uint8_t        mod;      /* mod wheel: least vibrato depth (vp units); 0 = off */
     uint32_t       dropped;  /* frames lost to a full queue (should stay 0) */
 } vb_voice;
 
