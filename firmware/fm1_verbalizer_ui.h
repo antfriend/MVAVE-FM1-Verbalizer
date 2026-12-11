@@ -4,10 +4,12 @@
  * drawing: the firmware's screen code asks this for names and values and
  * tells it which encoder turned.
  *
- * There are seven pages, turned with the SELECT encoder. The page decides the
+ * There are nine pages, turned with the SELECT encoder: Words, Trigger,
+ * Sustain, Release, Vibrato, Formant 1-3 and Space. The page decides the
  * engine's mode: Words on the first, Trigger / Sustain / Release on the next
- * three, Formants on the last three. Each page has up to six controls, on
- * the other six encoders:
+ * four, Formants on the three after. Space (the echo, stereo and crackle)
+ * leaves the mode as it was, and its echo is the current mode's. Each page
+ * has up to six controls, on the other six encoders:
  *
  *   slot 0      ALGORITHM
  *   slot 1..4   KNOB 1..4
@@ -18,12 +20,20 @@
 #ifndef FM1_VERBALIZER_UI_H
 #define FM1_VERBALIZER_UI_H
 
-enum { FM1_VB_PAGES = 7, FM1_VB_SLOTS = 6, FM1_VB_TEXT = 8 };
+enum { FM1_VB_PAGES = 9, FM1_VB_SLOTS = 6, FM1_VB_TEXT = 8 };
+
+/* The pages, in SELECT's order. */
+enum { FM1_VB_WORDS, FM1_VB_TRIGGER, FM1_VB_SUSTAIN, FM1_VB_RELEASE, FM1_VB_VIBRATO,
+       FM1_VB_FORMANT1, FM1_VB_FORMANT2, FM1_VB_FORMANT3, FM1_VB_SPACE };
+
+/* The first page of an engine mode (VB_MODE_*), for start-up. */
+unsigned fm1_vb_mode_page(unsigned mode);
 
 /* Page title, at most 9 characters. */
 const char *fm1_vb_page_name(unsigned page);
 
-/* Make `page` the current one: puts the engine in that page's mode. */
+/* Make `page` the current one: puts the engine in that page's mode, if it
+ * has one. */
 void fm1_vb_page_open(unsigned page);
 
 /* The control's name, at most 6 characters, or 0 if the slot is unused. */

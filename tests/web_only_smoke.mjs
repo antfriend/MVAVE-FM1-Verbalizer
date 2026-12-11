@@ -134,7 +134,7 @@ peak(0.1);
 check('OCT + lights up', led(OCT_UP) === 1, 'button light');
 
 // The screen is in the green CRT colours, and stays so.
-const FX = 2, SCL = 3, EDIT = 6, CRT_GREEN = 0x37e6;
+const FX = 2, SCL = 3, ENV = 4, LFO = 5, EDIT = 6, CRT_GREEN = 0x37e6;
 const green = () => new Uint16Array(c.memory.buffer, c.sim_pixels(), 57600).reduce((n, p) => n + (p === CRT_GREEN), 0);
 check('the screen is in CRT green', green() > 1000, `${green()} green pixels`);
 
@@ -143,27 +143,42 @@ const batteryBars = () => { const p = new Uint16Array(c.memory.buffer, c.sim_pix
   for (let y = 9; y < 20; y++) for (let x = 137; x < 159; x++) n += p[y * 240 + x] === 0x07e0; return n; };
 check('the battery shows four bars', batteryBars() > 90, `${batteryBars()} bar pixels`);
 
-// The page buttons: HOME opens Words, and the top row FX, SCL, ENV, LFO,
-// EDIT, GLO opens Trigger, Sustain, Release and Formant 1-3. Each lights up
-// while its page shows. Nothing is stored for it.
+// The page buttons (pages 0-8: Words, Trigger, Sustain, Release, Vibrato,
+// Formant 1-3, Space). HOME opens Words, ENV steps through Trigger, Sustain
+// and Release, LFO opens Vibrato, EDIT steps through Formant 1-3, FX opens
+// Space; a button with several pages comes back to the one last used. Each
+// lights up while its pages show. SCL and GLO have no page yet. Nothing is
+// stored for any of it.
 const vbPage = () => (c.sim_lcd_context() >> 8) & 0xff;
-press(FX);
-peak(0.1);
-check('FX opens the Trigger page and lights up', vbPage() === 1 && led(FX) === 1 && led(HOME) === 0, `page ${vbPage()}`);
+const tap = (button) => { press(button); peak(0.05); return vbPage(); };
+check('it starts on Trigger, with ENV lit', vbPage() === 1 && led(ENV) === 1, `page ${vbPage()}`);
+check('ENV steps to Sustain and Release, then round to Trigger',
+  [tap(ENV), tap(ENV), tap(ENV), tap(ENV)].join() === '2,3,1,2', 'pages');
+check('EDIT steps through Formant 1-3', [tap(EDIT), tap(EDIT), tap(EDIT)].join() === '5,6,7' && led(EDIT) === 1 && led(ENV) === 0, 'pages');
+check('ENV comes back to Sustain, where it was left', tap(ENV) === 2 && led(ENV) === 1, `page ${vbPage()}`);
+check('LFO opens Vibrato', tap(LFO) === 4 && led(LFO) === 1, `page ${vbPage()}`);
+check('FX opens Space', tap(FX) === 8 && led(FX) === 1 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
 check('and is no longer a colour switch', green() > 1000, `${green()} green pixels`);
-press(EDIT);
+check('HOME opens Words', tap(HOME) === 0 && led(HOME) === 1 && led(FX) === 0, `page ${vbPage()}`);
+check('SCL and GLO leave the page alone', tap(SCL) === 0 && tap(GLO) === 0 && led(SCL) === 0 && led(GLO) === 0, `page ${vbPage()}`);
+check('EDIT comes back to Formant 3', tap(EDIT) === 7, `page ${vbPage()}`);
+tap(ENV); tap(ENV);  // back to Sustain, where ENV was left, then Release
+check('SELECT turns from Release to Vibrato', (turn(SELECT, 1), vbPage()) === 4 && led(LFO) === 1, `page ${vbPage()}`);
+// Space leaves the mode alone: the Trigger / Sustain / Release echo is shown
+// and changed there. KNOB 1 turns stereo off: the lowest key then sounds in
+// the middle; on again, on the left.
+tap(FX);
+check('Space keeps the mode, and shows its echo', vbPage() === 8, `page ${vbPage()}`);
+turn(KNOB1, -1);
 peak(0.1);
-check('EDIT opens Formant 2', vbPage() === 5 && led(EDIT) === 1 && led(FX) === 0, `page ${vbPage()}`);
-press(GLO);
+level = balance(53);
+check('STEREO off: the lowest key sounds in the middle', level > 0.9 && level < 1.1, `left/right ${level.toFixed(2)}`);
+turn(KNOB1, 1);
 peak(0.1);
-check('GLO opens Formant 3', vbPage() === 6 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
-press(HOME);
-peak(0.1);
-check('HOME opens Words', vbPage() === 0 && led(HOME) === 1, `page ${vbPage()}`);
-press(SCL);
-peak(0.1);
-check('SCL opens Sustain', vbPage() === 2 && led(SCL) === 1, `page ${vbPage()}`);
-press(FX);
+level = balance(53);
+check('STEREO on: back on the left', level > 2, `left/right ${level.toFixed(2)}`);
+tap(ENV); tap(ENV);  // Release, Trigger
+check('and ENV still cycles from where it was', vbPage() === 1, `page ${vbPage()}`);
 peak(2.0);
 check('the settings sector is still blank', word(flashCopy(), SETTINGS) === 0xffffffff, word(flashCopy(), SETTINGS).toString(16));
 
@@ -203,8 +218,8 @@ check('and the word ends while the key is still held', level < SILENT, level.toE
 midi(0x80, 60, 0);
 turn(SELECT, 1);
 
-// From Trigger, three pages on is Formant 1: Formants mode, a voiced vowel.
-turn(SELECT, 3);
+// From Trigger, four pages on is Formant 1: Formants mode, a voiced vowel.
+turn(SELECT, 4);
 midi(0x90, 60, 127);
 level = peak(0.5);
 check('Formant pages play the Formants patch', level > AUDIBLE, level.toFixed(4));

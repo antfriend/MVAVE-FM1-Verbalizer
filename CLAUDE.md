@@ -93,7 +93,7 @@ Facts about the original and the port:
 - **Formants**: direct control of the 13 parameters.
 - **Tract** (new, planned): the articulatory layer below.
 
-On the FM-1 the SELECT encoder turns through seven pages (Words, Trigger, Sustain, Release, Formant 1–3), HOME and the top row of buttons (FX, SCL, ENV, LFO, EDIT, GLO) open them directly, and the other six encoders edit the page; the page sets the mode. ARP opens the Bluetooth page. The screen has one colour scheme, the green CRT (FX no longer swaps it). The layout is in `docs/controls.md` and `firmware/README.md`. It has had only a first try on the device; don't treat it as settled.
+On the FM-1 the SELECT encoder turns through nine pages (Words, Trigger, Sustain, Release, Vibrato, Formant 1–3, Space); HOME opens Words, ENV steps through Trigger / Sustain / Release, LFO opens Vibrato, EDIT steps through Formant 1–3 and FX opens Space (echo, stereo, crackle), each coming back to the page last used (step 1 of `docs/arranger-plan.md`, 2026-12-11); SCL and GLO have no page yet. The other six encoders edit the page; the page sets the mode (Space keeps it). ARP opens the Bluetooth page. The screen has one colour scheme, the green CRT (FX no longer swaps it). The layout is in `docs/controls.md` and `firmware/README.md`. It has had only a first try on the device; don't treat it as settled.
 
 ## Play button: the four-monk demo (in the release; see step 1d)
 

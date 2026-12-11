@@ -8,7 +8,7 @@ An earlier combined build, with the Verbalizer playing beside the stock instrume
 
 ## What it does
 
-- **It starts on the Verbalizer's page.** The SELECT encoder turns through seven pages, and each page has a button: HOME opens Words, and the top row FX, SCL, ENV, LFO, EDIT and GLO opens Trigger, Sustain, Release and Formant 1–3, lighting up while its page shows. The other six encoders edit what the page shows. See "The Verbalizer page" below.
+- **It starts on the Verbalizer's page.** The SELECT encoder turns through nine pages, and the buttons open them: HOME opens Words; **ENV** steps through Trigger, Sustain and Release; LFO opens Vibrato; **EDIT** steps through Formant 1–3; FX opens Space (echo, stereo, crackle). A button with several pages goes back to the one last used there, and steps on when pressed again. SCL and GLO have no page yet (they come with the arranger, [docs/arranger-plan.md](../docs/arranger-plan.md)). A button lights up while one of its pages shows. The other six encoders edit what the page shows. See "The Verbalizer page" below.
 - **The keys play the Verbalizer**, from F below middle C as on the stock firmware. OCT − and OCT + shift them by up to two octaves.
 - **MIDI from DIN, USB and Bluetooth plays it, on every channel**, with velocity, pitch bend, the mod wheel (vibrato) and the sustain pedal. MIDI controllers 102–119 work too (see [docs/midi.md](../docs/midi.md)), and the page shows what they set.
 - **SAVE keeps the knobs** so that the next start-up comes back with them. Until the first save it starts in Trigger / Sustain / Release mode with trigger "boot", sustain "a", release "oh". See "Where the knobs are kept" below.
@@ -35,19 +35,21 @@ What to know:
 
 ## The Verbalizer page
 
-| Page | Mode | ALGORITHM | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | PRESETS |
-|---|---|---|---|---|---|---|---|
-| 1 Words | Words | word | length | | | | echo |
-| 2 Trigger | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | echo |
-| 3 Sustain | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | echo |
-| 4 Release | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | echo |
-| 5 Formant 1 | Formants | voice (`ga`) | `f1` | `f2` | `f3` | `f4` | glide time |
-| 6 Formant 2 | Formants | breath (`aa`) | nasal (`na`) | nasal frequency (`nf`) | frication (`fa`) | frication frequency (`ff`) | pitch offset |
-| 7 Formant 3 | Formants | | vibrato depth (`vp`) | vibrato rate (`vr`) | | | echo |
+| Page | Button | Mode | ALGORITHM | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | PRESETS |
+|---|---|---|---|---|---|---|---|---|
+| 1 Words | HOME | Words | word | length | | | | |
+| 2 Trigger | ENV | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | |
+| 3 Sustain | ENV | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | |
+| 4 Release | ENV | Trigger / Sustain / Release | phoneme | time | volume | vibrato depth | vibrato rate | |
+| 5 Vibrato | LFO | Trigger / Sustain / Release | trigger depth | trigger rate | sustain depth | sustain rate | release depth | release rate |
+| 6 Formant 1 | EDIT | Formants | voice (`ga`) | `f1` | `f2` | `f3` | `f4` | glide time |
+| 7 Formant 2 | EDIT | Formants | breath (`aa`) | nasal (`na`) | nasal frequency (`nf`) | frication (`fa`) | frication frequency (`ff`) | pitch offset |
+| 8 Formant 3 | EDIT | Formants | | vibrato depth (`vp`) | vibrato rate (`vr`) | | | |
+| 9 Space | FX | unchanged | echo | stereo | crackle | | | |
 
-The page you are on sets the engine's mode. Each mode has its own set of the sixteen knobs, so visiting the Formants pages does not disturb the Trigger / Sustain / Release sounds; Formants starts as the vowel "a".
+The page you are on sets the engine's mode, except Space. Each mode has its own set of the sixteen knobs, so visiting the Formants pages does not disturb the Trigger / Sustain / Release sounds; Formants starts as the vowel "a". The Vibrato page shows the same vibrato knobs as the Trigger, Sustain and Release pages, side by side.
 
-The echo is shown as the original's setting, 0 to 7; each mode keeps its own, and the three Trigger / Sustain / Release pages show the same one. Even at 0 the original's echo is not quite off: each repeat is 42 dB down.
+The echo is on the Space page, and it is the echo of the mode you were in: each mode keeps its own. It is shown as the original's setting, 0 to 7. Even at 0 the original's echo is not quite off: each repeat is 42 dB down. STEREO off plays a plain mono mix; CRACKLE on brings back the original's overflow noise (MIDI controller 119 sets it too). Stereo and crackle are for the whole instrument and are not saved: the FM-1 starts in stereo with the crackle off.
 
 Phonemes are shown by name, times in milliseconds and formant frequencies in hertz. The phoneme control steps one phoneme at a time and passes over the fourteen identical noise phonemes as one.
 
@@ -187,7 +189,8 @@ Checked on a PC:
 - In the linked image, all of the engine's code is in the RAM code section, and its disassembly shows no calls or jumps into flash and no C library calls. This matters because the audio interrupt keeps running during flash writes, when flash cannot be reached.
 - The engine code that is compiled here is the same source that passes the desktop tests, including the bit-exact comparison with the original.
 
-- In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages, the page buttons and SAVE work; ARP opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone after one SAVE, and after a second SAVE more than 3 seconds later, and replaced in both sectors by a second SAVE straight away, with the DX7 banks after them untouched (`tests/web_only_smoke.mjs`).
+- In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages, the page buttons (ENV and EDIT stepping through their pages and coming back to the one last used) and SAVE work; STEREO off on the Space page centres a low key, and on puts it back on the left; ARP opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone after one SAVE, and after a second SAVE more than 3 seconds later, and replaced in both sectors by a second SAVE straight away, with the DX7 banks after them untouched (`tests/web_only_smoke.mjs`).
+- **New pages and buttons, 2026-12-11:** installed from a local install page, the nine pages, ENV and EDIT stepping through theirs, LFO's Vibrato page and FX's Space page (echo, stereo, crackle) work on the FM-1.
 - **MIDI clock over USB, 2026-12-11** (`tools\fm1_clock_send.ps1`, counts read with `tools\fm1_stats.ps1 -Commands 20`): a start, 528 clocks at 120 BPM, a stop, a song position, a continue and a last stop all arrived and were counted exactly; then 10 s of clock alone at 120, 180 and 60 BPM (480, 721, 241 clocks), also exact. The FM-1 timed the gaps between clocks at 20–22 ms (20.83 sent), 12–15 (13.89) and 40–43 (41.67): its timer counts whole milliseconds. The screen showed CLOCK IN - USB with the tempo. `overruns` stayed at 1. DIN and Bluetooth clock not tried yet. (`fm1_stats.ps1` run with `-File` takes one command at a time: `-Commands 19,20` arrives as 1920.)
 - **SAVE over stock data, 2026-12-11:** on Dan's FM-1, where v1.0.0 answered "NO ROOM - STOCK SAMPLES ARE THERE" after the V15 round trip, the build with the question (`461b00f`, from a local install page) saved: saving works on the device again.
 - **DIN MIDI, 2026-12-11:** another keyboard on the DIN input played the Verbalizer, and its pitch wheel bent the notes.

@@ -101,7 +101,7 @@ The original's three-position mode switch becomes three modes:
 
 The original has about sixteen dedicated knobs. The FM-1 has seven endless encoders and one analogue knob, plus 27 note keys (F3 to G5), 14 buttons and a 240 × 240 screen, so parameters are paged across the encoders.
 
-The SELECT encoder turns the pages, and each page has a button of its own: HOME opens Words, and the top row FX, SCL, ENV, LFO, EDIT and GLO opens Trigger, Sustain, Release and Formant 1–3; the page's button lights up. The other six encoders edit the page. The page also sets the mode.
+The SELECT encoder turns the pages, and the buttons open them: HOME opens Words; **ENV** steps through Trigger, Sustain and Release; LFO opens Vibrato; **EDIT** steps through Formant 1–3; FX opens Space (echo, stereo, crackle). A button with several pages goes back to the one last used there, and steps on when pressed again. SCL and GLO have no page yet. The page's button lights up. The other six encoders edit the page. The page also sets the mode, except Space, which works on the mode you were in.
 
 | Page | ALGORITHM | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | PRESETS |
 |---|---|---|---|---|---|---|

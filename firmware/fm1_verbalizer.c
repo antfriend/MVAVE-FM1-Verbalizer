@@ -51,6 +51,13 @@ static uint8_t patch[3][VB_NUM_POTS] = {
 };
 static uint8_t mode = VB_MODE_TSR;
 
+/* The Space page's settings, as the tasks see them; not saved. Stereo is
+ * read by the audio interrupt, which may still play mono for a while after
+ * an overload. The crackle reaches the engine as its MIDI controller, so it
+ * follows controller 119 arriving over MIDI too. */
+static volatile uint8_t stereo_wanted = 1;
+static uint8_t crackle_on;
+
 /* Caller holds the lock. */
 static int put(unsigned a, unsigned b, unsigned c)
 {
@@ -65,6 +72,33 @@ static int put(unsigned a, unsigned b, unsigned c)
     queue[slot][2] = (uint8_t)c;
     queue_in = queue_in + 1U;
     return 0;
+}
+
+unsigned fm1_verbalizer_stereo(void)
+{
+    return stereo_wanted;
+}
+
+int fm1_verbalizer_set_stereo(unsigned on)
+{
+    stereo_wanted = on ? 1U : 0U;
+    return 0;
+}
+
+unsigned fm1_verbalizer_crackle(void)
+{
+    return crackle_on;
+}
+
+int fm1_verbalizer_set_crackle(unsigned on)
+{
+    uint32_t flags = queue_lock();
+    int result = put(0xb0, VB_CC_CRACKLE, on ? 127U : 0U);
+
+    if (!result)
+        crackle_on = on ? 1U : 0U;
+    queue_unlock(flags);
+    return result;
 }
 
 unsigned fm1_verbalizer_mode(void)
@@ -200,6 +234,8 @@ int fm1_verbalizer_midi(const uint8_t *message, size_t bytes)
             return fm1_verbalizer_set_knob(controller - VB_CC_KNOB_FIRST, (value << 1) | (value >> 6));
         if (controller == VB_CC_MODE)
             return fm1_verbalizer_set_mode(value / 43U);
+        if (controller == VB_CC_CRACKLE)
+            return fm1_verbalizer_set_crackle(value >= 64U);
     }
     flags = queue_lock();
     result = put(message[0], message[1], bytes > 2 ? message[2] : 0);
@@ -238,7 +274,7 @@ uint32_t fm1_verbalizer_dropped(void)
 
 /* Set by the audio interrupt when a block is late; the render then plays
  * mono until the instrument is idle. Both only touched from that interrupt. */
-static uint8_t overload, mono;
+static uint8_t overload, mono, stereo_applied = 1;
 
 FM1_AUDIO_CODE void fm1_verbalizer_overloaded(void)
 {
@@ -277,10 +313,13 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
     if (overload) {
         overload = 0;
         mono = 1;
-        vb_set_stereo(&instrument, false);
     } else if (mono && vb_idle(&instrument)) {
         mono = 0;
-        vb_set_stereo(&instrument, true);
+    }
+    /* stereo as the Space page asks, unless an overload has forced mono */
+    if (stereo_applied != (mono ? 0U : stereo_wanted)) {
+        stereo_applied = mono ? 0U : stereo_wanted;
+        vb_set_stereo(&instrument, stereo_applied != 0);
     }
     vb_output_render(&output_stage, output, frames);
     demo_playing = vb_demo_playing(&instrument) ? (uint8_t)(instrument.demo.piece + 1) : 0;

@@ -8,8 +8,9 @@
  *   - the Verbalizer's page, which is where the device starts;
  *   - the singing monks on PLAY, and Seven on REC, shown in place of that
  *     page while they sing;
- *   - the page buttons: HOME opens Words, and the row FX, SCL, ENV, LFO, EDIT,
- *     GLO opens Trigger, Sustain, Release and Formant 1-3;
+ *   - the page buttons: HOME opens Words, ENV steps through Trigger, Sustain
+ *     and Release, LFO opens Vibrato, EDIT steps through Formant 1-3 and FX
+ *     opens Space (SCL and GLO have no page yet);
  *   - the Bluetooth page, on ARP (ARP again goes back);
  *   - the keys, which play the Verbalizer, and OCT - / OCT +;
  *   - MASTER, which is still the stock output level;
@@ -147,12 +148,35 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
 /* The page numbers are the stock ones, so the browser page reads the same. */
 enum { BLE = 7, VERBALIZER = 19 };
 enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC };
-/* The button that opens each of the Verbalizer's pages: HOME for Words, then
- * the top row for Trigger, Sustain, Release and Formant 1-3. */
-static const uint8_t page_button[FM1_VB_PAGES] = {HOME, FX, SCL, ENV, LFO, EDIT, GLO};
-typedef char one_button_per_page[FM1_VB_PAGES == 7 ? 1 : -1];
+/* The buttons that open the Verbalizer's pages, each with a run of pages:
+ * HOME Words, ENV Trigger / Sustain / Release, LFO Vibrato, EDIT Formant
+ * 1-3, FX Space. From elsewhere a button opens the page last used in its
+ * run; pressed again it steps to the next, round to the first. SCL and GLO
+ * have no page yet (docs/arranger-plan.md). */
+enum { PAGE_GROUPS = 5 };
+static const struct { uint8_t button, first, last; } page_group[PAGE_GROUPS] = {
+    {HOME, FM1_VB_WORDS, FM1_VB_WORDS}, {ENV, FM1_VB_TRIGGER, FM1_VB_RELEASE},
+    {LFO, FM1_VB_VIBRATO, FM1_VB_VIBRATO}, {EDIT, FM1_VB_FORMANT1, FM1_VB_FORMANT3},
+    {FX, FM1_VB_SPACE, FM1_VB_SPACE}};
+static uint8_t group_page[PAGE_GROUPS] = {FM1_VB_WORDS, FM1_VB_TRIGGER, FM1_VB_VIBRATO, FM1_VB_FORMANT1,
+                                          FM1_VB_SPACE};
+typedef char one_digit_of_pages[FM1_VB_PAGES <= 9 ? 1 : -1]; /* the title's "/9" */
+typedef char every_page_has_a_button[FM1_VB_SPACE == FM1_VB_PAGES - 1 ? 1 : -1];
 #define BUTTON(b) (1U << (b))
-static unsigned page = VERBALIZER, vb_page = 1, vb_loaded;
+static unsigned page = VERBALIZER, vb_page = FM1_VB_TRIGGER, vb_loaded;
+static unsigned group_of(unsigned p)
+{
+    unsigned g = 0;
+    while (g + 1 < PAGE_GROUPS && p > page_group[g].last) ++g;
+    return g;
+}
+/* Every page change goes through here, so each button remembers its page. */
+static void vb_page_go(unsigned p)
+{
+    vb_page = p;
+    group_page[group_of(p)] = (uint8_t)p;
+    fm1_vb_page_open(p);
+}
 static int octave;
 static const char *notice;
 static unsigned demo_shown;
@@ -486,7 +510,8 @@ static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
         paint_fill(0, 30, 240, 164, BACK);
         text(8, 8, "VERBALIZER", 2, ACCENT, BACK);
         number(198, 8, (int)vb_page + 1, 1, 2, TEXT, BACK);
-        text(210, 15, "/7", 1, DIM, BACK);
+        static const char of_pages[] = {'/', (char)('0' + FM1_VB_PAGES), 0};
+        text(210, 15, of_pages, 1, DIM, BACK);
         text(8, 40, fm1_vb_page_name(vb_page), 3, TEXT, BACK);
         memset(cache->row_cache, 0xff, sizeof cache->row_cache);
     }
@@ -576,7 +601,7 @@ static void leds(void)
     bits = ((octave < 0) << OCT_DOWN) | ((octave > 0) << OCT_UP) |
            ((page == BLE) << ARP) | ((demo_shown == 1) << PLAY) |
            ((demo_shown == 2) << REC);
-    if (page == VERBALIZER && !demo_shown) bits |= 1U << page_button[vb_page];
+    if (page == VERBALIZER && !demo_shown) bits |= 1U << page_group[group_of(vb_page)].button;
     changed = bits ^ button_led_cache;
     for (unsigned key = 0; key < 14; ++key)
         if (changed & (1U << key)) fm1_led_set(key, (bits >> key) & 1U);
@@ -820,10 +845,8 @@ static void verbalizer_controls(const struct fm1_controls *controls, uint32_t pr
             replace_until = notice_until = (now + 3000U) | 1U;
         } else notice = "SAVE FAILED";
     }
-    if (controls->encoders[0]) {
-        vb_page = (unsigned)clamp((int)vb_page + (controls->encoders[0] > 0 ? 1 : -1), 0, FM1_VB_PAGES - 1);
-        fm1_vb_page_open(vb_page);
-    }
+    if (controls->encoders[0])
+        vb_page_go((unsigned)clamp((int)vb_page + (controls->encoders[0] > 0 ? 1 : -1), 0, FM1_VB_PAGES - 1));
     for (unsigned i = 1; i < 7; ++i)
         fm1_vb_turn(vb_page, i - 1, fm_encoder_delta(i, controls->encoders[i]));
 }
@@ -875,8 +898,8 @@ void groove_screen_control(void)
         /* Here, not at start-up, because flash belongs to this task. */
         vb_loaded = 1;
         if (!fm1_verbalizer_load(GROOVE_VERBALIZER_OFFSET)) {
-            unsigned mode = fm1_verbalizer_mode();
-            vb_page = mode ? mode * 3 - 2 : 0;
+            vb_page = fm1_vb_mode_page(fm1_verbalizer_mode());
+            group_page[group_of(vb_page)] = (uint8_t)vb_page;
         }
     }
     for (unsigned i = 0; i < 7; ++i)
@@ -886,12 +909,14 @@ void groove_screen_control(void)
         if (keys_down & (1U << key)) { eye_glance_key(key, now); break; }
     unsigned old_page = page;
     if (pressed & BUTTON(ARP)) page = page == BLE ? VERBALIZER : BLE;
-    for (unsigned i = 0; i < FM1_VB_PAGES; ++i)
-        if (pressed & BUTTON(page_button[i])) {
-            /* a page button opens its page, from anywhere */
+    for (unsigned g = 0; g < PAGE_GROUPS; ++g)
+        if (pressed & BUTTON(page_group[g].button)) {
+            /* from anywhere, the run's last page; on the run, the next one */
+            unsigned next = group_page[g];
+            if (old_page == VERBALIZER && group_of(vb_page) == g)
+                next = vb_page < page_group[g].last ? vb_page + 1 : page_group[g].first;
             page = VERBALIZER;
-            vb_page = i;
-            fm1_vb_page_open(vb_page);
+            vb_page_go(next);
             break;
         }
     if (pressed & (BUTTON(PLAY) | BUTTON(REC))) {

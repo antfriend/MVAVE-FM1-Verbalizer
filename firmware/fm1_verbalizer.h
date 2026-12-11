@@ -63,6 +63,15 @@ uint32_t fm1_verbalizer_dropped(void);
  */
 unsigned fm1_verbalizer_mode(void);
 int fm1_verbalizer_set_mode(unsigned mode);
+
+/* The Space page's settings, 0 or 1, for the whole instrument and not saved:
+ * stereo through the spatializer (on at start-up; off is a plain mono mix)
+ * and the original's crackle (off at start-up; controller 119 over MIDI
+ * sets it too). */
+unsigned fm1_verbalizer_stereo(void);
+int fm1_verbalizer_set_stereo(unsigned on);
+unsigned fm1_verbalizer_crackle(void);
+int fm1_verbalizer_set_crackle(unsigned on);
 unsigned fm1_verbalizer_knob(unsigned knob);                 /* 0..255 */
 int fm1_verbalizer_set_knob(unsigned knob, unsigned value);  /* 0..255 */
 

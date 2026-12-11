@@ -15,7 +15,7 @@
 
 /* How a knob's 0..255 is stepped and shown. Shown value = knob * mul / div
  * + offset. */
-enum { RAW, THIRD, TIME, HZ, HZ2, PITCH, PHONEME, WORD_NAME, ECHO, KINDS };
+enum { RAW, THIRD, TIME, HZ, HZ2, PITCH, PHONEME, WORD_NAME, ECHO, SWITCH, KINDS };
 
 static const struct {
     uint8_t step;      /* knob units per detent */
@@ -30,20 +30,26 @@ static const struct {
     [PITCH]   = {21, 1, 21, -6},     /* keys up or down */
     [PHONEME] = {7, 1, 7, 0},
     [WORD_NAME] = {15, 1, 15, 0},
-    [ECHO]    = {1, 1, 1, 0}         /* shown and stepped as the original's 8 settings */
+    [ECHO]    = {1, 1, 1, 0},        /* shown and stepped as the original's 8 settings */
+    [SWITCH]  = {1, 1, 1, 0}         /* a setting, not a knob: ON or OFF */
 };
 
+/* Settings that are not one of the sixteen knobs, in the slot's knob field. */
+enum { SET_STEREO = 240, SET_CRACKLE = 241 };
+
 enum { L_PHONE, L_TIME, L_VOLUME, L_VIB, L_RATE, L_VOICE, L_F1, L_F2, L_F3, L_F4, L_GLIDE,
-       L_BREATH, L_NASAL, L_NFREQ, L_FRIC, L_FFREQ, L_PITCH, L_LENGTH, L_WORD, L_ECHO };
+       L_BREATH, L_NASAL, L_NFREQ, L_FRIC, L_FFREQ, L_PITCH, L_LENGTH, L_WORD, L_ECHO,
+       L_T_VIB, L_T_RATE, L_S_VIB, L_S_RATE, L_R_VIB, L_R_RATE, L_STEREO, L_CRACKLE };
 
 static const char labels[][7] = {
     "PHONE", "TIME", "VOLUME", "VIB", "RATE", "VOICE", "F1", "F2", "F3", "F4", "GLIDE",
-    "BREATH", "NASAL", "N FREQ", "FRIC", "F FREQ", "PITCH", "LENGTH", "WORD", "ECHO"
+    "BREATH", "NASAL", "N FREQ", "FRIC", "F FREQ", "PITCH", "LENGTH", "WORD", "ECHO",
+    "T VIB", "T RATE", "S VIB", "S RATE", "R VIB", "R RATE", "STEREO", "CRACK"
 };
 
 #define NONE {255, 0, 0}
-/* Every page ends with the echo; each mode keeps its own setting. */
-#define ECHO_SLOT {VB_POT_SPACE, ECHO, L_ECHO}
+/* The page leaves the engine's mode as it is. */
+#define KEEP_MODE 255
 #ifndef VB_NO_EXTRAS
 #define WORD_SLOT {VB_POT_WORD, WORD_NAME, L_WORD}
 #else
@@ -56,19 +62,25 @@ static const struct {
     struct { uint8_t knob, kind, label; } slot[FM1_VB_SLOTS];
 } pages[FM1_VB_PAGES] = {
     {"WORDS", VB_MODE_WORDS,
-        {WORD_SLOT, {VB_POT_WORD_TIME, TIME, L_LENGTH}, NONE, NONE, NONE, ECHO_SLOT}},
+        {WORD_SLOT, {VB_POT_WORD_TIME, TIME, L_LENGTH}, NONE, NONE, NONE, NONE}},
     {"TRIGGER", VB_MODE_TSR,
         {{VB_POT_TRIG_PHONEME, PHONEME, L_PHONE}, {VB_POT_TRIG_TIME, TIME, L_TIME},
          {VB_POT_TRIG_VOLUME, THIRD, L_VOLUME}, {VB_POT_TRIG_VIB_DEPTH, THIRD, L_VIB},
-         {VB_POT_TRIG_VIB_RATE, THIRD, L_RATE}, ECHO_SLOT}},
+         {VB_POT_TRIG_VIB_RATE, THIRD, L_RATE}, NONE}},
     {"SUSTAIN", VB_MODE_TSR,
         {{VB_POT_SUS_PHONEME, PHONEME, L_PHONE}, {VB_POT_SUS_TIME, TIME, L_TIME},
          {VB_POT_SUS_VOLUME, THIRD, L_VOLUME}, {VB_POT_SUS_VIB_DEPTH, THIRD, L_VIB},
-         {VB_POT_SUS_VIB_RATE, THIRD, L_RATE}, ECHO_SLOT}},
+         {VB_POT_SUS_VIB_RATE, THIRD, L_RATE}, NONE}},
     {"RELEASE", VB_MODE_TSR,
         {{VB_POT_REL_PHONEME, PHONEME, L_PHONE}, {VB_POT_REL_TIME, TIME, L_TIME},
          {VB_POT_REL_VOLUME, THIRD, L_VOLUME}, {VB_POT_REL_VIB_DEPTH, THIRD, L_VIB},
-         {VB_POT_REL_VIB_RATE, THIRD, L_RATE}, ECHO_SLOT}},
+         {VB_POT_REL_VIB_RATE, THIRD, L_RATE}, NONE}},
+    /* The vibrato of all three phases side by side: the same knobs as on
+     * the three pages before. */
+    {"VIBRATO", VB_MODE_TSR,
+        {{VB_POT_TRIG_VIB_DEPTH, THIRD, L_T_VIB}, {VB_POT_TRIG_VIB_RATE, THIRD, L_T_RATE},
+         {VB_POT_SUS_VIB_DEPTH, THIRD, L_S_VIB}, {VB_POT_SUS_VIB_RATE, THIRD, L_S_RATE},
+         {VB_POT_REL_VIB_DEPTH, THIRD, L_R_VIB}, {VB_POT_REL_VIB_RATE, THIRD, L_R_RATE}}},
     {"FORMANT 1", VB_MODE_FORMANTS,
         {{VB_POT_FM_GA, THIRD, L_VOICE}, {VB_POT_FM_F1, HZ, L_F1}, {VB_POT_FM_F2, HZ, L_F2},
          {VB_POT_FM_F3, HZ, L_F3}, {VB_POT_FM_F4, HZ, L_F4}, {VB_POT_FM_TIME, TIME, L_GLIDE}}},
@@ -76,7 +88,12 @@ static const struct {
         {{VB_POT_FM_AA, RAW, L_BREATH}, {VB_POT_FM_NA, RAW, L_NASAL}, {VB_POT_FM_NF, HZ, L_NFREQ},
          {VB_POT_FM_FA, RAW, L_FRIC}, {VB_POT_FM_FF, HZ2, L_FFREQ}, {VB_POT_FM_PITCH, PITCH, L_PITCH}}},
     {"FORMANT 3", VB_MODE_FORMANTS,
-        {NONE, {VB_POT_FM_VP, THIRD, L_VIB}, {VB_POT_FM_VR, THIRD, L_RATE}, NONE, NONE, ECHO_SLOT}}
+        {NONE, {VB_POT_FM_VP, THIRD, L_VIB}, {VB_POT_FM_VR, THIRD, L_RATE}, NONE, NONE, NONE}},
+    /* The echo is the current mode's: each mode keeps its own. Stereo and
+     * crackle are the instrument's, and are not saved. */
+    {"SPACE", KEEP_MODE,
+        {{VB_POT_SPACE, ECHO, L_ECHO}, {SET_STEREO, SWITCH, L_STEREO}, {SET_CRACKLE, SWITCH, L_CRACKLE},
+         NONE, NONE, NONE}}
 };
 
 /* Phonemes by name (docs/phonemes.md), five characters each. Below 3 is
@@ -117,10 +134,21 @@ UI_CODE const char *fm1_vb_page_name(unsigned page)
     return page < FM1_VB_PAGES ? pages[page].name : "";
 }
 
+UI_CODE unsigned fm1_vb_mode_page(unsigned mode)
+{
+    return mode == VB_MODE_TSR ? FM1_VB_TRIGGER : mode == VB_MODE_FORMANTS ? FM1_VB_FORMANT1 : FM1_VB_WORDS;
+}
+
 UI_CODE void fm1_vb_page_open(unsigned page)
 {
-    if (page < FM1_VB_PAGES)
+    if (page < FM1_VB_PAGES && pages[page].mode != KEEP_MODE)
         (void)fm1_verbalizer_set_mode(pages[page].mode);
+}
+
+/* A setting's state, 0 or 1. */
+UI_CODE static unsigned setting(unsigned knob)
+{
+    return knob == SET_STEREO ? fm1_verbalizer_stereo() : fm1_verbalizer_crackle();
 }
 
 UI_CODE const char *fm1_vb_label(unsigned page, unsigned slot)
@@ -140,6 +168,10 @@ UI_CODE void fm1_vb_value(unsigned page, unsigned slot, char out[FM1_VB_TEXT])
     if (!fm1_vb_label(page, slot))
         return;
     kind = pages[page].slot[slot].kind;
+    if (kind == SWITCH) {
+        copy(out, setting(pages[page].slot[slot].knob) ? "ON" : "OFF", 3);
+        return;
+    }
     value = (int)fm1_verbalizer_knob(pages[page].slot[slot].knob);
     if (kind == ECHO)
         value = vb_echo_preset((unsigned)value);
@@ -187,6 +219,15 @@ UI_CODE void fm1_vb_turn(unsigned page, unsigned slot, int detents)
         return;
     kind = pages[page].slot[slot].kind;
     knob = pages[page].slot[slot].knob;
+    if (kind == SWITCH) {
+        /* clockwise is on, anticlockwise off */
+        unsigned on = detents > 0;
+        if (knob == SET_STEREO)
+            (void)fm1_verbalizer_set_stereo(on);
+        else
+            (void)fm1_verbalizer_set_crackle(on);
+        return;
+    }
     step = kinds[kind].step;
     value = (int)fm1_verbalizer_knob(knob);
     if (kind == ECHO) {
