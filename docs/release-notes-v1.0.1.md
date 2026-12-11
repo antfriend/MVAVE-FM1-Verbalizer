@@ -1,6 +1,6 @@
 # Verbalizer 1.0.1 for the M-VAVE FM-1
 
-<!-- Draft, 2026-12-11. Not published yet. -->
+<!-- Ready to publish, 2026-12-11, as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.0.1 -->
 
 A small update to [1.0.0](https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.0.0): SAVE works on an FM-1 that has had M-VAVE's V15 on it, and the mod wheel adds vibrato.
 
@@ -40,8 +40,7 @@ Attached to this release:
 
 - The engine's desktop tests, including the sample-for-sample comparison with the original Propeller code, and the firmware's browser simulator test, which now covers SAVE's question and the replace.
 - On one FM-1: SAVE over the V15 sample data, kept across a power cycle; DIN MIDI from a keyboard.
-- This release installed on the FM-1 from its own install page and works (2026-12-11).
-- TODO before publishing: confirm going back to V15 from this release and returning.
+- This release installed on the FM-1 from its own install page and works; from it, *Restore original V15* went back to M-VAVE's firmware, and the page installed 1.0.1 again.
 
 ## Source and licences
 
