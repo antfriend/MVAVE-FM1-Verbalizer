@@ -184,6 +184,7 @@ Checked on a PC:
 - The engine code that is compiled here is the same source that passes the desktop tests, including the bit-exact comparison with the original.
 
 - In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages, the page buttons and SAVE work; ARP opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone after one SAVE, and after a second SAVE more than 3 seconds later, and replaced in both sectors by a second SAVE straight away, with the DX7 banks after them untouched (`tests/web_only_smoke.mjs`).
+- **SAVE over stock data, 2026-12-11:** on Dan's FM-1, where v1.0.0 answered "NO ROOM - STOCK SAMPLES ARE THERE" after the V15 round trip, the build with the question (`461b00f`, from a local install page) saved: saving works on the device again.
 - **DIN MIDI, 2026-12-11:** another keyboard on the DIN input played the Verbalizer, and its pitch wheel bent the notes.
 
 Not checked yet:
@@ -192,7 +193,6 @@ Not checked yet:
 
 - **The mono fallback on the device.** It has never been triggered there, because four stereo voices fit.
 - The FM-1 as the Bluetooth MIDI host (central).
-- **SAVE's question on the device** (a second SAVE replaces the stock data): built and passing the simulator test, 2026-12-11, not yet installed.
 - Whether switching Bluetooth on or pairing always drops one audio block (it did once).
 - Whether masking interrupts in the MIDI queue is the right lock on this processor, and why very dense notes over USB can restart the device (above). Finding out needs a diagnostic that survives a restart, which needs hardware facts not yet known.
 - How long the first audio block, which builds the lookup tables, takes. One block is dropped at start-up, probably this one.
