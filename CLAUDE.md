@@ -290,10 +290,10 @@ The form is on the page itself; there is no file upload. Sending it again for th
 | For which device? | M-VAVE FM-1 |
 | Its source | Open source: the source on GitHub |
 | Where players get it | The GitHub release page, or https://antfriend.github.io/verbalizer/: Dan decides |
-| What it is, in one line | Draft: "The Verbalizer: a four-voice vocal-tract synth that speaks phonemes and words from the keys, ported from the Propeller original." Dan decides. |
+| What it is, in one line | Decided 2026-12-10: "The Verbalizer: a four-voice vocal-tract synth that speaks phonemes and words from the keys, ported from the Propeller original." (`fmhub.json`'s `what` adds "Unofficial; not affiliated with M-VAVE.") |
 | Free or commercial? | Free |
 | Repository | The repository chosen in step 1 |
-| Name of the firmware | Dan decides (e.g. "Verbalizer") |
+| Name of the firmware | Decided 2026-12-10: "Verbalizer" (also `displayname` in `fmhub.json`) |
 | Your name, as it should appear | Dan fills in |
 | Your address | Dan fills in. Claude never types or stores it. |
 | Which VIBE features does it use? | None (VIBE is another device); the field likely applies only when VIBE FM is chosen |
@@ -310,7 +310,7 @@ Describe the firmware everywhere as unofficial, not affiliated with M-VAVE, and 
 - Final knob pages, and whether Tract mode gets its own page set or replaces Formants on a shift layer.
 - Whether the "save formant creations as phonemes" feature uses fm1_open's flash storage (today one sector holds one saved set of knobs).
 - Licensing of the four-monk demo data (OBEX "Other").
-- For the hub (repository decided: the fork, antfriend/fm1-verbalizer): the firmware's name, one-line description and update identity number; where players download it.
+- For the hub (decided: the fork, antfriend/fm1-verbalizer; the name "Verbalizer"; the drafted one-line description): the update identity number; where players download it.
 
 ## References
 
