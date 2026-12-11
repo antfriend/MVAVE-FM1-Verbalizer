@@ -1,7 +1,6 @@
 # Verbalizer 1.0.0 for the M-VAVE FM-1
 
-<!-- DRAFT for the GitHub release on antfriend/fm1-verbalizer. The tag name and
-     date are not decided yet; check every "tested" line again on the tagged build. -->
+<!-- Published 2026-12-11 as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.0.0 -->
 
 The Verbalizer turns the M-VAVE FM-1 into a four-voice vocal-tract synthesizer. It speaks phonemes and words from the keys instead of playing FM patches. It is a port of [The Verbalizer](https://github.com/antfriend/Verbalizer), an instrument first built on the Parallax Propeller, and its sound engine is Chip Gracey's `VocalTract`, carried over to C sample for sample.
 
