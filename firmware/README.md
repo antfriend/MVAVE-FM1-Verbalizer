@@ -59,11 +59,11 @@ The stock firmware uses all of the user flash: projects, one sample bank, four D
 
 One save stores the mode and all three modes' knobs, 60 bytes with a check value. What to know:
 
-- **It never overwrites anything else.** If the sector holds data that is neither blank nor an earlier save, which can only be a stock sample bank that reaches the very end of the sample area, SAVE answers "NO ROOM - STOCK SAMPLES ARE THERE" and writes nothing. That bank keeps working.
+- **It asks before it overwrites anything else.** If the sector holds data that is neither blank nor an earlier save, which can only be a stock sample bank that reaches the very end of the sample area, SAVE answers "STOCK DATA THERE - SAVE TO REPLACE" and writes nothing. A second SAVE within 3 seconds erases the sector and saves, and the Bluetooth settings' sector, the other end of the same stretch, is written over at the same moment. The stock bank's last 8 KB are then gone; the Verbalizer never reads them, and "Restore original V15" on the install page writes the factory bank again. Restoring V15 does write a bank that reaches these sectors: after the v1.0.0 round trip on 2026-12-11, v1.0.0 (which only refused, "NO ROOM - STOCK SAMPLES ARE THERE") could no longer save on Dan's FM-1, so a player coming from V15 can meet the question on their first SAVE.
 - **A save erases the sector and then writes it.** Power lost in between loses the saved knobs; the next start-up uses the built-in ones. A record that fails its check is ignored in the same way.
 - **A save makes a tiny dropout in the sound.** The engine runs from RAM, so the audio interrupt carries on while the sector is erased and written, and on the device the counters showed no dropped or missed block; but a brief, tiny dropout is heard as SAVE is pressed. Its cause is not known (it is shorter than the counters can show).
 - **It is one set of sounds for the device.**
-- **Stock data in flash is left alone.** Projects, the sample bank and the DX7 banks are neither read nor written, and are still there on going back to the stock firmware. The Bluetooth settings are refused in the same way as the knobs if a stock sample bank reaches into their sector.
+- **Stock data in flash is left alone**, apart from what a second SAVE replaces. Projects, the sample bank and the DX7 banks are neither read nor written, and are still there on going back to the stock firmware. Until a second SAVE gives the stock data up, the Bluetooth settings are refused in the same way as the knobs if a stock sample bank reaches into their sector (the Bluetooth page shows "SETTINGS NOT SAVED - RETRY").
 - Going back to stock firmware leaves the 60 bytes where they are. Stock firmware would only notice if a sample bank grew into that sector, and it would then overwrite them.
 
 ## Files
@@ -183,14 +183,16 @@ Checked on a PC:
 - In the linked image, all of the engine's code is in the RAM code section, and its disassembly shows no calls or jumps into flash and no C library calls. This matters because the audio interrupt keeps running during flash writes, when flash cannot be reached.
 - The engine code that is compiled here is the same source that passes the desktop tests, including the bit-exact comparison with the original.
 
-- In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages, the page buttons and SAVE work; ARP opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone (`tests/web_only_smoke.mjs`).
+- In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages, the page buttons and SAVE work; ARP opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone after one SAVE, and after a second SAVE more than 3 seconds later, and replaced in both sectors by a second SAVE straight away, with the DX7 banks after them untouched (`tests/web_only_smoke.mjs`).
+- **DIN MIDI, 2026-12-11:** another keyboard on the DIN input played the Verbalizer, and its pitch wheel bent the notes.
 
 Not checked yet:
 
 - **The battery icon's lower steps.** The raw reading (0..1023, from the battery divider) was 632-633 fully charged on battery and 636-637 with USB plugged in; the counters reply carries it (`battery_adc` in `tools/fm1_stats.ps1`). The thresholds for three, two, one and no bars (603, 580, 558, 527) assume the reading is proportional to the cell voltage. Check them by logging the reading until the FM-1 switches itself off, which also gives the battery life.
 
 - **The mono fallback on the device.** It has never been triggered there, because four stereo voices fit.
-- The FM-1 as the Bluetooth MIDI host (central), and DIN MIDI.
+- The FM-1 as the Bluetooth MIDI host (central).
+- **SAVE's question on the device** (a second SAVE replaces the stock data): built and passing the simulator test, 2026-12-11, not yet installed.
 - Whether switching Bluetooth on or pairing always drops one audio block (it did once).
 - Whether masking interrupts in the MIDI queue is the right lock on this processor, and why very dense notes over USB can restart the device (above). Finding out needs a diagnostic that survives a restart, which needs hardware facts not yet known.
 - How long the first audio block, which builds the lookup tables, takes. One block is dropped at start-up, probably this one.

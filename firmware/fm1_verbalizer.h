@@ -81,10 +81,13 @@ int fm1_verbalizer_set_knob(unsigned knob, unsigned value);  /* 0..255 */
  *
  * Save returns 0, or FM1_VERBALIZER_SECTOR_IN_USE if the sector holds
  * something that is neither blank nor one of these records, which is then
- * left alone, or -1 if the flash could not be written.
+ * left alone, or -1 if the flash could not be written. With `replace` set it
+ * erases whatever the sector holds: only when the player has said so (the
+ * screen asks for a second SAVE). Restoring M-VAVE's V15 writes a sample
+ * bank that reaches this sector, so after one it is never blank.
  */
 enum { FM1_VERBALIZER_SECTOR_IN_USE = -2 };
 int fm1_verbalizer_load(uint32_t offset);
-int fm1_verbalizer_save(uint32_t offset);
+int fm1_verbalizer_save(uint32_t offset, int replace);
 
 #endif

@@ -160,7 +160,7 @@ STORE_CODE int fm1_verbalizer_load(uint32_t offset)
     return enter(record.mode);
 }
 
-STORE_CODE int fm1_verbalizer_save(uint32_t offset)
+STORE_CODE int fm1_verbalizer_save(uint32_t offset, int replace)
 {
     const uint8_t *sector = fm1_flash_map(offset, FM1_FLASH_SECTOR_BYTES);
     struct stored record;
@@ -168,8 +168,9 @@ STORE_CODE int fm1_verbalizer_save(uint32_t offset)
 
     if (!sector || fm1_flash_read(offset, &record, sizeof record))
         return -1;
-    /* Only ever erase a blank sector or an earlier record. */
-    if (record.magic != STORE_MAGIC)
+    /* Only ever erase a blank sector or an earlier record, unless the
+     * player has chosen to replace what is there. */
+    if (record.magic != STORE_MAGIC && !replace)
         for (i = 0; i < FM1_FLASH_SECTOR_BYTES; i++)
             if (sector[i] != 0xff)
                 return FM1_VERBALIZER_SECTOR_IN_USE;

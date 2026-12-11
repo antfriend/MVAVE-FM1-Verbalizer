@@ -261,6 +261,25 @@ peak(2.0);
 check("someone else's data in the two sectors is left alone",
   flashCopy().subarray(SETTINGS, SETTINGS + 2 * 4096).every((byte) => byte === 0x5a), 'sectors compared');
 
+// SAVE asks first; a second SAVE more than 3 s later asks again and writes nothing.
+start(foreign);
+peak(0.3);
+press(SAVE);
+peak(3.5);
+press(SAVE);
+peak(0.2);
+check('a second SAVE after the question has lapsed writes nothing',
+  flashCopy().subarray(SETTINGS, SETTINGS + 2 * 4096).every((byte) => byte === 0x5a), 'sectors compared');
+// A second SAVE straight away replaces it: the knobs at once, and the
+// Bluetooth settings in their own sector a moment later.
+press(SAVE);
+peak(2.0);
+saved = flashCopy();
+check('SAVE twice replaces the stock data with the knobs', word(saved, KNOBS) === 0x31424256, word(saved, KNOBS).toString(16));
+check('and the settings sector with the settings', word(saved, SETTINGS) === 0x31534256, word(saved, SETTINGS).toString(16));
+check('the DX7 banks after them are untouched',
+  saved.subarray(KNOBS + 4096).every((byte, i) => byte === foreign[KNOBS + 4096 + i]), 'sectors compared');
+
 // PLAY: the singing monks. They start silent (a glide of about 0.7 s), sing
 // in stereo with their own page and the PLAY light, and stop on PLAY or on
 // any key, which then plays as usual.

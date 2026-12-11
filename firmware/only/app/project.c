@@ -8,7 +8,9 @@
  * their own; the Verbalizer's knobs are stored by fm1_verbalizer.c.
  *
  * No stock data is touched: projects, the sample bank and the DX7 banks stay
- * in flash as they were, unread.
+ * in flash as they were, unread. The one exception is the player's choice:
+ * a stock sample bank can reach the two sectors kept here, and a second SAVE
+ * on the Verbalizer page replaces it (groove_settings_replace).
  */
 #include "instrument.h"
 #include "fm_patch.h"
@@ -26,7 +28,7 @@ struct stored {
     uint32_t check;
 };
 static struct { uint8_t radio_off, role; } settings;
-static uint8_t load_pending, role_pending, settings_dirty;
+static uint8_t load_pending, role_pending, settings_dirty, settings_replace;
 static uint32_t settings_changed;
 static int settings_result;
 static struct groove_project scratch;
@@ -54,8 +56,9 @@ static int settings_save(void)
     struct stored record;
     int result = sector ? fm1_flash_read(GROOVE_SETTINGS_OFFSET, &record, sizeof record) : -1;
     if (result) return result;
-    /* Only ever erase a blank sector or an earlier record. */
-    if (record.magic != SETTINGS_MAGIC)
+    /* Only ever erase a blank sector or an earlier record, unless the
+     * player has given up the stock data there. */
+    if (record.magic != SETTINGS_MAGIC && !settings_replace)
         for (unsigned i = 0; i < FM1_FLASH_SECTOR_BYTES; ++i)
             if (sector[i] != 0xff) return SETTINGS_IN_USE;
     memset(&record, 0, sizeof record);
@@ -71,6 +74,15 @@ static int settings_save(void)
 unsigned groove_settings_radio_flags(void) { return (GROOVE_RADIO_ALL ^ settings.radio_off) | GROOVE_RADIO_MIDI; }
 unsigned groove_settings_role_value(void) { return settings.role; }
 int groove_settings_status(void) { return settings_result; }
+/* The player replaced stock data in the knob sector (SAVE twice); write the
+ * settings over whatever is in theirs too, at once. */
+void groove_settings_replace(void)
+{
+    settings_replace = 1;
+    settings_dirty = 1;
+    settings_changed = fm1_millis() - 1500U;
+    settings_result = 0;
+}
 int groove_settings_radio(unsigned flags, unsigned role)
 {
     if ((flags & ~GROOVE_RADIO_ALL) || role > FM1_BLE_CENTRAL) return -1;
@@ -99,6 +111,7 @@ void groove_project_init(void)
     load_pending = 1;
     role_pending = 2;
     settings_dirty = 0;
+    settings_replace = 0;
     settings_result = 0;
 }
 void groove_project_poll(void)
@@ -122,6 +135,7 @@ void groove_project_poll(void)
         if (result == FM1_FLASH_BUSY) return;
         settings_result = result;
         settings_dirty = 0;
+        if (!result) settings_replace = 0;
     }
 }
 void groove_project_name(char name[13]) { memcpy(name, "VERBALIZER  ", 13); }

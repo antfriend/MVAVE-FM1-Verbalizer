@@ -20,6 +20,8 @@
 #include "verbalizer/fm1_verbalizer.h"
 #include "verbalizer/fm1_verbalizer_ui.h"
 #include <string.h>
+/* project.c: the Bluetooth settings take their sector too (see SAVE). */
+void groove_settings_replace(void);
 /* The screen's colours, a green phosphor screen: black, three greens and a
  * near-white highlight. The first seven have the stock names; the other eight
  * are the knob colours. */
@@ -154,6 +156,9 @@ static int octave;
 static const char *notice;
 static unsigned demo_shown;
 static uint32_t notice_until;
+/* SAVE found someone else's data in the knob sector; a second SAVE before
+ * this time replaces it. */
+static uint32_t replace_until;
 static char master_notice[24];
 static uint8_t key_note[27];
 static uint32_t previous_buttons, previous_keys, frame_ms;
@@ -751,10 +756,22 @@ static void ble_controls(const struct fm1_controls *controls, uint32_t pressed, 
 static void verbalizer_controls(const struct fm1_controls *controls, uint32_t pressed, uint32_t now)
 {
     if (pressed & BUTTON(SAVE)) {
-        int result = fm1_verbalizer_save(GROOVE_VERBALIZER_OFFSET);
-        notice = !result ? "VERBALIZER SAVED"
-               : result == FM1_VERBALIZER_SECTOR_IN_USE ? "NO ROOM - STOCK SAMPLES ARE THERE" : "SAVE FAILED";
+        /* The two sectors the Verbalizer keeps are the end of the stock
+         * sample area, and a stock sample bank (restoring V15 writes one)
+         * can reach them. That data is never read here, but it is only
+         * erased when the player presses SAVE a second time; the Bluetooth
+         * settings' sector, the other half of the same stretch, goes too. */
+        int replace = replace_until && (int32_t)(now - replace_until) < 0;
+        int result = fm1_verbalizer_save(GROOVE_VERBALIZER_OFFSET, replace);
+        replace_until = 0;
         notice_until = now + 2000U;
+        if (!result) {
+            notice = "VERBALIZER SAVED";
+            if (replace) groove_settings_replace();
+        } else if (result == FM1_VERBALIZER_SECTOR_IN_USE) {
+            notice = "STOCK DATA THERE - SAVE TO REPLACE";
+            replace_until = notice_until = (now + 3000U) | 1U;
+        } else notice = "SAVE FAILED";
     }
     if (controls->encoders[0]) {
         vb_page = (unsigned)clamp((int)vb_page + (controls->encoders[0] > 0 ? 1 : -1), 0, FM1_VB_PAGES - 1);
