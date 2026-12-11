@@ -72,7 +72,7 @@ One save stores the mode and all three modes' knobs, 60 bytes with a check value
 |---|---|---|
 | `fm1_verbalizer.c`, `fm1_verbalizer.h` | Glue between the SDK and the engine: a queue filled by the firmware's tasks, the render call for the audio interrupt, a set of knobs for each mode, and saving them to flash | MIT |
 | `fm1_verbalizer_ui.c`, `fm1_verbalizer_ui.h` | The Verbalizer page's contents: which control is on which encoder, how it steps and how its value reads. No drawing | MIT |
-| `fm1_open_only.patch` | Changes to three of M-VAVE's files (audio interrupt, flash layout, browser simulator) | GPL-3.0, as a derivative of them |
+| `fm1_open_only.patch` | Changes to four of M-VAVE's files (audio interrupt, flash layout, update identity, browser simulator) | GPL-3.0, as a derivative of them |
 | `only/app/screen.c` | The screen and panel handling, cut down from M-VAVE's `app/screen.c` | GPL-3.0, as a derivative of it |
 | `only/app/project.c`, `midi_router.c`, `transfer.c` | The Bluetooth settings, MIDI in, and the entry points M-VAVE's library still calls, which answer only the audio statistics request | MIT |
 | `only/web/engine/only_stubs.c` | Browser only: answers for the simulator page's stock tabs | MIT |
@@ -152,7 +152,7 @@ Do not flash this until:
 - you have a recovery route ready that does not depend on the firmware working (the main README lists the RP2040 method), and the stock firmware file to hand;
 - your projects, voices and samples are backed up.
 
-The build still identifies itself as the official open V14 (`app/version.h` is unchanged), so the updater cannot tell it from a stock build.
+The build has its own update identity, `FM-1_8410001` (set in `app/version.h` by the patch; checked free with the hub's identity check, 2026-12-10). It still reports release version V14, and the install page accepts it over M-VAVE's open V14 or any `FM-1_8` build, as before.
 
 ## What has been checked, and what has not
 

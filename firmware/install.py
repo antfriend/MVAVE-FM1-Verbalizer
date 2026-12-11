@@ -10,8 +10,8 @@ The Verbalizer becomes the whole instrument:
   2. deletes the stock project, sample, DX7, MIDI, transfer and screen sources
      and puts the small files of firmware/only/ in their place;
   3. applies firmware/fm1_open_only.patch, which makes the audio interrupt and
-     the browser simulator render the Verbalizer alone and names its two
-     flash sectors.
+     the browser simulator render the Verbalizer alone, names its two
+     flash sectors and sets its update identity (FM-1_8410001).
 
 `--only` is still accepted, for older instructions; it changes nothing.
 
