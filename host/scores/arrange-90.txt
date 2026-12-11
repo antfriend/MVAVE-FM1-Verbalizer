@@ -1,0 +1,5 @@
+# The arranger (engine/arrange.h): the hymn on a beat grid at 90 BPM, each
+# phrase-ending fermata held a beat and rested a beat (the default).
+piece hymn
+tempo 90
+arrange

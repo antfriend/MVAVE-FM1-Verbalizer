@@ -1,6 +1,6 @@
 # Arranger plan: take the monk songs apart, rebuild them, sync to MIDI clock
 
-Status: plan only, nothing built yet (2026-12-11). Decisions taken with Dan on 2026-12-11 are marked **Decided** and listed at the end. Step 0 is now partly answered: DIN MIDI works on the device (notes and pitch bend from a keyboard, 2026-12-11), but whether clock messages arrive is still untested.
+Status (2026-12-11): steps 0 and 1 are done and work on the FM-1; step 2, the engine, is built and tested on the desktop (section 8). Decisions taken with Dan on 2026-12-11 are marked **Decided** and listed at the end. Step 0 is now partly answered: DIN MIDI works on the device (notes and pitch bend from a keyboard, 2026-12-11), but whether clock messages arrive is still untested.
 
 The goal is to let a player take the singing monks and Seven apart (mute, solo, re-voice and re-order the four parts and their phrases), build their own arrangements from the pieces, keep them, and play them in time with a DAW or drum machine over MIDI clock. The same work tidies the FM-1's buttons and knobs, so that each button has one clear job.
 
@@ -22,16 +22,16 @@ So there will be two ways to play:
 
 ## 1. The data: parts on a beat grid
 
-`tools/monks_ref.py` already parses the Spin score. It gets a second output, `engine/demo_arrange.c`, with the score on a grid:
+`tools/monks_ref.py` already parses the Spin score. As built (step 2), the grid needs no second copy of it: `engine/arrange.c` reads the same score bytes and works out the phrases when it starts. The tool adds only the `ORIGINAL` onsets (`monks_onset` in `engine/demo_monks_score.c`, checked by `tests/golden/onsets.txt`).
 
 - **Note lengths:**
   - A plain note is 1 beat.
-  - `HALF_NOTE` is two half-beats.
-  - `PAUSE_NOTE` is a fermata: hold, then rest. **Decided: settable**, a hold of 1 to 8 beats and a rest of 0 to 4 beats, defaulting to 2 + 1.
-- **Phrases.** The fermatas mark phrase ends, so each part is split there. A phrase is the unit a player re-orders.
+  - `HALF_NOTE` is half a beat; they come in pairs. (An earlier draft said two half-beats: wrong.)
+  - `PAUSE_NOTE` is a fermata: hold, then rest. **Decided: settable**, a hold of 1 to 8 beats and a rest of 0 to 4 beats. The default is 1 + 1, the nearest to the Spin's own (1,200 steps sounding and 1,250 silent, about 1.2 + 1.25 beats); this draft had said 2 + 1. With a rest of 0 the silent frames are left out.
+- **Phrases.** The fermatas mark phrase ends, so each part is split there. A phrase is the unit a player re-orders. Every part has four phrases of eight beats, counting the fermata as one; the bass's last phrase has no fermata, so it falls silent while the others hold theirs. On the grid a phrase lasts as long as its longest part: 7 beats plus hold plus rest.
 - **Seven's stagger. Decided: offered as an option** (STAGGER on the SONG page):
   - `OFF`: all four parts on the beat.
-  - `ORIGINAL`: each note's lag behind the beat, taken from the Spin run in `monks_ref.py` and rounded to the grid (1/24 beat) at the native tempo. This is the Propeller's drift, made repeatable.
+  - `ORIGINAL`: each note where the Propeller played it, from a model of the Spin loop in `monks_ref.py`, rounded to the grid (1/24 beat) at the native tempo (86 BPM for the hymn, 62 for Seven). This is the Propeller's drift, made repeatable. It plays the whole piece once with the demo's own note shapes, stretched to the tempo; the chain and fermata settings do not apply.
   - `CANON 1`–`8`: each part starts that many beats after the part below it.
 - **An arrangement:**
   - The piece (hymn or Seven).
@@ -43,7 +43,7 @@ So there will be two ways to play:
   - Tempo, fermata hold and rest, and stagger.
 
   The whole arrangement is about 64 bytes.
-- **Note shapes.** Each note keeps its Spin shape as a template in 700 µs steps (for example 200 + 800 for a plain note). At play time the template is scaled to the current beat length with `steps × beat_steps / 1000`: 32-bit integer maths, no 64-bit division, so it is safe in code the audio interrupt reaches.
+- **Note shapes.** Each note keeps its Spin shape: `monks_hymn_note` and `monks_seven_note` in `demo_monks.c` build its frames, and the demos use the same builders. At play time the frames are stretched to the note's length in proportion, each ending where its share of the time ends, so rounding never adds up. Ticks become 700 µs steps as `ticks × 25000 / (7 × BPM)`, the remainder carried to the part's next note: 32-bit integer maths, no 64-bit division, so it is safe in code the audio interrupt reaches.
 
 ## 2. The scheduler (engine)
 
@@ -182,6 +182,7 @@ Changing ENV and EDIT from one page each to cycling, and moving the echo, change
 1. **Buttons and knobs.** The new page table, ENV and EDIT cycling, echo on FX, the Vibrato page. This stands alone and is useful without the Arranger.
    *Done 2026-12-11, works on the FM-1:* nine pages; ENV, EDIT, LFO, FX and HOME as in section 5; the Space page has echo, stereo and crackle. Stereo and crackle are not saved yet: they go into the saved record with the arrangements (step 4). SCL (Pitch) and GLO (Clock) have no page yet: transpose and bend range need engine work, and the Clock page comes with step 3. The browser simulator test passes.
 2. **Engine.** The grid score from `monks_ref.py`, and the scheduler on the internal clock, with fermata and stagger options. Host tests and WAVs.
+   *Built 2026-12-11, desktop only:* `engine/arrange.c` (`arr_default`, `arr_start`, `arr_scan`), run from the instrument's scan by `vb_arrange_start`; it has the voices to itself, and for now a key or a mode change stops it, as with the demos (playing over it is step 4). Per part: what it sings (vowel or "seven"), transpose, level, angle, mute, solo; a chain of up to 16 phrases with a loop; tempo 20–300 BPM; fermata; stagger `OFF`, `ORIGINAL` or `CANON n`; the echo. Mute and solo fade a part in 70 ms and keep its place. `test_engine.c` checks that every note is reached on its tick at 20, 62, 86, 140, 160 and 300 BPM, across a tempo change, with mutes and solos, in a canon and in a reordered chain; that the tract never holds more than the frame in progress when a note starts (nothing builds up); that `ORIGINAL` puts every note on the Spin model's tick; and that a loop keeps going. The `verbalize` commands are listed at the top of `host/verbalize.c`; `host/scores/arrange-90.txt`, `arrange-140.txt` and `seven-canon.txt` render the three WAVs of section 7. The firmware builds with it (408,128 bytes) and the simulator test passes; nothing on the FM-1 uses it yet.
 3. **MIDI clock and transport.** Tested with simulated jitter.
 4. **Firmware.** The PARTS and SONG pages, PLAY as transport, SEQ held for launch pads, playing over the song. Saving arrangements in the new record.
 5. **More voices for the parts.** Parts that sing Words or the Trigger/Sustain/Release phonemes.

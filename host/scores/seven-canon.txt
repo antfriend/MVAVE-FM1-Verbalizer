@@ -1,0 +1,6 @@
+# The arranger: Seven as a canon, each part two beats after the one below,
+# at 72 BPM.
+piece seven
+tempo 72
+stagger canon 2
+arrange

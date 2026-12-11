@@ -1,0 +1,426 @@
+/*
+ * The arranger: see arrange.h. The notes are shaped by demo_monks.c, from
+ * Chip Gracey's singing demos (MIT; notice there).
+ */
+#include "arrange.h"
+
+#define PAUSE_NOTE 1u   /* the Spin's pausenote */
+#define HALF_NOTE  2u   /* the Spin's halfnote */
+
+/* One tick of the clock is 1/24 beat. At T BPM that is 50000/T tract
+ * samples, and 25000/(7 T) steps of 700 us. */
+#define SAMPLES_PER_TICK_T 50000u
+#define STEPS_PER_TICK_T   25000u    /* over 7 T */
+#define FADE_STEPS         100       /* a muted part's fade: 70 ms */
+#define END_STEPS          200       /* the end, and a phrase over early: the hymn's closing fade */
+
+VB_COLD_CODE unsigned arr_native_tempo(monks_piece piece)
+{
+    unsigned beat = piece == MONKS_SEVEN ? SEVEN_BEAT_STEPS : MONKS_BEAT_STEPS;
+
+    /* a beat of `beat` steps: 60 s / 700 us = 85714 steps a minute */
+    return (85714u + beat / 2) / beat;
+}
+
+VB_COLD_CODE void arr_default(arrangement *a, monks_piece piece)
+{
+    int i;
+
+    vb_fill(a, 0, sizeof *a);
+    a->piece = (uint8_t)piece;
+    for (i = 0; i < ARR_PARTS; i++) {
+        a->part[i].sings = piece == MONKS_SEVEN ? ARR_SEVEN : ARR_VOWEL;
+        a->part[i].level = 255;
+        a->part[i].angle = monks_angle(piece, i);
+    }
+    for (i = 0; i < ARR_PHRASES; i++)
+        a->chain[i] = (uint8_t)i;
+    a->chain_length = ARR_PHRASES;
+    a->loop_start = 0;
+    a->loop_end = ARR_NO_LOOP;
+    a->tempo = (uint16_t)arr_native_tempo(piece);
+    a->fermata_hold = 1;
+    a->fermata_rest = 1;
+    a->stagger = ARR_STAGGER_OFF;
+    a->canon_beats = 8;
+    a->knobs = MONKS_KNOBS;
+}
+
+VB_COLD_CODE void arr_clamp(arrangement *a)
+{
+    int i;
+
+    if (a->piece > MONKS_SEVEN)
+        a->piece = MONKS_HYMN;
+    for (i = 0; i < ARR_PARTS; i++) {
+        arr_part *p = &a->part[i];
+
+        if (p->sings > ARR_SEVEN)
+            p->sings = ARR_VOWEL;
+        if (p->transpose < -24)
+            p->transpose = -24;
+        if (p->transpose > 24)
+            p->transpose = 24;
+        p->mute = p->mute ? 1 : 0;
+        p->solo = p->solo ? 1 : 0;
+    }
+    if (a->chain_length < 1)
+        a->chain_length = 1;
+    if (a->chain_length > ARR_CHAIN)
+        a->chain_length = ARR_CHAIN;
+    for (i = 0; i < ARR_CHAIN; i++)
+        a->chain[i] &= ARR_PHRASES - 1;
+    if (a->loop_end != ARR_NO_LOOP) {
+        if (a->loop_end >= a->chain_length)
+            a->loop_end = (uint8_t)(a->chain_length - 1);
+        if (a->loop_start > a->loop_end)
+            a->loop_start = a->loop_end;
+    }
+    if (a->tempo < ARR_TEMPO_MIN)
+        a->tempo = ARR_TEMPO_MIN;
+    if (a->tempo > ARR_TEMPO_MAX)
+        a->tempo = ARR_TEMPO_MAX;
+    if (a->fermata_hold < 1)
+        a->fermata_hold = 1;
+    if (a->fermata_hold > ARR_HOLD_MAX)
+        a->fermata_hold = ARR_HOLD_MAX;
+    if (a->fermata_rest > ARR_REST_MAX)
+        a->fermata_rest = ARR_REST_MAX;
+    if (a->stagger > ARR_STAGGER_CANON)
+        a->stagger = ARR_STAGGER_OFF;
+    if (a->canon_beats > 32)
+        a->canon_beats = 32;
+}
+
+/* A note's place on the grid: half-beats it fills in its phrase (a held
+ * note counts as one beat), and ticks it lasts. */
+VB_COLD_CODE static unsigned half_beats(unsigned note)
+{
+    return (note & HALF_NOTE) ? 1u : 2u;
+}
+
+VB_COLD_CODE static unsigned note_ticks(const arrangement *a, unsigned note)
+{
+    if (note & PAUSE_NOTE)
+        return (unsigned)(a->fermata_hold + a->fermata_rest) * ARR_TICKS_PER_BEAT;
+    return half_beats(note) * (ARR_TICKS_PER_BEAT / 2);
+}
+
+/* Where each phrase starts in each part, and how long the longest part's
+ * phrase lasts with the arrangement's fermata. */
+VB_COLD_CODE static void measure(arr_player *pl)
+{
+    int part, j;
+
+    pl->hold = pl->a.fermata_hold;
+    pl->rest = pl->a.fermata_rest;
+    vb_fill(pl->phrase_ticks, 0, sizeof pl->phrase_ticks);
+    for (part = 0; part < ARR_PARTS; part++) {
+        const uint8_t *s = monks_part[part];
+        unsigned i = 0, half = 0, ticks = 0;
+
+        for (j = 0; j < ARR_PHRASES; j++) {
+            pl->first[part][j] = (uint8_t)i;
+            ticks = 0;
+            while (s[i] && half < (unsigned)(j + 1) * 16u) {
+                half += half_beats(s[i]);
+                ticks += note_ticks(&pl->a, s[i]);
+                i++;
+            }
+            if (ticks > pl->phrase_ticks[j])
+                pl->phrase_ticks[j] = (uint16_t)ticks;
+        }
+        pl->first[part][ARR_PHRASES] = (uint8_t)i;
+    }
+}
+
+VB_COLD_CODE static bool audible(const arrangement *a, int part)
+{
+    int i;
+
+    if (a->part[part].mute)
+        return false;
+    for (i = 0; i < ARR_PARTS; i++) {
+        if (a->part[i].solo)
+            return a->part[part].solo != 0;
+    }
+    return true;
+}
+
+VB_COLD_CODE static uint8_t scale(unsigned x, unsigned level)
+{
+    return (uint8_t)((x * level + 127u) / 255u);
+}
+
+/* Queue one frame as the arrangement has it: transposed, at its level. */
+VB_COLD_CODE static void put(vocal_tract *vt, const arr_part *ap, const vt_params *p, uint32_t steps)
+{
+    vt_params q = *p;
+    int gp = (int)q.gp + 4 * ap->transpose;
+
+    if (gp < 0)
+        gp = 0;
+    if (gp > 255)
+        gp = 255;
+    q.gp = (uint8_t)gp;
+    q.ga = scale(q.ga, ap->level);
+    q.aa = scale(q.aa, ap->level);
+    q.fa = scale(q.fa, ap->level);
+    if (steps < 2)
+        steps = 2;
+    (void)vt_go(vt, &q, steps);
+}
+
+/* Glide the part to silence over `steps`, and leave it silent, so that its
+ * next hymn note comes in softly as the demo's first notes do. */
+VB_COLD_CODE static void fade(arr_player *pl, int part, vocal_tract *vt, uint32_t steps)
+{
+    vt_params *p = &pl->v[part].p;
+
+    p->ga = p->aa = p->fa = p->na = 0;
+    put(vt, &pl->a.part[part], p, steps);
+}
+
+/*
+ * Lay `n`'s frames from `from` to `to` over `total` steps, keeping their
+ * proportions: each frame ends where its share of the time ends, so the
+ * rounding never adds up.
+ */
+VB_COLD_CODE static void lay(arr_player *pl, int part, vocal_tract *vt, unsigned from, unsigned to,
+                             uint32_t total)
+{
+    const monks_note *n = &pl->n;
+    uint32_t sum = 0, run = 0, at = 0;
+    unsigned i;
+
+    for (i = from; i < to; i++)
+        sum += (uint32_t)n->time[i] * 100u / n->pace;
+    if (!sum)
+        return;
+    for (i = from; i < to; i++) {
+        uint32_t end;
+
+        run += (uint32_t)n->time[i] * 100u / n->pace;
+        end = run * total / sum;
+        put(vt, &pl->a.part[part], &n->p[i], end - at);
+        at = end;
+    }
+}
+
+/* Ticks to steps at the arrangement's tempo, the remainder carried in the
+ * part's own count so its notes add up to its ticks exactly. */
+VB_COLD_CODE static uint32_t steps_of(arr_player *pl, int part, uint32_t ticks)
+{
+    uint32_t d = 7u * pl->a.tempo;
+    uint32_t x = ticks * STEPS_PER_TICK_T + pl->v[part].frac;
+
+    pl->v[part].frac = x % d;
+    return x / d;
+}
+
+/* Shape the part's note in pl->n, from its score byte, as its singer sings it. */
+VB_COLD_CODE static void shape(arr_player *pl, int part, unsigned note, vocal_tract *vt)
+{
+    if (pl->a.part[part].sings == ARR_SEVEN) {
+        monks_seven_note(&pl->v[part].p, part, note, &pl->n);
+        vt_set_attenuation(vt, 0);
+    } else {
+        monks_hymn_note(&pl->v[part].p, part, note, &pl->rnd, &pl->n);
+        vt_set_attenuation(vt, MONKS_ATTENUATION);
+    }
+}
+
+/* A note on the grid: the sounding frames fill its length, or for a held
+ * note the fermata's hold, and its silent frames the fermata's rest. */
+VB_COLD_CODE static void grid_note(arr_player *pl, int part, unsigned note, vocal_tract *vt)
+{
+    const arrangement *a = &pl->a;
+    uint32_t hold, rest;
+
+    if (note & PAUSE_NOTE) {
+        hold = steps_of(pl, part, (uint32_t)a->fermata_hold * ARR_TICKS_PER_BEAT);
+        rest = steps_of(pl, part, (uint32_t)a->fermata_rest * ARR_TICKS_PER_BEAT);
+    } else {
+        hold = steps_of(pl, part, note_ticks(a, note));
+        rest = 0;
+    }
+    if (!pl->v[part].audible) {
+        pl->v[part].p.ga = 0;
+        return;
+    }
+    shape(pl, part, note, vt);
+    /* Start the note on its tick: whatever is left of the one before (no
+     * more than a scan's worth) gives way, gliding on without a click. */
+    vt_cut(vt);
+    lay(pl, part, vt, 0, pl->n.rest_from, hold);
+    if (rest)
+        lay(pl, part, vt, pl->n.rest_from, pl->n.count, rest);
+    pl->v[part].sounding = 1;
+}
+
+/* A note where the Propeller played it: its frames as the demo shaped them,
+ * stretched from the piece's own tempo to the arrangement's. */
+VB_COLD_CODE static void original_note(arr_player *pl, int part, unsigned note, vocal_tract *vt)
+{
+    uint32_t native = arr_native_tempo((monks_piece)pl->piece);
+    uint32_t sum = 0;
+    unsigned i;
+
+    if (!pl->v[part].audible) {
+        pl->v[part].p.ga = 0;
+        return;
+    }
+    shape(pl, part, note, vt);
+    for (i = 0; i < pl->n.count; i++)
+        sum += (uint32_t)pl->n.time[i] * 100u / pl->n.pace;
+    lay(pl, part, vt, 0, pl->n.count, sum * native / pl->a.tempo);
+    pl->v[part].sounding = 1;
+}
+
+/* The chain slot after `slot`, or ARR_CHAIN at the end. */
+VB_COLD_CODE static unsigned next_slot(const arrangement *a, unsigned slot)
+{
+    if (a->loop_end != ARR_NO_LOOP && slot == a->loop_end)
+        return a->loop_start;
+    slot++;
+    return slot < a->chain_length ? slot : ARR_CHAIN;
+}
+
+VB_COLD_CODE static void enter_slot(arr_player *pl, int part, unsigned slot)
+{
+    arr_voice *v = &pl->v[part];
+    unsigned phrase = pl->a.chain[slot] & (ARR_PHRASES - 1);
+
+    v->slot = (uint8_t)slot;
+    v->note = pl->first[part][phrase];
+    v->end = pl->first[part][phrase + 1];
+    v->slot_end = v->next + pl->phrase_ticks[phrase];
+}
+
+/* The part's last fade: it has nothing more to sing. */
+VB_COLD_CODE static void finish(arr_player *pl, int part, vocal_tract *vt)
+{
+    if (pl->v[part].sounding && pl->v[part].audible)
+        fade(pl, part, vt, END_STEPS);
+    pl->v[part].done = 1;
+}
+
+/* Everything that falls due for a part on the grid, up to local tick `l`. */
+VB_COLD_CODE static void run_grid(arr_player *pl, int part, vocal_tract *vt, int32_t l)
+{
+    arr_voice *v = &pl->v[part];
+
+    while (!v->done && l >= v->next) {
+        if (v->note < v->end) {
+            unsigned note = monks_part[part][v->note++];
+
+            grid_note(pl, part, note, vt);
+            v->next += (int32_t)note_ticks(&pl->a, note);
+            pl->notes[part]++;
+        } else if (v->next < v->slot_end) {
+            /* the phrase is over before the others' (the bass's last has no
+             * fermata): fall silent until they finish it */
+            if (v->sounding && v->audible)
+                fade(pl, part, vt, END_STEPS);
+            v->sounding = 0;
+            v->next = v->slot_end;
+        } else {
+            unsigned slot = next_slot(&pl->a, v->slot);
+
+            /* every part starts the next phrase together, even if a fermata
+             * changed under one of them */
+            v->next = v->slot_end;
+            if (slot == ARR_CHAIN)
+                finish(pl, part, vt);
+            else
+                enter_slot(pl, part, slot);
+        }
+    }
+}
+
+/* ORIGINAL: each score byte at its onset, the whole piece once. */
+VB_COLD_CODE static void run_original(arr_player *pl, int part, vocal_tract *vt, int32_t l)
+{
+    arr_voice *v = &pl->v[part];
+
+    while (!v->done && l >= (int32_t)monks_onset[pl->piece & 1][part][v->note]) {
+        unsigned note = monks_part[part][v->note++];
+
+        if (!note) {
+            finish(pl, part, vt);
+            break;
+        }
+        original_note(pl, part, note, vt);
+        pl->notes[part]++;
+    }
+}
+
+VB_COLD_CODE void arr_start(arr_player *pl, const arrangement *a, vocal_tract *const tract[ARR_PARTS])
+{
+    int i;
+
+    vb_fill(pl, 0, sizeof *pl);
+    pl->a = *a;
+    arr_clamp(&pl->a);
+    pl->piece = pl->a.piece;
+    pl->stagger = pl->a.stagger;
+    measure(pl);
+    for (i = 0; i < ARR_PARTS; i++) {
+        arr_voice *v = &pl->v[i];
+
+        vt_set_pace(tract[i], 100);
+        v->audible = audible(&pl->a, i) ? 1 : 0;
+        if (pl->stagger != ARR_STAGGER_ORIGINAL)
+            enter_slot(pl, i, 0);
+        /* each part starts silent: its running parameters as the demo's start */
+        if (pl->a.part[i].sings == ARR_SEVEN) {
+            v->p.vp = SEVEN_VIBRATO_DEPTH;
+        } else {
+            v->p.f1 = monks_formants[i][0];
+            v->p.f2 = monks_formants[i][1];
+            v->p.f3 = monks_formants[i][2];
+            v->p.f4 = monks_formants[i][3];
+        }
+    }
+}
+
+VB_COLD_CODE bool arr_scan(arr_player *pl, vocal_tract *const tract[ARR_PARTS], unsigned samples)
+{
+    arrangement *a = &pl->a;
+    int i, playing = 0;
+
+    arr_clamp(a);
+    pl->acc += samples * a->tempo;
+    while (pl->acc >= SAMPLES_PER_TICK_T) {
+        pl->acc -= SAMPLES_PER_TICK_T;
+        pl->clock++;
+    }
+    /* a held note's length depends on the fermata: the phrases from the
+     * next one on follow a change */
+    if (a->fermata_hold != pl->hold || a->fermata_rest != pl->rest)
+        measure(pl);
+    for (i = 0; i < ARR_PARTS; i++) {
+        arr_voice *v = &pl->v[i];
+        int32_t l = (int32_t)pl->clock;
+        bool hear = audible(a, i);
+
+        if (v->audible && !hear) {
+            /* muted or soloed away: fall silent now, keep its place */
+            vt_cut(tract[i]);
+            if (v->sounding)
+                fade(pl, i, tract[i], FADE_STEPS);
+            v->sounding = 0;
+        }
+        v->audible = hear ? 1 : 0;
+        if (pl->stagger == ARR_STAGGER_ORIGINAL) {
+            run_original(pl, i, tract[i], l);
+        } else {
+            if (pl->stagger == ARR_STAGGER_CANON)
+                l -= (int32_t)i * a->canon_beats * ARR_TICKS_PER_BEAT;
+            run_grid(pl, i, tract[i], l);
+        }
+        if (!v->done || !vt_empty(tract[i]))
+            playing = 1;
+    }
+    return playing != 0;
+}

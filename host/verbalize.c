@@ -21,8 +21,28 @@
  *   wait <ms>                 let time pass
  *   monks [seven|off]         start the singing monks (the hymn, or Seven), or stop them
  *
+ * The arranger (engine/arrange.h). These edit an arrangement, the hymn as
+ * written until changed, and the one playing too:
+ *
+ *   piece hymn|seven          start again from that piece as written
+ *   arrange [off]             play the arrangement from the start, or stop it
+ *   tempo <bpm>               20..300
+ *   sing <part> vowel|seven   what a part sings; parts are 1..4 or bass,
+ *                             tenor, alto, soprano
+ *   mute <part> on|off        silence a part (it keeps its place)
+ *   solo <part> on|off        any solo silences the parts without one
+ *   transpose <part> <n>      semitones, -24..24
+ *   level <part> <n>          0..255 (255 as written)
+ *   pan <part> <n>            0 left .. 65535 right
+ *   chain <phrase> ...        the phrases (1..4) to play, in order, up to 16
+ *   loop <from> <to>|off      repeat chain slots <from>..<to> (1-based) until stopped
+ *   fermata <hold> <rest>     beats a held note sounds (1..8) and rests (0..4)
+ *   stagger off|original|canon [beats]
+ *   echo <knobs>              the spatializer's knobs word (0x1B0 the demos')
+ *
  * When the score ends, all keys are released and the tail is rendered,
- * including the echo if knob 12 has one, and the monks sing to the end. Output is 16-bit stereo.
+ * including the echo if knob 12 has one, and the monks or the arrangement
+ * sing to the end (an arrangement that loops: two minutes at most). Output is 16-bit stereo.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +54,141 @@
 
 /* set when writing at the FM-1's rate */
 static vb_output *fm1_output;
+
+/* the arrangement the score edits */
+static arrangement arr;
+
+static int part_of(const char *s)
+{
+    static const char *const names[ARR_PARTS] = { "bass", "tenor", "alto", "soprano" };
+    int i;
+
+    for (i = 0; s && i < ARR_PARTS; i++) {
+        if (strcmp(s, names[i]) == 0)
+            return i;
+    }
+    i = s ? (int)strtol(s, NULL, 10) : 0;
+    return i >= 1 && i <= ARR_PARTS ? i - 1 : -1;
+}
+
+static int on_off(const char *s)
+{
+    if (s && strcmp(s, "on") == 0)
+        return 1;
+    if (s && strcmp(s, "off") == 0)
+        return 0;
+    return -1;
+}
+
+/* An edit to the arrangement: it applies to the one playing too, except
+ * the piece and the stagger, which a new start picks up. */
+static bool arrange_line(verbalizer *vb, const char *cmd, char *arg)
+{
+    char *arg2 = strtok(NULL, " \t");
+    int part = part_of(arg), v;
+    long n = arg2 ? strtol(arg2, NULL, 0) : 0;
+
+    if (strcmp(cmd, "arrange") == 0) {
+        if (*arg == '\0')
+            vb_arrange_start(vb, &arr);
+        else if (strcmp(arg, "off") == 0)
+            vb_arrange_stop(vb);
+        else
+            return false;
+        return true;
+    }
+    if (strcmp(cmd, "piece") == 0) {
+        if (strcmp(arg, "hymn") == 0)
+            arr_default(&arr, MONKS_HYMN);
+        else if (strcmp(arg, "seven") == 0)
+            arr_default(&arr, MONKS_SEVEN);
+        else
+            return false;
+    } else if (strcmp(cmd, "tempo") == 0) {
+        arr.tempo = (uint16_t)strtol(arg, NULL, 10);
+    } else if (strcmp(cmd, "sing") == 0) {
+        if (part < 0 || !arg2)
+            return false;
+        if (strcmp(arg2, "vowel") == 0)
+            arr.part[part].sings = ARR_VOWEL;
+        else if (strcmp(arg2, "seven") == 0)
+            arr.part[part].sings = ARR_SEVEN;
+        else
+            return false;
+    } else if (strcmp(cmd, "mute") == 0 || strcmp(cmd, "solo") == 0) {
+        v = on_off(arg2);
+        if (part < 0 || v < 0)
+            return false;
+        if (cmd[0] == 'm')
+            arr.part[part].mute = (uint8_t)v;
+        else
+            arr.part[part].solo = (uint8_t)v;
+    } else if (strcmp(cmd, "transpose") == 0) {
+        if (part < 0 || !arg2)
+            return false;
+        arr.part[part].transpose = (int8_t)(n < -24 ? -24 : n > 24 ? 24 : n);
+    } else if (strcmp(cmd, "level") == 0) {
+        if (part < 0 || !arg2 || n < 0 || n > 255)
+            return false;
+        arr.part[part].level = (uint8_t)n;
+    } else if (strcmp(cmd, "pan") == 0) {
+        if (part < 0 || !arg2 || n < 0 || n > 0xFFFF)
+            return false;
+        arr.part[part].angle = (uint16_t)n;
+    } else if (strcmp(cmd, "chain") == 0) {
+        int i = 0;
+
+        for (; arg; arg = i == 1 ? arg2 : strtok(NULL, " \t")) {
+            long ph = strtol(arg, NULL, 10);
+
+            if (i >= ARR_CHAIN || ph < 1 || ph > ARR_PHRASES)
+                return false;
+            arr.chain[i++] = (uint8_t)(ph - 1);
+        }
+        arr.chain_length = (uint8_t)i;
+        arr.loop_end = ARR_NO_LOOP;
+    } else if (strcmp(cmd, "loop") == 0) {
+        if (strcmp(arg, "off") == 0) {
+            arr.loop_end = ARR_NO_LOOP;
+        } else {
+            long from = strtol(arg, NULL, 10);
+
+            if (!arg2 || from < 1 || n < from || n > arr.chain_length)
+                return false;
+            arr.loop_start = (uint8_t)(from - 1);
+            arr.loop_end = (uint8_t)(n - 1);
+        }
+    } else if (strcmp(cmd, "fermata") == 0) {
+        if (!arg2)
+            return false;
+        arr.fermata_hold = (uint8_t)strtol(arg, NULL, 10);
+        arr.fermata_rest = (uint8_t)n;
+    } else if (strcmp(cmd, "stagger") == 0) {
+        if (strcmp(arg, "off") == 0)
+            arr.stagger = ARR_STAGGER_OFF;
+        else if (strcmp(arg, "original") == 0)
+            arr.stagger = ARR_STAGGER_ORIGINAL;
+        else if (strcmp(arg, "canon") == 0) {
+            arr.stagger = ARR_STAGGER_CANON;
+            if (arg2)
+                arr.canon_beats = (uint8_t)n;
+        } else
+            return false;
+    } else if (strcmp(cmd, "echo") == 0) {
+        arr.knobs = (uint16_t)strtol(arg, NULL, 0);
+    } else {
+        return false;
+    }
+    arr_clamp(&arr);
+    if (vb_arrange_playing(vb)) {
+        uint8_t piece = vb->arr.a.piece, stagger = vb->arr.a.stagger;
+
+        vb->arr.a = arr;
+        vb->arr.a.piece = piece;
+        vb->arr.a.stagger = stagger;
+    }
+    return true;
+}
 
 /* Render `n` samples of engine time (20 kHz), as interleaved stereo. */
 static bool render(verbalizer *vb, samples *out, size_t n)
@@ -86,7 +241,7 @@ static bool play_line(verbalizer *vb, samples *out, char *line)
     if (!cmd)
         return true;
     arg = strtok(NULL, " \t");
-    if (!arg && strcmp(cmd, "monks") == 0)
+    if (!arg && (strcmp(cmd, "monks") == 0 || strcmp(cmd, "arrange") == 0))
         arg = "";
     if (!arg)
         return false;
@@ -169,7 +324,7 @@ static bool play_line(verbalizer *vb, samples *out, char *line)
             return false;
         return render(vb, out, (size_t)ms * VB_SAMPLE_RATE / 1000);
     }
-    return false;
+    return arrange_line(vb, cmd, arg);
 }
 
 int main(int argc, char **argv)
@@ -193,6 +348,7 @@ int main(int argc, char **argv)
         return 1;
     }
     vb_init(&vb);
+    arr_default(&arr, MONKS_HYMN);
     if (argc == 4) {
         vb_output_init(&output, &vb);
         fm1_output = &output;
@@ -218,7 +374,8 @@ int main(int argc, char **argv)
             break;
     }
     /* a quarter of a second, or four seconds for an echo to die away */
-    if (!render(&vb, &out, vb.stereo && vb_echo_preset(vb.pot[VB_POT_SPACE]) > 0
+    if (!render(&vb, &out, vb.stereo && (vb_echo_preset(vb.pot[VB_POT_SPACE]) > 0 ||
+                                         vb.space.knobs)
                                ? 4 * VB_SAMPLE_RATE : VB_SAMPLE_RATE / 4))
         return 1;
 

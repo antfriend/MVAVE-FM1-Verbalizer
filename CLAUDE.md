@@ -53,6 +53,8 @@ engine/          Portable C99 DSP: vocal tract, voice/phoneme logic, mixing, res
   verbalizer.c/.h    Instrument: keys, modes, four-voice allocation, MIDI, stereo mix
   resampler.c/.h     20 kHz -> 44.1 kHz and the FM-1's block format
   vb_platform.h      Section macros (VB_CODE, VB_COLD_CODE, VB_DATA), vb_config.h hook
+  demo_monks*.c/.h   The singing monks and Seven, ported from Chip Gracey's demos
+  arrange.c/.h       The arranger: those pieces on a beat grid (docs/arranger-plan.md)
   artic.c/.h         Articulatory layer (planned; see below)
   spatializer.c/.h   Port of StereoSpatializer, bit-exact; the instrument's stereo and echo
   sp_log_table.c     Propeller ROM log table for the spatializer (generated)

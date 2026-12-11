@@ -61,76 +61,104 @@ VB_COLD_CODE uint32_t monks_random(uint32_t x)
     return x;
 }
 
-VB_COLD_CODE static int32_t next_random(monks *m)
+VB_COLD_CODE static int32_t next_random(uint32_t *rnd)
 {
-    m->rnd = monks_random(m->rnd);
-    return (int32_t)m->rnd;
+    *rnd = monks_random(*rnd);
+    return (int32_t)*rnd;
 }
 
-/* go(tract, time): the parameters as they are now, queued when there is
- * room (see flush) */
-VB_COLD_CODE static void go(monks *m, vocal_tract *vt, int part, int32_t time)
+/* go(tract, time): the parameters as they are now, kept in the note until
+ * there is room to queue them (see flush) */
+VB_COLD_CODE static void go(monks_note *n, const vt_params *p, int32_t time)
 {
-    (void)vt;
-    m->pending_time[m->pending] = (uint16_t)time;
-    vb_copy(&m->pending_p[m->pending], &m->p[part], sizeof m->p[part]);
-    m->pending++;
+    n->time[n->count] = (uint16_t)time;
+    vb_copy(&n->p[n->count], p, sizeof *p);
+    n->count++;
 }
 
 /* Queue the turn's waiting frames while the tract has fewer than eight, as
  * go() did. Returns false where the Spin would still be waiting. */
 VB_COLD_CODE static bool flush(monks *m, vocal_tract *vt)
 {
-    while (m->pending_next < m->pending) {
+    while (m->pending_next < m->pending.count) {
         if (vt_full(vt))
             return false;
-        (void)vt_go(vt, &m->pending_p[m->pending_next], m->pending_time[m->pending_next]);
+        (void)vt_go(vt, &m->pending.p[m->pending_next], m->pending.time[m->pending_next]);
         m->pending_next++;
         m->frames[m->turn]++;
     }
-    m->pending = m->pending_next = 0;
+    m->pending.count = m->pending_next = 0;
     return true;
+}
+
+/* The hymn's part setup, as its start() leaves it: the part's vowel and
+ * vibrato, and nothing else sounding. Set again on every note, which in the
+ * hymn itself changes nothing. */
+VB_COLD_CODE static void hymn_voice(vt_params *p, int part)
+{
+    p->aa = 0;
+    p->vp = MONKS_VIBRATO_DEPTH;
+    p->vr = monks_vibrato_rate[part];
+    p->f1 = monks_formants[part][0];
+    p->f2 = monks_formants[part][1];
+    p->f3 = monks_formants[part][2];
+    p->f4 = monks_formants[part][3];
+    p->na = p->nf = p->fa = p->ff = 0;
+}
+
+/* PRI advance(tract), one note */
+VB_COLD_CODE void monks_hymn_note(vt_params *p, int part, unsigned note, uint32_t *rnd, monks_note *n)
+{
+    uint8_t vol = monks_volume[part];
+
+    n->count = 0;
+    n->pace = 100;
+    hymn_voice(p, part);
+    if (note) {
+        p->gp = (uint8_t)((int)(note & 0xFCu) + MONKS_SHIFT);
+        if (note & PAUSE_NOTE) {
+            p->ga = vol;
+            go(n, p, 200);
+            go(n, p, 1000);
+            p->ga = 0;
+            go(n, p, 500);
+            go(n, p, 750);
+            n->rest_from = 2;
+            return;
+        } else if (note & HALF_NOTE) {
+            p->ga = vol;
+            go(n, p, 200);
+            go(n, p, 50);
+            go(n, p, 200);
+            go(n, p, 50);
+        } else {
+            int32_t time = 200;
+
+            if (!p->ga) {
+                go(n, p, 2);
+                time = 500;
+            }
+            p->ga = vol;
+            go(n, p, time);
+            go(n, p, 1000 - time + sar((uint32_t)next_random(rnd), 27));
+        }
+    } else {
+        p->ga = 0;
+        go(n, p, 200);
+        go(n, p, 2000);
+    }
+    n->rest_from = n->count;
 }
 
 /* PRI advance(tract) */
 VB_COLD_CODE static void advance(monks *m, vocal_tract *vt, int part)
 {
-    vt_params *p = &m->p[part];
-    uint8_t vol = monks_volume[part];
     unsigned note = monks_part[part][m->at[part]++];
 
-    if (note) {
-        p->gp = (uint8_t)((int)(note & 0xFCu) + MONKS_SHIFT);
-        if (note & PAUSE_NOTE) {
-            p->ga = vol;
-            go(m, vt, part, 200);
-            go(m, vt, part, 1000);
-            p->ga = 0;
-            go(m, vt, part, 500);
-            go(m, vt, part, 750);
-        } else if (note & HALF_NOTE) {
-            p->ga = vol;
-            go(m, vt, part, 200);
-            go(m, vt, part, 50);
-            go(m, vt, part, 200);
-            go(m, vt, part, 50);
-        } else {
-            int32_t time = 200;
-
-            if (!p->ga) {
-                go(m, vt, part, 2);
-                time = 500;
-            }
-            p->ga = vol;
-            go(m, vt, part, time);
-            go(m, vt, part, 1000 - time + sar((uint32_t)next_random(m), 27));
-        }
-    } else {
-        p->ga = 0;
-        go(m, vt, part, 200);
-        go(m, vt, part, 2000);
+    (void)vt;
+    monks_hymn_note(&m->p[part], part, note, &m->rnd, &m->pending);
+    if (!note)
         m->at[part] = -1;
-    }
 }
 
 /* Seven: PRI set_formants, which scales them up for the higher parts */
@@ -145,56 +173,77 @@ VB_COLD_CODE static void seven_formants(vt_params *p, int part, unsigned f1, uns
     p->f4 = (uint8_t)(f4 / d);
 }
 
-/* Seven: PRI seven(pace), one sung "seven" */
-VB_COLD_CODE static void seven(monks *m, vocal_tract *vt, int t, unsigned pace)
+/* Seven: PRI seven(pace), one sung "seven". The pace is the note's, set on
+ * the tract before its frames are queued. */
+VB_COLD_CODE static void seven(vt_params *p, monks_note *n, int t, unsigned pace)
 {
-    vt_params *p = &m->p[t];
     unsigned hi = seven_hivol[t], lo = seven_lowvol[t];
 
-    vt_set_pace(vt, pace);
+    n->pace = (uint8_t)pace;
     seven_formants(p, t, 470, 1650, 2500, 3500);           /* s */
     p->ff = (uint8_t)(165 + (t << 3));
-    go(m, vt, t, 10);
+    go(n, p, 10);
     p->fa = (uint8_t)(hi / 3);
-    go(m, vt, t, 200);
+    go(n, p, 200);
     p->aa = (uint8_t)(hi / 2);
-    go(m, vt, t, 50);
+    go(n, p, 50);
     p->fa = 0;
-    go(m, vt, t, 50);
+    go(n, p, 50);
     p->ga = (uint8_t)hi;                                    /* e */
     seven_formants(p, t, 700, 1750, 2500, 3500);
-    go(m, vt, t, 70);
+    go(n, p, 70);
     seven_formants(p, t, 700, 1500, 2400, 3400);
-    go(m, vt, t, 150);
+    go(n, p, 150);
     seven_formants(p, t, 600, 1440, 2300, 3300);
-    go(m, vt, t, 50);
+    go(n, p, 50);
     p->ga = (uint8_t)lo;                                    /* v */
     p->aa = 0;
     p->ff = (uint8_t)(240 + (t << 2));
-    go(m, vt, t, 20);
+    go(n, p, 20);
     p->fa = (uint8_t)(hi / 4);
-    go(m, vt, t, 20);
-    go(m, vt, t, 80);
+    go(n, p, 20);
+    go(n, p, 80);
     p->fa = 0;
-    go(m, vt, t, 50);
+    go(n, p, 50);
     p->ga = (uint8_t)hi;                                    /* e */
     p->aa = (uint8_t)(hi >> 2);
     seven_formants(p, t, 500, 1440, 2300, 3300);
-    go(m, vt, t, 25);
+    go(n, p, 25);
     seven_formants(p, t, 550, 1750, 2400, 3400);
-    go(m, vt, t, 60);
-    go(m, vt, t, 50);
+    go(n, p, 60);
+    go(n, p, 50);
     seven_formants(p, t, 250, 1700, 2300, 3400);            /* n */
     p->nf = (uint8_t)(2000 / (19 - t));
     p->na = 0xFF;
-    go(m, vt, t, 60);
+    go(n, p, 60);
     p->ga = (uint8_t)hi;
-    go(m, vt, t, 150);
+    go(n, p, 150);
     p->ga = 0;
     p->aa = 0;
-    go(m, vt, t, 80);
+    go(n, p, 80);
     p->na = 0;
-    go(m, vt, t, 200);
+    go(n, p, 200);
+}
+
+/* Seven: PRI advance(tractx), one note */
+VB_COLD_CODE void monks_seven_note(vt_params *p, int part, unsigned note, monks_note *n)
+{
+    n->count = 0;
+    n->pace = 100;
+    /* Seven's start(): only vibrato is set */
+    p->vp = SEVEN_VIBRATO_DEPTH;
+    p->vr = (uint8_t)(SEVEN_VIBRATO_RATE + part * SEVEN_VIBRATO_STEP);
+    if (note) {
+        p->gp = (uint8_t)((int)(note & 0xFCu) + SEVEN_SHIFT);
+        if (note & PAUSE_NOTE) {
+            seven(p, n, part, SEVEN_PAUSE_PACE);
+            n->rest_from = n->count;
+            go(n, p, SEVEN_PAUSE_TIME);
+            return;
+        }
+        seven(p, n, part, note & HALF_NOTE ? SEVEN_HALF_PACE : SEVEN_NORMAL_PACE);
+    }
+    n->rest_from = n->count;
 }
 
 /* Seven: PRI advance(tractx) */
@@ -206,15 +255,8 @@ VB_COLD_CODE static void advance_seven(monks *m, vocal_tract *vt, int part)
         m->at[part] = -1;
         return;
     }
-    m->p[part].gp = (uint8_t)((int)(note & 0xFCu) + SEVEN_SHIFT);
-    if (note & PAUSE_NOTE) {
-        seven(m, vt, part, SEVEN_PAUSE_PACE);
-        go(m, vt, part, SEVEN_PAUSE_TIME);
-    } else if (note & HALF_NOTE) {
-        seven(m, vt, part, SEVEN_HALF_PACE);
-    } else {
-        seven(m, vt, part, SEVEN_NORMAL_PACE);
-    }
+    monks_seven_note(&m->p[part], part, note, &m->pending);
+    vt_set_pace(vt, m->pending.pace);
 }
 
 VB_COLD_CODE uint16_t monks_angle(monks_piece piece, int part)
@@ -252,7 +294,7 @@ VB_COLD_CODE void monks_start(monks *m, vocal_tract *const tract[MONKS_PARTS], m
         m->p[i].vp = MONKS_VIBRATO_DEPTH;
         m->p[i].vr = monks_vibrato_rate[i];
         m->turn = (uint8_t)i;
-        go(m, tract[i], i, 1000 + sar((uint32_t)next_random(m), 24));
+        go(&m->pending, &m->p[i], 1000 + sar((uint32_t)next_random(&m->rnd), 24));
         (void)flush(m, tract[i]);
     }
     m->turn = 0;
@@ -267,7 +309,7 @@ VB_COLD_CODE bool monks_scan(monks *m, vocal_tract *const tract[MONKS_PARTS])
     for (;;) {
         int part = m->turn;
 
-        if (m->pending) {
+        if (m->pending.count) {
             /* this part's note was blocked in go(): finish it, then move on */
             waiting = 0;
             if (!flush(m, tract[part]))

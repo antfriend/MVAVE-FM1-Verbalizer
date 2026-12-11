@@ -10,6 +10,7 @@
 #define VERBALIZER_H
 
 #include "demo_monks.h"
+#include "arrange.h"
 #include "spatializer.h"
 #include "voice.h"
 
@@ -89,11 +90,14 @@ typedef struct {
     spatializer space;
     uint16_t space_buffer[2 * VB_SPACE_SIZE];
 
-    uint8_t  demo_state;                  /* VB_DEMO_* */
+    uint8_t  demo_state;                  /* VB_DEMO_*: a demo or an arrangement */
+    uint8_t  show;                        /* VB_SHOW_*: which of the two */
     monks    demo;
+    arr_player arr;
 } verbalizer;
 
 enum { VB_DEMO_OFF, VB_DEMO_PLAYING, VB_DEMO_FADING };
+enum { VB_SHOW_DEMO, VB_SHOW_ARRANGE };
 
 /* Reset everything: knobs at 0, Trigger/Sustain/Release mode, all silent,
  * crackle off, stereo on. */
@@ -175,11 +179,22 @@ void vb_all_keys_up(verbalizer *vb);
  * itself at the end of the piece. It never changes the knobs.
  */
 void vb_demo_start(verbalizer *vb, monks_piece piece);
-void vb_demo_stop(verbalizer *vb);
+void vb_demo_stop(verbalizer *vb);   /* stops an arrangement too */
 bool vb_demo_playing(const verbalizer *vb);
 
-/* True when no key is held, every voice has finished speaking and the demo
- * is not playing. */
+/*
+ * Play an arrangement of the demos' score (arrange.h) on the four voices, on
+ * the arranger's own clock, the parts placed and echoed as `a` says. Like a
+ * demo it has the voices to itself: for now a key or a mode change stops it.
+ * Starting one stops a demo, and the other way round. Edits to
+ * vb->arr.a take effect as arr_scan() describes.
+ */
+void vb_arrange_start(verbalizer *vb, const arrangement *a);
+void vb_arrange_stop(verbalizer *vb);
+bool vb_arrange_playing(const verbalizer *vb);
+
+/* True when no key is held, every voice has finished speaking and no demo
+ * or arrangement is playing. */
 bool vb_idle(const verbalizer *vb);
 
 /*

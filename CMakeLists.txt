@@ -24,7 +24,8 @@ add_library(verbalizer_engine STATIC
   engine/spatializer.c
   engine/sp_log_table.c
   engine/demo_monks.c
-  engine/demo_monks_score.c)
+  engine/demo_monks_score.c
+  engine/arrange.c)
 target_include_directories(verbalizer_engine PUBLIC engine)
 
 # Desktop helpers: WAV output and the tract script player.

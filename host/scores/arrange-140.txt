@@ -1,0 +1,15 @@
+# The arranger, rearranged: at 140 BPM the tenor sings "seven" over the
+# others' vowels, the soprano an octave up, phrases 1 2 1 4, short fermatas.
+piece hymn
+tempo 140
+sing tenor seven
+transpose soprano 12
+level soprano 160
+chain 1 2 1 4
+fermata 1 0
+arrange
+# the alto drops out for the second phrase
+wait 6200
+mute alto on
+wait 6200
+mute alto off

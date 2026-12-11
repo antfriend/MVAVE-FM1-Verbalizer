@@ -208,13 +208,12 @@ VB_COLD_CODE static void demo_tracts(verbalizer *vb, vocal_tract *tract[VB_VOICE
         tract[i] = &vb->voice[i].vt;
 }
 
-VB_COLD_CODE void vb_demo_start(verbalizer *vb, monks_piece piece)
+/* Forget the keys and let each voice glide from where it is into the
+ * show's first frame, which starts silent: no click. */
+VB_COLD_CODE static void show_start(verbalizer *vb, uint8_t show)
 {
-    vocal_tract *tract[VB_VOICES];
     int i;
 
-    /* Forget the keys and let each voice glide from where it is into the
-     * demo's first frame, which starts silent: no click. */
     vb->formants_fade_pending = 0;
     vb_fill(vb->key_state, SILENCE, sizeof vb->key_state);
     vb_fill(vb->key_pedalled, 0, sizeof vb->key_pedalled);
@@ -222,14 +221,54 @@ VB_COLD_CODE void vb_demo_start(verbalizer *vb, monks_piece piece)
         vt_cut(&vb->voice[i].vt);
         vb->voice_key[i] = NO_KEY;
         vb->voice_quiet[i] = false;
-        /* the demo's placement; the spatializer glides there */
-        vb->space.angle[i] = monks_angle(piece, i);
         vb->space.depth[i] = 0;
     }
+    vb->show = show;
+    vb->demo_state = VB_DEMO_PLAYING;
+}
+
+VB_COLD_CODE void vb_demo_start(verbalizer *vb, monks_piece piece)
+{
+    vocal_tract *tract[VB_VOICES];
+    int i;
+
+    show_start(vb, VB_SHOW_DEMO);
+    /* the demo's placement; the spatializer glides there */
+    for (i = 0; i < VB_VOICES; i++)
+        vb->space.angle[i] = monks_angle(piece, i);
     vb->space.knobs = MONKS_KNOBS;
     demo_tracts(vb, tract);
     monks_start(&vb->demo, tract, piece);
-    vb->demo_state = VB_DEMO_PLAYING;
+}
+
+/* The arrangement's placement and echo, which may change as it plays. */
+VB_COLD_CODE static void arrange_space(verbalizer *vb)
+{
+    int i;
+
+    for (i = 0; i < VB_VOICES; i++)
+        vb->space.angle[i] = vb->arr.a.part[i].angle;
+    vb->space.knobs = vb->arr.a.knobs;
+}
+
+VB_COLD_CODE void vb_arrange_start(verbalizer *vb, const arrangement *a)
+{
+    vocal_tract *tract[VB_VOICES];
+
+    show_start(vb, VB_SHOW_ARRANGE);
+    demo_tracts(vb, tract);
+    arr_start(&vb->arr, a, tract);
+    arrange_space(vb);
+}
+
+VB_COLD_CODE void vb_arrange_stop(verbalizer *vb)
+{
+    vb_demo_stop(vb);
+}
+
+VB_COLD_CODE bool vb_arrange_playing(const verbalizer *vb)
+{
+    return vb->demo_state == VB_DEMO_PLAYING && vb->show == VB_SHOW_ARRANGE;
 }
 
 VB_COLD_CODE static void demo_resume(verbalizer *vb)
@@ -259,7 +298,7 @@ VB_COLD_CODE void vb_demo_stop(verbalizer *vb)
 
 VB_COLD_CODE bool vb_demo_playing(const verbalizer *vb)
 {
-    return vb->demo_state == VB_DEMO_PLAYING;
+    return vb->demo_state == VB_DEMO_PLAYING && vb->show == VB_SHOW_DEMO;
 }
 
 /* While the demo plays it has the voices and the spatializer to itself; keys
@@ -270,8 +309,16 @@ VB_COLD_CODE static bool scan_demo(verbalizer *vb)
     int i;
 
     if (vb->demo_state == VB_DEMO_PLAYING) {
+        bool more;
+
         demo_tracts(vb, tract);
-        if (!monks_scan(&vb->demo, tract))
+        if (vb->show == VB_SHOW_ARRANGE) {
+            more = arr_scan(&vb->arr, tract, VB_SCAN_SAMPLES);
+            arrange_space(vb);
+        } else {
+            more = monks_scan(&vb->demo, tract);
+        }
+        if (!more)
             vb_demo_stop(vb);
     }
     if (vb->demo_state == VB_DEMO_FADING) {
@@ -646,7 +693,8 @@ VB_CODE void vb_render_stereo(verbalizer *vb, int32_t *left, int32_t *right, siz
             }
             /* The demo's Spin loop went on the moment a blocked go() found
              * room; do the same, rather than wait for the next scan. */
-            if (vb->demo_state == VB_DEMO_PLAYING && vb->demo.pending)
+            if (vb->demo_state == VB_DEMO_PLAYING && vb->show == VB_SHOW_DEMO &&
+                vb->demo.pending.count)
                 demo_resume(vb);
             if (!vb->stereo) {
                 left[i] = right[i] = soft_clip(sum);

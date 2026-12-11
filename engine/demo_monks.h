@@ -67,7 +67,39 @@ extern const uint8_t seven_hivol[MONKS_PARTS];
 extern const uint8_t seven_lowvol[MONKS_PARTS];
 extern const uint16_t seven_angle[MONKS_PARTS];
 
+/* For the arranger (engine/arrange.h); tools/monks_ref.py checks these. */
+#define MONKS_MAX_NOTES      35     /* the longest part's score bytes, its closing 0 too */
+#define MONKS_TICKS_PER_BEAT 24
+#define MONKS_BEAT_STEPS     1000   /* a plain hymn note, 700 us steps */
+#define SEVEN_BEAT_STEPS     1375   /* one "seven" at pace 100 */
+
+/* Where each note started when the Propeller played the piece (each score
+ * byte, the closing 0 too): ticks at the piece's own tempo, [piece][part]. */
+extern const uint16_t monks_onset[2][MONKS_PARTS][MONKS_MAX_NOTES];
+
 #define MONKS_NOTE_FRAMES    19     /* the most go() calls one advance() makes */
+
+/* One note's frames, as a demo shapes it: what its go() calls queue. Times
+ * are in 700 us steps before the pace; frames from `rest_from` on are the
+ * silence after a held note (count if there is none). */
+typedef struct {
+    vt_params p[MONKS_NOTE_FRAMES];
+    uint16_t  time[MONKS_NOTE_FRAMES];
+    uint8_t   count, rest_from;
+    uint8_t   pace;                  /* percent: Seven's set_pace for this note */
+} monks_note;
+
+/*
+ * Shape one note of a part, from its score byte (monks_part[part][i]), into
+ * `out`. `p` is the part's running parameters, which the note changes, as
+ * the Spin's vt[] did. The hymn's notes are its vowels; `rnd` is the Spin's
+ * random variable, which a normal note draws on. Seven's are the word
+ * "seven". A 0 byte (the end) gives the hymn's closing fade, and nothing
+ * for Seven. Each sets the part's own vowel or vibrato too, so a part can
+ * change from one to the other; the demos never do, and sound as before.
+ */
+void monks_hymn_note(vt_params *p, int part, unsigned note, uint32_t *rnd, monks_note *out);
+void monks_seven_note(vt_params *p, int part, unsigned note, monks_note *out);
 
 typedef struct {
     uint8_t   piece;                 /* monks_piece */
@@ -76,9 +108,8 @@ typedef struct {
     uint32_t  rnd;                   /* the Spin's rnd variable */
     uint8_t   turn;                  /* the part being advanced, or next to be */
     /* the frames of the turn's note not yet queued: the Spin blocked in go() */
-    uint8_t   pending, pending_next;
-    uint16_t  pending_time[MONKS_NOTE_FRAMES];
-    vt_params pending_p[MONKS_NOTE_FRAMES];
+    monks_note pending;
+    uint8_t   pending_next;
     uint32_t  frames[MONKS_PARTS];   /* frames queued per part so far */
 } monks;
 
@@ -98,7 +129,7 @@ bool monks_scan(monks *m, vocal_tract *const tract[MONKS_PARTS]);
 /* True while a go() is blocked on a tract that is still full. */
 VB_INLINE bool monks_blocked(const monks *m, vocal_tract *const tract[MONKS_PARTS])
 {
-    return m->pending && vt_full(tract[m->turn]);
+    return m->pending.count && vt_full(tract[m->turn]);
 }
 
 /* The Spin's ?var (random forward), exposed for the tests. */

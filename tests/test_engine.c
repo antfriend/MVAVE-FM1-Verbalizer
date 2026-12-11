@@ -1232,7 +1232,7 @@ static long monks_play(const char *dir, const char *name, monks_piece piece, int
      * instrument. Every frame must match the golden list. A part may run dry
      * only where the Spin's loop let it, while waiting on another part. */
     for (sample = 0; sample < 100L * VT_SAMPLE_RATE && end < 0; sample++) {
-        if (m.pending && !monks_blocked(&m, tract))
+        if (m.pending.count && !monks_blocked(&m, tract))
             (void)monks_scan(&m, tract);     /* as the instrument: at once */
         if (sample % 40 == 0) {
             if (!monks_scan(&m, tract) && end < 0)
@@ -1251,6 +1251,81 @@ static long monks_play(const char *dir, const char *name, monks_piece piece, int
     CHECK(underruns == 0);
     CHECK((int)(seen[0] + seen[1] + seen[2] + seen[3]) == golden_count);
     return end;
+}
+
+/* Where each note started: tools/monks_ref.py models the Spin loop's timing
+ * (tests/golden/onsets.txt) and the arranger's ORIGINAL stagger plays from
+ * the same numbers (monks_onset). Play the C demo, note the sample at which
+ * each frame starts, and check every note against the model to within one
+ * of the arranger's ticks, and the table against the model exactly. */
+static void monks_onsets(const char *dir, monks_piece piece)
+{
+    static long frame_start[MONKS_PARTS][700];
+    static vocal_tract vt[MONKS_PARTS];
+    vocal_tract *tract[MONKS_PARTS];
+    monks m;
+    char path[1024], line[256];
+    FILE *f;
+    long sample, worst = 0;
+    unsigned beat = piece == MONKS_SEVEN ? SEVEN_BEAT_STEPS : MONKS_BEAT_STEPS;
+    long tick = (long)beat * 14 / MONKS_TICKS_PER_BEAT;   /* samples: 14 to the step */
+    int i, notes = 0, late = 0, table = 0;
+    uint32_t started[MONKS_PARTS] = { 0 };
+
+    for (i = 0; i < MONKS_PARTS; i++) {
+        vt_init(&vt[i]);
+        tract[i] = &vt[i];
+    }
+    monks_start(&m, tract, piece);
+    for (sample = 0; sample < 100L * VT_SAMPLE_RATE; sample++) {
+        bool playing = true;
+
+        if (m.pending.count && !monks_blocked(&m, tract))
+            (void)monks_scan(&m, tract);
+        if (sample % 40 == 0)
+            playing = monks_scan(&m, tract);
+        for (i = 0; i < MONKS_PARTS; i++) {
+            uint32_t now = m.frames[i] - (vt[i].count ? vt[i].count - 1u : 0u);
+
+            while (started[i] < now && started[i] < 700)
+                frame_start[i][started[i]++] = sample;
+            (void)vt_tick(&vt[i]);
+        }
+        if (!playing)
+            break;
+    }
+
+    snprintf(path, sizeof path, "%s/onsets.txt", dir);
+    f = fopen(path, "r");
+    CHECK(f != NULL);
+    if (!f)
+        return;
+    while (fgets(line, sizeof line, f)) {
+        unsigned p, part, note, frame, steps, ticks;
+        long expect, error;
+
+        if (line[0] == '#' ||
+            sscanf(line, "%u %u %u %u %u %u", &p, &part, &note, &frame, &steps, &ticks) != 6 ||
+            p != (unsigned)piece || part >= MONKS_PARTS || note >= MONKS_MAX_NOTES)
+            continue;
+        if (monks_onset[p][part][note] != ticks)
+            table++;
+        if (frame >= started[part])
+            continue;   /* Seven's closing note has no frame */
+        expect = (long)steps * 14;
+        error = labs(frame_start[part][frame] - expect);
+        if (error > worst)
+            worst = error;
+        if (error > tick)
+            late++;
+        notes++;
+    }
+    fclose(f);
+    CHECK(notes > 120);
+    CHECK(late == 0);
+    CHECK(table == 0);
+    printf("  onsets %-6s %d notes, worst %.1f ms from the model\n",
+           piece == MONKS_SEVEN ? "seven" : "hymn", notes, worst * 1000.0 / VT_SAMPLE_RATE);
 }
 
 static void test_monks(const char *dir)
@@ -1346,6 +1421,361 @@ static void test_instrument_monks(void)
     vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
     CHECK(vb_idle(&vb));
     CHECK(memcmp(pots, vb.pot, sizeof pots) == 0);
+}
+
+/* ---- the arranger ---------------------------------------------------- */
+
+#define ARR_MAX_EVENTS 160
+
+typedef struct {
+    arr_player   pl;
+    vocal_tract  vt[ARR_PARTS];
+    vocal_tract *t[ARR_PARTS];
+    uint32_t     sample;                      /* tract samples so far */
+    uint32_t     onset[ARR_PARTS][ARR_MAX_EVENTS];  /* clock when each note was reached */
+    uint32_t     left[ARR_PARTS];             /* frames left of the last note then */
+    int32_t      peak[ARR_PARTS];             /* largest output since the last reset */
+    uint32_t     ended;                       /* sample at which arr_scan said done */
+} arr_rig;
+
+static void rig_start(arr_rig *r, const arrangement *a)
+{
+    int i;
+
+    memset(r, 0, sizeof *r);
+    for (i = 0; i < ARR_PARTS; i++) {
+        vt_init(&r->vt[i]);
+        vt_advance_noise(&r->vt[i], (unsigned)i * 1000u);
+        r->t[i] = &r->vt[i];
+    }
+    arr_start(&r->pl, a, r->t);
+}
+
+/* One scan and its 40 samples. Returns what arr_scan returned. */
+static bool rig_scan(arr_rig *r)
+{
+    uint32_t before[ARR_PARTS], queued[ARR_PARTS];
+    bool more;
+    int i, s;
+
+    for (i = 0; i < ARR_PARTS; i++) {
+        before[i] = r->pl.notes[i];
+        queued[i] = vt_queued(&r->vt[i]);
+    }
+    more = arr_scan(&r->pl, r->t, VB_SCAN_SAMPLES);
+    for (i = 0; i < ARR_PARTS; i++) {
+        uint32_t n;
+
+        for (n = before[i]; n < r->pl.notes[i] && n < ARR_MAX_EVENTS; n++)
+            r->onset[i][n] = r->pl.clock;
+        if (r->pl.notes[i] != before[i] && queued[i] > r->left[i])
+            r->left[i] = queued[i];
+    }
+    for (s = 0; s < VB_SCAN_SAMPLES; s++) {
+        for (i = 0; i < ARR_PARTS; i++) {
+            int32_t x = vt_tick(&r->vt[i]);
+
+            if (x < 0)
+                x = -x;
+            if (x > r->peak[i])
+                r->peak[i] = x;
+        }
+    }
+    r->sample += VB_SCAN_SAMPLES;
+    if (!more && !r->ended)
+        r->ended = r->sample;
+    return more;
+}
+
+/* Run until the arrangement ends or `seconds` pass. */
+static void rig_run(arr_rig *r, unsigned seconds)
+{
+    uint32_t stop = r->sample + seconds * VT_SAMPLE_RATE;
+
+    while (r->sample < stop && rig_scan(r))
+        ;
+}
+
+/* Where the grid puts a part's notes, worked out here from the score on its
+ * own: half-beats to the phrase, every phrase as long as its longest part. */
+static unsigned arr_expect(const arrangement *a, int part, uint32_t *tick)
+{
+    unsigned first[ARR_PARTS][ARR_PHRASES + 1], len[ARR_PHRASES] = { 0 };
+    unsigned p, j, s, n = 0, at = 0;
+
+    for (p = 0; p < ARR_PARTS; p++) {
+        const uint8_t *x = monks_part[p];
+        unsigned i = 0, half = 0;
+
+        for (j = 0; j < ARR_PHRASES; j++) {
+            unsigned t = 0;
+
+            first[p][j] = i;
+            while (x[i] && half < 16 * (j + 1)) {
+                half += (x[i] & 2) ? 1 : 2;
+                t += (x[i] & 1) ? 24u * (a->fermata_hold + a->fermata_rest)
+                                : (x[i] & 2) ? 12u : 24u;
+                i++;
+            }
+            CHECK(half == 16 * (j + 1));     /* every phrase is eight beats */
+            if (t > len[j])
+                len[j] = t;
+        }
+        first[p][ARR_PHRASES] = i;
+        CHECK(monks_part[p][i] == 0);
+    }
+    for (s = 0; s < a->chain_length; s++) {
+        unsigned ph = a->chain[s], i, t = at;
+
+        for (i = first[part][ph]; i < first[part][ph + 1] && n < ARR_MAX_EVENTS; i++) {
+            uint8_t x = monks_part[part][i];
+
+            tick[n++] = t;
+            t += (x & 1) ? 24u * (a->fermata_hold + a->fermata_rest) : (x & 2) ? 12u : 24u;
+        }
+        at += len[ph];
+    }
+    return n;
+}
+
+static void arr_check_grid(const arrangement *a, const char *label)
+{
+    static arr_rig r;
+    static uint32_t tick[ARR_MAX_EVENTS];
+    uint32_t total = 0, worst = 0;
+    int part, bad = 0;
+    unsigned n = 0, i, notes = 0;
+
+    rig_start(&r, a);
+    rig_run(&r, 300);
+    for (i = 0; i < ARR_PHRASES; i++)
+        CHECK(r.pl.phrase_ticks[i] == 24u * (7 + a->fermata_hold + a->fermata_rest));
+    for (i = 0; i < a->chain_length; i++)
+        total += r.pl.phrase_ticks[a->chain[i]];
+    for (part = 0; part < ARR_PARTS; part++) {
+        n = arr_expect(a, part, tick);
+        CHECK(r.pl.notes[part] == n);
+        for (i = 0; i < n; i++) {
+            /* reached at the first scan on or after its tick */
+            if (r.onset[part][i] != tick[i])
+                bad++;
+        }
+        notes += n;
+        if (r.left[part] > worst)
+            worst = r.left[part];
+        CHECK(r.pl.v[part].done);
+    }
+    CHECK(bad == 0);
+    /* each note ends where the next begins: no more than the frame in
+     * progress is left when the next one starts */
+    CHECK(worst <= 1);
+    /* it ends after its last tick and the closing fade */
+    {
+        uint32_t end = total * 50000u / a->tempo;
+
+        CHECK(r.ended >= end && r.ended <= end + 3000u + VB_SCAN_SAMPLES);
+        printf("  arrange %-9s %3u BPM  %u notes on their ticks, ends %.2f s\n",
+               label, (unsigned)a->tempo, notes, r.ended / (double)VT_SAMPLE_RATE);
+    }
+}
+
+static void test_arrange(void)
+{
+    static arrangement a;
+    static arr_rig r;
+    static uint32_t tick[ARR_MAX_EVENTS];
+    int i;
+    unsigned n;
+
+    /* the default: the piece as written, at its own tempo */
+    arr_default(&a, MONKS_HYMN);
+    CHECK(a.tempo == 86 && arr_native_tempo(MONKS_SEVEN) == 62);
+    CHECK(a.chain_length == 4 && a.loop_end == ARR_NO_LOOP);
+    CHECK(a.fermata_hold == 1 && a.fermata_rest == 1);
+    for (i = 0; i < ARR_PARTS; i++)
+        CHECK(a.part[i].sings == ARR_VOWEL && a.part[i].level == 255 &&
+              a.part[i].angle == monks_angle(MONKS_HYMN, i));
+    arr_check_grid(&a, "hymn");
+    a.tempo = 140;
+    arr_check_grid(&a, "hymn");
+    a.tempo = 300;
+    arr_check_grid(&a, "hymn");
+    a.tempo = 20;
+    a.fermata_hold = 3;
+    a.fermata_rest = 0;
+    arr_check_grid(&a, "hymn");
+
+    arr_default(&a, MONKS_SEVEN);
+    arr_check_grid(&a, "seven");
+    a.tempo = 160;
+    a.chain[0] = 3;
+    a.chain[1] = 3;
+    a.chain[2] = 0;
+    a.chain_length = 3;
+    arr_check_grid(&a, "chain");
+
+    /* the clock: 24 ticks to the beat, a tempo change taking hold at once */
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 120;
+    rig_start(&r, &a);
+    while (r.sample < 5 * VT_SAMPLE_RATE)
+        rig_scan(&r);
+    CHECK(r.pl.clock == 5u * 120 * 24 / 60);
+    r.pl.a.tempo = 60;
+    while (r.sample < 10 * VT_SAMPLE_RATE)
+        rig_scan(&r);
+    CHECK(r.pl.clock == 5u * 120 * 24 / 60 + 5u * 60 * 24 / 60);
+    /* the notes stay on their ticks through the change */
+    for (i = 0; i < ARR_PARTS; i++) {
+        unsigned k;
+
+        n = arr_expect(&a, i, tick);
+        for (k = 0; k < r.pl.notes[i]; k++)
+            CHECK(r.onset[i][k] == tick[k]);
+    }
+
+    /* mute: the part falls silent but keeps its place; solo silences the rest */
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 120;
+    rig_start(&r, &a);
+    rig_run(&r, 3);
+    CHECK(r.peak[2] > 1000000);
+    r.pl.a.part[2].mute = 1;
+    rig_run(&r, 1);
+    for (i = 0; i < ARR_PARTS; i++)
+        r.peak[i] = 0;
+    rig_run(&r, 3);
+    CHECK(r.peak[2] < 100000 && r.peak[1] > 1000000);
+    CHECK(r.pl.notes[2] >= r.pl.notes[1] - 2);
+    r.pl.a.part[2].mute = 0;
+    r.pl.a.part[0].solo = 1;
+    rig_run(&r, 1);
+    for (i = 0; i < ARR_PARTS; i++)
+        r.peak[i] = 0;
+    rig_run(&r, 3);
+    CHECK(r.peak[0] > 1000000);
+    CHECK(r.peak[1] < 100000 && r.peak[2] < 100000 && r.peak[3] < 100000);
+    r.pl.a.part[0].solo = 0;
+    rig_run(&r, 2);
+    for (i = 0; i < ARR_PARTS; i++)
+        r.peak[i] = 0;
+    rig_run(&r, 2);
+    for (i = 0; i < ARR_PARTS; i++)
+        CHECK(r.peak[i] > 1000000);    /* all back, on the beat */
+    for (i = 0; i < ARR_PARTS; i++) {
+        unsigned k;
+
+        n = arr_expect(&a, i, tick);
+        for (k = 0; k < r.pl.notes[i]; k++)
+            CHECK(r.onset[i][k] == tick[k]);
+    }
+
+    /* level 0 is silent; transpose moves the pitch by four units a semitone */
+    arr_default(&a, MONKS_HYMN);
+    a.part[1].level = 0;
+    a.part[3].transpose = 12;
+    rig_start(&r, &a);
+    rig_run(&r, 2);
+    CHECK(r.peak[1] < 100000 && r.peak[3] > 1000000);
+    CHECK(r.vt[3].queue[r.vt[3].head].par[2] == (uint8_t)(r.pl.v[3].p.gp + 48));
+
+    /* CANON: each part enters two beats after the one below */
+    arr_default(&a, MONKS_SEVEN);
+    a.stagger = ARR_STAGGER_CANON;
+    a.canon_beats = 2;
+    rig_start(&r, &a);
+    rig_run(&r, 300);
+    for (i = 0; i < ARR_PARTS; i++) {
+        unsigned k;
+
+        n = arr_expect(&a, i, tick);
+        CHECK(r.pl.notes[i] == n);
+        for (k = 0; k < n; k++)
+            CHECK(r.onset[i][k] == tick[k] + (uint32_t)i * 48u);
+    }
+
+    /* ORIGINAL: every note where the Propeller sang it */
+    for (i = 0; i < 2; i++) {
+        monks_piece piece = i ? MONKS_SEVEN : MONKS_HYMN;
+        int part, bad = 0;
+
+        arr_default(&a, piece);
+        a.stagger = ARR_STAGGER_ORIGINAL;
+        rig_start(&r, &a);
+        rig_run(&r, 300);
+        for (part = 0; part < ARR_PARTS; part++) {
+            unsigned k;
+
+            for (k = 0; monks_part[part][k]; k++) {
+                if (r.onset[part][k] != monks_onset[piece][part][k])
+                    bad++;
+            }
+            CHECK(r.pl.notes[part] == k);
+        }
+        CHECK(bad == 0);
+        printf("  arrange original %-5s ends %.2f s\n", i ? "seven" : "hymn",
+               r.ended / (double)VT_SAMPLE_RATE);
+    }
+
+    /* a loop goes on until it is stopped */
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 200;
+    a.loop_start = 1;
+    a.loop_end = 2;
+    rig_start(&r, &a);
+    rig_run(&r, 60);
+    CHECK(!r.ended && r.pl.v[0].slot >= 1 && r.pl.v[0].slot <= 2);
+    CHECK(r.pl.notes[0] > 60);
+}
+
+static void test_instrument_arrange(void)
+{
+    static verbalizer vb;
+    static int32_t left[VB_SAMPLE_RATE], right[VB_SAMPLE_RATE];
+    static arrangement a;
+    int i, seconds;
+
+    vb_init(&vb);
+    arr_default(&a, MONKS_SEVEN);
+    a.tempo = 180;
+    a.part[0].angle = 0x8000;
+    a.knobs = 0;
+    vb_arrange_start(&vb, &a);
+    CHECK(vb_arrange_playing(&vb) && !vb_demo_playing(&vb) && !vb_idle(&vb));
+    CHECK(vb.space.angle[0] == 0x8000 && vb.space.knobs == 0);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(channel_energy(left, VB_SAMPLE_RATE) > 0);
+
+    /* its placement follows edits while it plays */
+    vb.arr.a.part[3].angle = 0x1234;
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb.space.angle[3] == 0x1234);
+
+    /* a demo replaces it, and it replaces a demo */
+    vb_demo_start(&vb, MONKS_HYMN);
+    CHECK(vb_demo_playing(&vb) && !vb_arrange_playing(&vb));
+    vb_arrange_start(&vb, &a);
+    CHECK(!vb_demo_playing(&vb) && vb_arrange_playing(&vb));
+
+    /* a key stops it */
+    CHECK(vb_note_on(&vb, 60));
+    CHECK(!vb_arrange_playing(&vb));
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb.demo_state == VB_DEMO_OFF);
+    vb_note_off(&vb, 60);
+    for (seconds = 0; seconds < 10 && !vb_idle(&vb); seconds++)
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(vb_idle(&vb));
+
+    /* and it ends by itself: 4 phrases of 9 beats at 180 BPM is 12 s */
+    vb_arrange_start(&vb, &a);
+    for (seconds = 0; seconds < 30 && vb_arrange_playing(&vb); seconds++)
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(seconds == 13);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb_idle(&vb));
+    for (i = 0; i < VB_VOICES; i++)
+        CHECK(vb.voice[i].vt.attenuation == 0);
 }
 
 static void test_instrument_determinism(void)
@@ -1466,7 +1896,11 @@ int main(int argc, char **argv)
     test_fm1_output();
     test_instrument_determinism();
     test_monks(argv[1]);
+    monks_onsets(argv[1], MONKS_HYMN);
+    monks_onsets(argv[1], MONKS_SEVEN);
     test_instrument_monks();
+    test_arrange();
+    test_instrument_arrange();
 
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

@@ -9,10 +9,14 @@ and the same hymn sung on the word "seven" (reference/seven/SingingDemoSeven.spi
 
 Writes:
   engine/demo_monks_score.c    the four parts' note bytes and both demos'
-                               settings, for engine/demo_monks.c
+                               settings, for engine/demo_monks.c, and where
+                               each note started on the Propeller, for the
+                               arranger's ORIGINAL stagger (engine/arrange.c)
   tests/golden/monks.txt       every frame each part queues with go(), in
   tests/golden/seven.txt       order, for each demo: the golden lists
                                test_engine checks the C scheduler against
+  tests/golden/onsets.txt      where each note's first frame started, which
+                               test_engine checks against the C demo playing
 
 The C scheduler and this model are written separately: this one follows the
 Spin code (advance(), set(), go(), ?rnd), and runs Seven's seven() routine by
@@ -31,6 +35,16 @@ SEVEN_SPIN = os.path.join(ROOT, "reference", "seven", "SingingDemoSeven.spin")
 SCORE_C = os.path.join(ROOT, "engine", "demo_monks_score.c")
 GOLDEN = os.path.join(ROOT, "tests", "golden", "monks.txt")
 SEVEN_GOLDEN = os.path.join(ROOT, "tests", "golden", "seven.txt")
+ONSETS_GOLDEN = os.path.join(ROOT, "tests", "golden", "onsets.txt")
+
+# The arranger's grid: ticks to the beat, and each piece's beat in 700 us
+# steps, the length of a plain note (the hymn's 200 + 800; one "seven" at
+# pace 100, which main() checks against the Spin).
+TICKS_PER_BEAT = 24
+BEAT_STEPS = {"hymn": 1000, "seven": 1375}
+# The Spin's go() waited while its tract held this many frames.
+QUEUE_LIMIT = 8
+MAX_NOTES = 0  # the longest part, its closing 0 too: set by main()
 
 PARAMS = ["aa", "ga", "gp", "vp", "vr", "f1", "f2", "f3", "f4", "na", "nf", "fa", "ff"]
 
@@ -202,8 +216,11 @@ def run_seven(d, s7):
         vt[t][PARAMS.index("vp")] = s7["vp"]
         vt[t][PARAMS.index("vr")] = s7["vr_base"] + (t << s7["vr_shift"])
 
+    order, firsts = [], [[] for _ in range(4)]
+
     def go(t, time):
         frames[t].append((max(time * 100 // pace[t], 2), list(vt[t])))
+        order.append(t)
 
     def seven(t, p):
         env = {"tract": t, "hivol": s7["hivol"], "lowvol": s7["lowvol"]}
@@ -235,6 +252,7 @@ def run_seven(d, s7):
                 continue
             note = d["parts"][t][state[t]]
             state[t] += 1
+            firsts[t].append(len(frames[t]))
             if note:
                 vt[t][gp] = ((note & 0xFC) + s7["shift"]) & 0xFF
                 if note & 1:
@@ -246,7 +264,7 @@ def run_seven(d, s7):
                     seven(t, s7["normal_pace"])
             else:
                 state[t] = -1
-    return frames
+    return frames, order, firsts
 
 
 def rnd_forward(x):
@@ -279,8 +297,11 @@ def run(d):
         rnd = rnd_forward(rnd)
         return rnd
 
+    order, firsts = [], [[] for _ in range(4)]
+
     def go(t, time):
         frames[t].append((time, list(vt[t])))
+        order.append(t)
 
     for i in range(4):
         f1, f2, f3, f4 = d["formants"][i]
@@ -299,6 +320,7 @@ def run(d):
             vol = d["volumes"][t]
             note = d["parts"][t][state[t]]
             state[t] += 1
+            firsts[t].append(len(frames[t]))
             if note:
                 vt[t][gp] = ((note & 0xFC) + d["shift"]) & 0xFF
                 if note & 1:
@@ -321,10 +343,46 @@ def run(d):
                 vt[t][ga] = 0
                 go(t, 200); go(t, 2000)
                 state[t] = -1
-    return frames
+    return frames, order, firsts
 
 
-def score_c(d, s7):
+def onsets(frames, order, firsts):
+    """When each note started on the Propeller, in 700 us steps from the
+    start: the Spin loop queues frames in `order`, waiting in go() while the
+    tract holds QUEUE_LIMIT frames; each tract plays its frames one after
+    another and waits, silent, when it runs dry. A note starts with its
+    first frame; a note with none (Seven's end) where the part's last frame
+    ends. Returns [part][note] -> (first frame index, start in steps)."""
+    now = 0
+    ends = [[] for _ in range(4)]     # end times of the frames each tract holds
+    last = [0] * 4
+    start = [[] for _ in range(4)]
+    taken = [0] * 4
+    for t in order:
+        ends[t] = [e for e in ends[t] if e > now]
+        while len(ends[t]) >= QUEUE_LIMIT:
+            now = ends[t][0]
+            ends[t] = [e for e in ends[t] if e > now]
+        time = frames[t][taken[t]][0]
+        taken[t] += 1
+        begin = max(now, last[t])
+        last[t] = begin + time
+        ends[t].append(last[t])
+        start[t].append(begin)
+    out = []
+    for t in range(4):
+        notes = []
+        for i in firsts[t]:
+            notes.append((i, start[t][i] if i < len(start[t]) else last[t]))
+        out.append(notes)
+    return out
+
+
+def ticks(steps, piece):
+    return (steps * TICKS_PER_BEAT * 2 + BEAT_STEPS[piece]) // (2 * BEAT_STEPS[piece])
+
+
+def score_c(d, s7, starts):
     out = []
     w = out.append
     w("/*")
@@ -358,6 +416,37 @@ def score_c(d, s7):
     w("const uint8_t seven_hivol[MONKS_PARTS] VB_DATA = { %s };" % ", ".join(str(v) for v in s7["hivol"]))
     w("const uint8_t seven_lowvol[MONKS_PARTS] VB_DATA = { %s };" % ", ".join(str(v) for v in s7["lowvol"]))
     w("const uint16_t seven_angle[MONKS_PARTS] VB_DATA = { %s };" % ", ".join("0x%04X" % v for v in s7["angles"]))
+    w("")
+    w("/* Where each note (each score byte, the closing 0 too) started when the")
+    w(" * Propeller played the piece: in ticks, %d to the beat, at the piece's own" % TICKS_PER_BEAT)
+    w(" * tempo, from a model of the Spin loop waiting on full tracts. The")
+    w(" * arranger's ORIGINAL stagger plays the notes here. */")
+    w("const uint16_t monks_onset[2][MONKS_PARTS][MONKS_MAX_NOTES] VB_DATA = {")
+    for piece in ("hymn", "seven"):
+        w("    {")
+        for t in range(4):
+            row = [ticks(s, piece) for _, s in starts[piece][t]]
+            row += [row[-1]] * (MAX_NOTES - len(row))
+            w("        {")
+            for i in range(0, len(row), 12):
+                w("            " + ", ".join("%4d" % v for v in row[i : i + 12]) + ",")
+            w("        },")
+        w("    },")
+    w("};")
+    return "\n".join(out) + "\n"
+
+
+def onsets_golden(starts):
+    out = ["# GENERATED by tools/monks_ref.py from the two Spin files.",
+           "# Where each note's first frame started when the Propeller played it,",
+           "# from a model of the Spin loop (see onsets()): the piece (0 hymn,",
+           "# 1 seven), part, note (score byte), first frame index, start in",
+           "# 700 us steps, and the same in the arranger's ticks.",
+           "# piece part note frame steps ticks"]
+    for n, piece in enumerate(("hymn", "seven")):
+        for t in range(4):
+            for k, (i, s) in enumerate(starts[piece][t]):
+                out.append("%d %d %d %d %d %d" % (n, t, k, i, s, ticks(s, piece)))
     return "\n".join(out) + "\n"
 
 
@@ -373,7 +462,9 @@ def golden(source, frames):
 
 
 def header_constants(d, s7):
-    return {"MONKS_SHIFT": d["shift"], "MONKS_VIBRATO_DEPTH": d["vp"],
+    return {"MONKS_MAX_NOTES": MAX_NOTES, "MONKS_BEAT_STEPS": BEAT_STEPS["hymn"],
+            "SEVEN_BEAT_STEPS": BEAT_STEPS["seven"], "MONKS_TICKS_PER_BEAT": TICKS_PER_BEAT,
+            "MONKS_SHIFT": d["shift"], "MONKS_VIBRATO_DEPTH": d["vp"],
             "MONKS_ATTENUATION": d["attenuation"], "MONKS_KNOBS": d["knobs"],
             "MONKS_ANGLE_STEP": d["angle_step"], "MONKS_BUFFER": d["buffer_size"],
             "SEVEN_SHIFT": s7["shift"], "SEVEN_VIBRATO_DEPTH": s7["vp"],
@@ -388,11 +479,20 @@ def main():
     args = ap.parse_args()
     d = parse(read_spin())
     s7 = parse_seven(read_spin(SEVEN_SPIN), d)
-    frames = run(d)
-    frames7 = run_seven(d, s7)
-    files = {SCORE_C: score_c(d, s7),
+    global MAX_NOTES
+    MAX_NOTES = max(len(p) for p in d["parts"])
+    frames, order, firsts = run(d)
+    frames7, order7, firsts7 = run_seven(d, s7)
+    # A plain note of Seven, at pace 100, is its beat.
+    plain = d["parts"][0].index(next(b for b in d["parts"][0] if b and not b & 3))
+    i = firsts7[0][plain]
+    if sum(t for t, _ in frames7[0][i : firsts7[0][plain + 1]]) != BEAT_STEPS["seven"]:
+        sys.exit("BEAT_STEPS['seven'] does not match one 'seven' at pace 100")
+    starts = {"hymn": onsets(frames, order, firsts), "seven": onsets(frames7, order7, firsts7)}
+    files = {SCORE_C: score_c(d, s7, starts),
              GOLDEN: golden("reference/monks/SingingDemo.spin", frames),
-             SEVEN_GOLDEN: golden("reference/seven/SingingDemoSeven.spin", frames7)}
+             SEVEN_GOLDEN: golden("reference/seven/SingingDemoSeven.spin", frames7),
+             ONSETS_GOLDEN: onsets_golden(starts)}
 
     # The header's constants are hand-written; make sure they match the Spin.
     with open(os.path.join(ROOT, "engine", "demo_monks.h"), encoding="utf-8") as f:
