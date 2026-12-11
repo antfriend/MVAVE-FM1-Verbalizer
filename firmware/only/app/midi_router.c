@@ -7,11 +7,11 @@
  * its sequencer and tracks. M-VAVE's library still calls the stock router's
  * entry points, so they exist here and do nothing.
  *
- * System messages are counted, per input, and not acted on: step 0 of the
- * arranger plan (docs/arranger-plan.md), finding out whether MIDI clock
- * reaches the firmware. The counts go to a computer (command 20 in
- * transfer.c) and to the screen. M-VAVE's stock router expected clock,
- * start, continue, stop and song position here from all three inputs.
+ * System messages are counted, per input (step 0 of the arranger plan,
+ * docs/arranger-plan.md): the counts go to a computer (command 20 in
+ * transfer.c) and to the screen. Clock, start, continue, stop and song
+ * position then go on to the Verbalizer, whose arranger follows them
+ * (step 3). Active sensing is only counted.
  */
 #include "instrument.h"
 #include "verbalizer/fm1_verbalizer.h"
@@ -48,6 +48,7 @@ void fm1_app_midi_received(unsigned source, const uint8_t *m, size_t n)
         clock_at[source] = now;
     }
     system_count[source][kind]++;
+    if (m[0] != 0xfe) (void)fm1_verbalizer_midi(m, n);
 }
 
 void groove_midi_system_counts(uint32_t counts[3][GROOVE_MIDI_SYSTEM_KINDS], uint16_t shortest[3],

@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: MIT
 # Send MIDI clock and transport to a connected FM-1 over USB (Windows only).
-# Step 0 of docs/arranger-plan.md: does clock reach the firmware?
+# Step 0 of docs/arranger-plan.md: does clock reach the firmware? And step 3:
+# does the arranger follow it?
 #
 #   powershell -ExecutionPolicy Bypass -File tools\fm1_clock_send.ps1 [-Bpm 120] [-Seconds 10] [-ClockOnly]
 #
 # Sends, in order: start (FA); clock (F8) at 24 to the beat for -Seconds;
 # stop (FC); song position (F2) to beat 16; continue (FB); one more second of
-# clock; stop. Nothing else, so the sound and the knobs are left alone.
+# clock; stop. Nothing else, so the knobs are left alone. From step 3 on
+# the FM-1 sings the hymn in time from the start (unless the Clock page's
+# SYNC is INT), stops, and after the continue sings a second of it from
+# beat 16; its Clock page shows the tempo.
 # -ClockOnly sends just the clock, so that the gaps the FM-1 reports are
 # the clock's alone (the full sequence pauses about 600 ms around the stop).
 # Read the FM-1's counts before and after with

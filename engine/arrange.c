@@ -207,12 +207,36 @@ VB_COLD_CODE static void lay(arr_player *pl, int part, vocal_tract *vt, unsigned
     }
 }
 
-/* Ticks to steps at the arrangement's tempo, the remainder carried in the
- * part's own count so its notes add up to its ticks exactly. */
+VB_COLD_CODE bool arr_external(const arr_player *pl)
+{
+    return pl->clk.sync == ARR_SYNC_EXT || (pl->clk.sync == ARR_SYNC_AUTO && pl->clk.live);
+}
+
+VB_COLD_CODE unsigned arr_bpm(const arr_player *pl)
+{
+    uint32_t q = pl->clk.tick_q8;
+
+    if (!arr_external(pl) || !q)
+        return pl->a.tempo;
+    return (SAMPLES_PER_TICK_T * 256u + q / 2) / q;
+}
+
+/* Ticks to steps at the tempo in use, the remainder carried in the part's
+ * own count so its notes add up to its ticks exactly: at the arrangement's
+ * tempo 25000 / (7 T) steps a tick, under MIDI clock the measured samples
+ * a tick over 14. */
 VB_COLD_CODE static uint32_t steps_of(arr_player *pl, int part, uint32_t ticks)
 {
     uint32_t d = 7u * pl->a.tempo;
-    uint32_t x = ticks * STEPS_PER_TICK_T + pl->v[part].frac;
+    uint32_t x;
+
+    if (arr_external(pl) && pl->clk.tick_q8) {
+        d = 14u * 256u;
+        x = ticks * pl->clk.tick_q8 + pl->v[part].frac;
+        pl->v[part].frac = x % d;
+        return x / d;
+    }
+    x = ticks * STEPS_PER_TICK_T + pl->v[part].frac;
 
     pl->v[part].frac = x % d;
     return x / d;
@@ -355,12 +379,23 @@ VB_COLD_CODE static void run_original(arr_player *pl, int part, vocal_tract *vt,
     }
 }
 
+VB_COLD_CODE void arr_init(arr_player *pl)
+{
+    vb_fill(pl, 0, sizeof *pl);
+    arr_default(&pl->a, MONKS_HYMN);
+}
+
 VB_COLD_CODE void arr_start(arr_player *pl, const arrangement *a, vocal_tract *const tract[ARR_PARTS])
 {
+    arrangement keep = *a;
+    arr_midi_clock clk = pl->clk;
     int i;
 
     vb_fill(pl, 0, sizeof *pl);
-    pl->a = *a;
+    pl->a = keep;
+    pl->clk = clk;
+    pl->clk.pending = 0;
+    pl->run = 1;
     arr_clamp(&pl->a);
     pl->piece = pl->a.piece;
     pl->stagger = pl->a.stagger;
@@ -390,11 +425,30 @@ VB_COLD_CODE bool arr_scan(arr_player *pl, vocal_tract *const tract[ARR_PARTS], 
     int i, playing = 0;
 
     arr_clamp(a);
-    pl->acc += samples * a->tempo;
-    while (pl->acc >= SAMPLES_PER_TICK_T) {
-        pl->acc -= SAMPLES_PER_TICK_T;
-        pl->clock++;
+    if (pl->wait && pl->clk.sync == ARR_SYNC_AUTO && !pl->clk.live &&
+        pl->clk.now - pl->wait_since >= ARR_CLOCK_TIMEOUT)
+        pl->wait = 0;    /* no MIDI clock came: go on at the arrangement's tempo */
+    if (pl->paused || pl->wait) {
+        /* nothing moves until MIDI continue, or its first F8 */
+        pl->clk.pending = 0;
+        for (i = 0; i < ARR_PARTS; i++) {
+            if (!pl->v[i].done || !vt_empty(tract[i]))
+                return true;
+        }
+        return !pl->paused;
     }
+    if (arr_external(pl)) {
+        /* MIDI clock: a tick for each F8 since the last scan */
+        pl->clock += pl->clk.pending;
+        pl->acc = 0;
+    } else {
+        pl->acc += samples * a->tempo;
+        while (pl->acc >= SAMPLES_PER_TICK_T) {
+            pl->acc -= SAMPLES_PER_TICK_T;
+            pl->clock++;
+        }
+    }
+    pl->clk.pending = 0;
     /* a held note's length depends on the fermata: the phrases from the
      * next one on follow a change */
     if (a->fermata_hold != pl->hold || a->fermata_rest != pl->rest)
@@ -423,4 +477,115 @@ VB_COLD_CODE bool arr_scan(arr_player *pl, vocal_tract *const tract[ARR_PARTS], 
             playing = 1;
     }
     return playing != 0;
+}
+
+/* ---- MIDI clock and transport ---------------------------------------- */
+
+VB_COLD_CODE void arr_clock_time(arr_player *pl, uint32_t now)
+{
+    pl->clk.now = now;
+    if (pl->clk.live && now - pl->clk.last >= ARR_CLOCK_TIMEOUT)
+        pl->clk.live = 0;
+}
+
+VB_COLD_CODE void arr_clock_in(arr_player *pl, uint32_t now)
+{
+    arr_midi_clock *k = &pl->clk;
+    uint32_t gap = now - k->last;
+
+    if (k->seen && gap < ARR_CLOCK_TIMEOUT) {
+        /* 300 BPM is 167 samples a tick, 20 BPM 2500 */
+        uint32_t q = (gap < 167u ? 167u : gap > 2500u ? 2500u : gap) << 8;
+
+        if (!k->tick_q8)
+            k->tick_q8 = q;
+        else    /* one-pole smoothing over a beat: the jitter averages out */
+            k->tick_q8 = (uint32_t)((int32_t)k->tick_q8 + ((int32_t)q - (int32_t)k->tick_q8) / 24);
+    }
+    k->seen = 1;
+    k->last = now;
+    k->now = now;
+    if (k->sync == ARR_SYNC_INT)
+        return;
+    k->live = 1;
+    if (!pl->run || pl->paused)
+        return;
+    if (pl->wait)
+        pl->wait = 0;   /* this F8 plays the tick the arrangement is on */
+    else if (k->pending < 0xFFFF)
+        k->pending++;
+}
+
+VB_COLD_CODE void arr_pause(arr_player *pl, vocal_tract *const tract[ARR_PARTS])
+{
+    int i;
+
+    if (!pl->run || pl->paused)
+        return;
+    for (i = 0; i < ARR_PARTS; i++) {
+        arr_voice *v = &pl->v[i];
+
+        vt_cut(tract[i]);
+        if (v->sounding && v->audible)
+            fade(pl, i, tract[i], FADE_STEPS);
+        v->sounding = 0;
+    }
+    pl->paused = 1;
+    pl->clk.pending = 0;
+}
+
+VB_COLD_CODE void arr_continue(arr_player *pl)
+{
+    if (!pl->run)
+        return;
+    pl->paused = 0;
+    pl->clk.pending = 0;
+    pl->acc = 0;
+    pl->wait = pl->clk.sync != ARR_SYNC_INT;
+    pl->wait_since = pl->clk.now;
+}
+
+VB_COLD_CODE void arr_locate(arr_player *pl, uint32_t tick)
+{
+    int i;
+
+    pl->clock = tick;
+    pl->acc = 0;
+    pl->clk.pending = 0;
+    for (i = 0; i < ARR_PARTS; i++) {
+        arr_voice *v = &pl->v[i];
+        int32_t l = (int32_t)tick;
+        unsigned guard;
+
+        v->done = 0;
+        v->sounding = 0;
+        v->frac = 0;
+        v->p.ga = 0;           /* the next hymn note comes in softly */
+        if (pl->stagger == ARR_STAGGER_ORIGINAL) {
+            for (v->note = 0; monks_part[i][v->note] &&
+                              (uint32_t)monks_onset[pl->piece & 1][i][v->note] < tick; v->note++)
+                ;
+            continue;
+        }
+        if (pl->stagger == ARR_STAGGER_CANON)
+            l -= (int32_t)i * pl->a.canon_beats * ARR_TICKS_PER_BEAT;
+        /* the chain slot the tick falls in; a loop is followed round */
+        v->next = 0;
+        enter_slot(pl, i, 0);
+        for (guard = 0; l >= v->slot_end && guard < 0xFFFF; guard++) {
+            unsigned slot = next_slot(&pl->a, v->slot);
+
+            v->next = v->slot_end;
+            if (slot == ARR_CHAIN) {
+                v->done = 1;
+                break;
+            }
+            enter_slot(pl, i, slot);
+        }
+        /* and the first note in it that starts on or after the tick */
+        while (!v->done && v->note < v->end && v->next < l) {
+            v->next += (int32_t)note_ticks(&pl->a, monks_part[i][v->note]);
+            v->note++;
+        }
+    }
 }

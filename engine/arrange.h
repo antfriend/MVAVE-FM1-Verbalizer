@@ -22,6 +22,14 @@
  * played it (monks_onset, the whole piece once; chain and fermata settings
  * do not apply).
  *
+ * The clock is the arranger's own, at the arrangement's tempo, or MIDI
+ * clock (step 3 of the plan): each F8 is a tick, so the notes never drift
+ * from the master, and the time between F8s, smoothed over about a beat,
+ * only sets how long the glides last. Start, stop, continue and song
+ * position work as MIDI has them. With sync AUTO (the default) the MIDI
+ * clock takes over when F8s come, and the arranger's own clock carries on
+ * at the arrangement's tempo once none has come for 500 ms.
+ *
  * The arranger only queues frames into four tracts. engine/verbalizer.c
  * runs it in the instrument's scan, every 2 ms, which is the clock's
  * resolution. Nothing here is per sample. Integer arithmetic only.
@@ -45,7 +53,15 @@ extern "C" {
 #define ARR_HOLD_MAX       8      /* fermata beats */
 #define ARR_REST_MAX       4
 
+#define ARR_CLOCK_TIMEOUT  10000  /* tract samples (500 ms) without F8: the MIDI clock has gone */
+#define ARR_SPP_TICKS      6      /* a song position step: a sixteenth note */
+
 typedef enum { ARR_VOWEL, ARR_SEVEN } arr_singer;
+typedef enum {
+    ARR_SYNC_AUTO,   /* MIDI clock while it comes, the arranger's own otherwise */
+    ARR_SYNC_INT,    /* the arranger's own; MIDI clock and transport ignored */
+    ARR_SYNC_EXT     /* MIDI clock only: without it the arrangement waits */
+} arr_sync;
 typedef enum { ARR_STAGGER_OFF, ARR_STAGGER_ORIGINAL, ARR_STAGGER_CANON } arr_stagger;
 
 typedef struct {
@@ -83,6 +99,17 @@ typedef struct {
     uint8_t   audible;     /* not muted or soloed away, as last seen */
 } arr_voice;
 
+/* MIDI clock as it comes in. Kept when an arrangement starts or stops. */
+typedef struct {
+    uint32_t now;          /* tract samples, from the caller: arr_clock_time() */
+    uint32_t last;         /* when the last F8 came */
+    uint32_t tick_q8;      /* samples between F8s, smoothed, x 256; 0 not known yet */
+    uint16_t pending;      /* F8s the next scan plays */
+    uint8_t  sync;         /* arr_sync */
+    uint8_t  live;         /* F8s are coming (within ARR_CLOCK_TIMEOUT) */
+    uint8_t  seen;         /* an F8 has come before, to measure from */
+} arr_midi_clock;
+
 typedef struct {
     arrangement a;         /* what plays; edits take effect from the next scan,
                               except piece and stagger, fixed at the start */
@@ -96,6 +123,11 @@ typedef struct {
     uint8_t     first[ARR_PARTS][ARR_PHRASES + 1];  /* each phrase's first score byte */
     uint16_t    phrase_ticks[ARR_PHRASES];          /* the longest part's phrase */
     monks_note  n;         /* scratch: the note being queued */
+    arr_midi_clock clk;
+    uint8_t     run;       /* started, and not stopped for good */
+    uint8_t     paused;    /* MIDI stop: silent, its place kept */
+    uint8_t     wait;      /* MIDI start or continue: waiting for the first F8 */
+    uint32_t    wait_since;  /* when it began waiting: AUTO gives up after the timeout */
 } arr_player;
 
 /* The piece as written: every part sings it as the demo does, the four
@@ -108,9 +140,43 @@ unsigned arr_native_tempo(monks_piece piece);
 /* Keep an arrangement's numbers in their ranges. */
 void arr_clamp(arrangement *a);
 
-/* Start playing `a` on four tracts, from the beginning. The tracts should be
- * cut or idle; the first notes glide in from wherever they are. */
+/* Reset a player: nothing playing, the hymn as written in pl->a, sync AUTO. */
+void arr_init(arr_player *pl);
+
+/* Start playing `a` (which may be pl->a) on four tracts, from the
+ * beginning. The tracts should be cut or idle; the first notes glide in from
+ * wherever they are. The MIDI clock's state is kept. */
 void arr_start(arr_player *pl, const arrangement *a, vocal_tract *const tract[ARR_PARTS]);
+
+/* Stopped for good: what a key does for now. */
+VB_INLINE void arr_end(arr_player *pl) { pl->run = 0; }
+
+/* The time, in tract samples, as the caller counts them. Call it at least
+ * every scan, playing or not; it notices the MIDI clock going away. */
+void arr_clock_time(arr_player *pl, uint32_t now);
+
+/* An F8, at `now` tract samples. Call it whether or not anything plays: it
+ * keeps the tempo estimate up. */
+void arr_clock_in(arr_player *pl, uint32_t now);
+
+/* True while MIDI clock, not the arranger's own, moves the arrangement. */
+bool arr_external(const arr_player *pl);
+
+/* The tempo in use, in BPM: the arrangement's, or the MIDI clock's. */
+unsigned arr_bpm(const arr_player *pl);
+
+/* MIDI stop: fade every part out and keep the place. */
+void arr_pause(arr_player *pl, vocal_tract *const tract[ARR_PARTS]);
+
+/* MIDI start (after arr_start) or continue: wait for the next F8, which
+ * plays the tick the arrangement is on. Under sync AUTO, if none comes
+ * within ARR_CLOCK_TIMEOUT it goes on on its own clock. */
+void arr_continue(arr_player *pl);
+
+/* MIDI song position: move to `tick` (ARR_SPP_TICKS a step). Notes that
+ * would have started before it stay silent; each part comes in with its
+ * next note. */
+void arr_locate(arr_player *pl, uint32_t tick);
 
 /*
  * Run the internal clock for `samples` tract samples (the scan's 40) at the

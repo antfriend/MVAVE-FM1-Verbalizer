@@ -94,6 +94,7 @@ typedef struct {
     uint8_t  show;                        /* VB_SHOW_*: which of the two */
     monks    demo;
     arr_player arr;
+    uint32_t rendered;                    /* samples rendered: the MIDI clock's timer */
 } verbalizer;
 
 enum { VB_DEMO_OFF, VB_DEMO_PLAYING, VB_DEMO_FADING };
@@ -192,6 +193,16 @@ bool vb_demo_playing(const verbalizer *vb);
 void vb_arrange_start(verbalizer *vb, const arrangement *a);
 void vb_arrange_stop(verbalizer *vb);
 bool vb_arrange_playing(const verbalizer *vb);
+
+/*
+ * MIDI clock and transport, through vb_midi(): F8 clock, FA start, FB
+ * continue, FC stop and F2 song position play the arrangement in vb->arr.a
+ * (the hymn as written until changed), as arrange.h describes. Start plays
+ * it from the top; stop fades it out and keeps its place for continue; song
+ * position moves it, starting it stopped if nothing is playing. With sync
+ * ARR_SYNC_INT all five are ignored. The default is ARR_SYNC_AUTO.
+ */
+void vb_set_sync(verbalizer *vb, arr_sync sync);
 
 /* True when no key is held, every voice has finished speaking and no demo
  * or arrangement is playing. */

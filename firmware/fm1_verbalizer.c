@@ -31,9 +31,10 @@ static vb_output output_stage;
 static uint8_t started;
 
 /* Queue entries whose first byte is below 0x80 are not MIDI but the
- * firmware's own: set a knob to a full 0..255 value, set the mode, or start
- * the singing monks (1 the hymn, 2 Seven) or stop them (0). */
-enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3 };
+ * firmware's own: set a knob to a full 0..255 value, set the mode, start
+ * the singing monks (1 the hymn, 2 Seven) or stop them (0), set the
+ * arrangement's tempo (high and low byte) or the clock's sync. */
+enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3, SET_TEMPO = 4, SET_SYNC = 5 };
 
 /* The demo as last rendered, for the screen: 0 silent, 1 the hymn, 2 Seven.
  * Written by the audio interrupt. */
@@ -57,6 +58,12 @@ static uint8_t mode = VB_MODE_TSR;
  * follows controller 119 arriving over MIDI too. */
 static volatile uint8_t stereo_wanted = 1;
 static uint8_t crackle_on;
+
+/* The Clock page's settings, as the tasks see them; and the tempo the audio
+ * interrupt last played at under MIDI clock, 0 when it did not. */
+static uint16_t tempo = 86;
+static uint8_t sync_mode = ARR_SYNC_AUTO;
+static volatile uint16_t clock_bpm;
 
 /* Caller holds the lock. */
 static int put(unsigned a, unsigned b, unsigned c)
@@ -99,6 +106,51 @@ int fm1_verbalizer_set_crackle(unsigned on)
         crackle_on = on ? 1U : 0U;
     queue_unlock(flags);
     return result;
+}
+
+unsigned fm1_verbalizer_tempo(void)
+{
+    return tempo;
+}
+
+int fm1_verbalizer_set_tempo(unsigned bpm)
+{
+    uint32_t flags;
+    int result;
+
+    if (bpm < ARR_TEMPO_MIN || bpm > ARR_TEMPO_MAX)
+        return -1;
+    flags = queue_lock();
+    result = put(SET_TEMPO, bpm >> 7, bpm & 127U);
+    if (!result)
+        tempo = (uint16_t)bpm;
+    queue_unlock(flags);
+    return result;
+}
+
+unsigned fm1_verbalizer_sync(void)
+{
+    return sync_mode;
+}
+
+int fm1_verbalizer_set_sync(unsigned sync)
+{
+    uint32_t flags;
+    int result;
+
+    if (sync > ARR_SYNC_EXT)
+        return -1;
+    flags = queue_lock();
+    result = put(SET_SYNC, sync, 0);
+    if (!result)
+        sync_mode = (uint8_t)sync;
+    queue_unlock(flags);
+    return result;
+}
+
+unsigned fm1_verbalizer_clock_bpm(void)
+{
+    return clock_bpm;
 }
 
 unsigned fm1_verbalizer_mode(void)
@@ -223,8 +275,16 @@ int fm1_verbalizer_midi(const uint8_t *message, size_t bytes)
     uint32_t flags;
     int result;
 
-    if (!message || bytes < 2 || bytes > 3 || message[0] < 0x80 || message[0] >= 0xf0)
+    if (!message || !bytes || bytes > 3 || message[0] < 0x80)
         return -1;
+    /* of the system messages, only clock and transport, for the arranger */
+    if (message[0] >= 0xf0) {
+        if (message[0] == 0xf2 ? bytes != 3 :
+            message[0] != 0xf8 && message[0] != 0xfa && message[0] != 0xfb && message[0] != 0xfc)
+            return -1;
+    } else if (bytes < 2) {
+        return -1;
+    }
     /* The knob and mode controllers go the same way as the screen's edits,
      * so that the per-mode knob sets stay true. */
     if ((message[0] & 0xf0) == 0xb0 && bytes == 3) {
@@ -238,7 +298,7 @@ int fm1_verbalizer_midi(const uint8_t *message, size_t bytes)
             return fm1_verbalizer_set_crackle(value >= 64U);
     }
     flags = queue_lock();
-    result = put(message[0], message[1], bytes > 2 ? message[2] : 0);
+    result = put(message[0], bytes > 1 ? message[1] : 0, bytes > 2 ? message[2] : 0);
     queue_unlock(flags);
     return result;
 }
@@ -306,6 +366,10 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
             else
                 vb_demo_stop(&instrument);
         }
+        else if (a == SET_TEMPO)
+            instrument.arr.a.tempo = (uint16_t)((b << 7) | c);
+        else if (a == SET_SYNC)
+            vb_set_sync(&instrument, (arr_sync)b);
         else
             vb_midi(&instrument, (uint8_t)a, (uint8_t)b, (uint8_t)c);
         queue_out = queue_out + 1U;
@@ -322,6 +386,8 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
         vb_set_stereo(&instrument, stereo_applied != 0);
     }
     vb_output_render(&output_stage, output, frames);
+    clock_bpm = arr_external(&instrument.arr) && instrument.arr.clk.tick_q8
+                ? (uint16_t)arr_bpm(&instrument.arr) : 0;
     demo_playing = vb_demo_playing(&instrument) ? (uint8_t)(instrument.demo.piece + 1) : 0;
     if (demo_playing) {
         /* where each tract is now: the parameter's top byte */

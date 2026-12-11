@@ -10,7 +10,7 @@
  *     page while they sing;
  *   - the page buttons: HOME opens Words, ENV steps through Trigger, Sustain
  *     and Release, LFO opens Vibrato, EDIT steps through Formant 1-3 and FX
- *     opens Space (SCL and GLO have no page yet);
+ *     opens Space, GLO Clock (SCL has no page yet);
  *   - the Bluetooth page, on ARP (ARP again goes back);
  *   - the keys, which play the Verbalizer, and OCT - / OCT +;
  *   - MASTER, which is still the stock output level;
@@ -150,18 +150,18 @@ enum { BLE = 7, VERBALIZER = 19 };
 enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC };
 /* The buttons that open the Verbalizer's pages, each with a run of pages:
  * HOME Words, ENV Trigger / Sustain / Release, LFO Vibrato, EDIT Formant
- * 1-3, FX Space. From elsewhere a button opens the page last used in its
- * run; pressed again it steps to the next, round to the first. SCL and GLO
- * have no page yet (docs/arranger-plan.md). */
-enum { PAGE_GROUPS = 5 };
+ * 1-3, FX Space, GLO Clock. From elsewhere a button opens the page last
+ * used in its run; pressed again it steps to the next, round to the first.
+ * SCL has no page yet (docs/arranger-plan.md). */
+enum { PAGE_GROUPS = 6 };
 static const struct { uint8_t button, first, last; } page_group[PAGE_GROUPS] = {
     {HOME, FM1_VB_WORDS, FM1_VB_WORDS}, {ENV, FM1_VB_TRIGGER, FM1_VB_RELEASE},
     {LFO, FM1_VB_VIBRATO, FM1_VB_VIBRATO}, {EDIT, FM1_VB_FORMANT1, FM1_VB_FORMANT3},
-    {FX, FM1_VB_SPACE, FM1_VB_SPACE}};
+    {FX, FM1_VB_SPACE, FM1_VB_SPACE}, {GLO, FM1_VB_CLOCK, FM1_VB_CLOCK}};
 static uint8_t group_page[PAGE_GROUPS] = {FM1_VB_WORDS, FM1_VB_TRIGGER, FM1_VB_VIBRATO, FM1_VB_FORMANT1,
-                                          FM1_VB_SPACE};
-typedef char one_digit_of_pages[FM1_VB_PAGES <= 9 ? 1 : -1]; /* the title's "/9" */
-typedef char every_page_has_a_button[FM1_VB_SPACE == FM1_VB_PAGES - 1 ? 1 : -1];
+                                          FM1_VB_SPACE, FM1_VB_CLOCK};
+typedef char two_digits_of_pages[FM1_VB_PAGES >= 10 && FM1_VB_PAGES <= 99 ? 1 : -1]; /* "/10" */
+typedef char every_page_has_a_button[FM1_VB_CLOCK == FM1_VB_PAGES - 1 ? 1 : -1];
 #define BUTTON(b) (1U << (b))
 static unsigned page = VERBALIZER, vb_page = FM1_VB_TRIGGER, vb_loaded;
 static unsigned group_of(unsigned p)
@@ -509,8 +509,8 @@ static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
         paint_fill(0, 0, 240, 29, BACK);
         paint_fill(0, 30, 240, 164, BACK);
         text(8, 8, "VERBALIZER", 2, ACCENT, BACK);
-        number(198, 8, (int)vb_page + 1, 1, 2, TEXT, BACK);
-        static const char of_pages[] = {'/', (char)('0' + FM1_VB_PAGES), 0};
+        number(vb_page >= 9 ? 186 : 198, 8, (int)vb_page + 1, 1, 2, TEXT, BACK);
+        static const char of_pages[] = {'/', (char)('0' + FM1_VB_PAGES / 10), (char)('0' + FM1_VB_PAGES % 10), 0};
         text(210, 15, of_pages, 1, DIM, BACK);
         text(8, 40, fm1_vb_page_name(vb_page), 3, TEXT, BACK);
         memset(cache->row_cache, 0xff, sizeof cache->row_cache);

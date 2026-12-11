@@ -15,7 +15,7 @@
 
 /* How a knob's 0..255 is stepped and shown. Shown value = knob * mul / div
  * + offset. */
-enum { RAW, THIRD, TIME, HZ, HZ2, PITCH, PHONEME, WORD_NAME, ECHO, SWITCH, KINDS };
+enum { RAW, THIRD, TIME, HZ, HZ2, PITCH, PHONEME, WORD_NAME, ECHO, SWITCH, TEMPO, SYNC, CLOCK_IN, KINDS };
 
 static const struct {
     uint8_t step;      /* knob units per detent */
@@ -31,20 +31,25 @@ static const struct {
     [PHONEME] = {7, 1, 7, 0},
     [WORD_NAME] = {15, 1, 15, 0},
     [ECHO]    = {1, 1, 1, 0},        /* shown and stepped as the original's 8 settings */
-    [SWITCH]  = {1, 1, 1, 0}         /* a setting, not a knob: ON or OFF */
+    [SWITCH]  = {1, 1, 1, 0},        /* a setting, not a knob: ON or OFF */
+    [TEMPO]   = {1, 1, 1, 0},        /* settings: the arranger's BPM, */
+    [SYNC]    = {1, 1, 1, 0},        /* AUTO / INT / EXT, */
+    [CLOCK_IN] = {1, 1, 1, 0}        /* and the MIDI clock's tempo, shown only */
 };
 
 /* Settings that are not one of the sixteen knobs, in the slot's knob field. */
-enum { SET_STEREO = 240, SET_CRACKLE = 241 };
+enum { SET_STEREO = 240, SET_CRACKLE = 241, SET_TEMPO = 242, SET_SYNC = 243, SET_CLOCK_IN = 244 };
 
 enum { L_PHONE, L_TIME, L_VOLUME, L_VIB, L_RATE, L_VOICE, L_F1, L_F2, L_F3, L_F4, L_GLIDE,
        L_BREATH, L_NASAL, L_NFREQ, L_FRIC, L_FFREQ, L_PITCH, L_LENGTH, L_WORD, L_ECHO,
-       L_T_VIB, L_T_RATE, L_S_VIB, L_S_RATE, L_R_VIB, L_R_RATE, L_STEREO, L_CRACKLE };
+       L_T_VIB, L_T_RATE, L_S_VIB, L_S_RATE, L_R_VIB, L_R_RATE, L_STEREO, L_CRACKLE,
+       L_TEMPO, L_SYNC, L_CLOCK_IN };
 
 static const char labels[][7] = {
     "PHONE", "TIME", "VOLUME", "VIB", "RATE", "VOICE", "F1", "F2", "F3", "F4", "GLIDE",
     "BREATH", "NASAL", "N FREQ", "FRIC", "F FREQ", "PITCH", "LENGTH", "WORD", "ECHO",
-    "T VIB", "T RATE", "S VIB", "S RATE", "R VIB", "R RATE", "STEREO", "CRACK"
+    "T VIB", "T RATE", "S VIB", "S RATE", "R VIB", "R RATE", "STEREO", "CRACK",
+    "TEMPO", "SYNC", "MIDI"
 };
 
 #define NONE {255, 0, 0}
@@ -93,8 +98,15 @@ static const struct {
      * crackle are the instrument's, and are not saved. */
     {"SPACE", KEEP_MODE,
         {{VB_POT_SPACE, ECHO, L_ECHO}, {SET_STEREO, SWITCH, L_STEREO}, {SET_CRACKLE, SWITCH, L_CRACKLE},
+         NONE, NONE, NONE}},
+    /* The arranger's clock (docs/arranger-plan.md): its own tempo, whether
+     * it follows MIDI clock, and the tempo of the MIDI clock coming in. */
+    {"CLOCK", KEEP_MODE,
+        {{SET_TEMPO, TEMPO, L_TEMPO}, {SET_SYNC, SYNC, L_SYNC}, {SET_CLOCK_IN, CLOCK_IN, L_CLOCK_IN},
          NONE, NONE, NONE}}
 };
+
+static const char sync_names[3][5] = {"AUTO", "INT", "EXT"};
 
 /* Phonemes by name (docs/phonemes.md), five characters each. Below 3 is
  * silence. Without the extras 20..33 and 36 are all the same noise, so only
@@ -172,10 +184,21 @@ UI_CODE void fm1_vb_value(unsigned page, unsigned slot, char out[FM1_VB_TEXT])
         copy(out, setting(pages[page].slot[slot].knob) ? "ON" : "OFF", 3);
         return;
     }
-    value = (int)fm1_verbalizer_knob(pages[page].slot[slot].knob);
+    if (kind == SYNC) {
+        copy(out, sync_names[fm1_verbalizer_sync() % 3U], 4);
+        return;
+    }
+    if (kind == CLOCK_IN && !fm1_verbalizer_clock_bpm()) {
+        copy(out, "NONE", 4);
+        return;
+    }
+    if (kind == TEMPO || kind == CLOCK_IN)
+        value = (int)(kind == TEMPO ? fm1_verbalizer_tempo() : fm1_verbalizer_clock_bpm());
+    else
+        value = (int)fm1_verbalizer_knob(pages[page].slot[slot].knob);
     if (kind == ECHO)
         value = vb_echo_preset((unsigned)value);
-    else
+    else if (kind < TEMPO)
         value = (int)((unsigned)value * kinds[kind].mul / kinds[kind].div) + kinds[kind].offset;
     if (kind == PHONEME) {
         if (value < FIRST_NAMED)
@@ -219,6 +242,24 @@ UI_CODE void fm1_vb_turn(unsigned page, unsigned slot, int detents)
         return;
     kind = pages[page].slot[slot].kind;
     knob = pages[page].slot[slot].knob;
+    if (kind == CLOCK_IN)
+        return;
+    if (kind == TEMPO) {
+        /* a BPM a detent; a faster turn five */
+        value = (int)fm1_verbalizer_tempo() + (detents == 1 || detents == -1 ? detents : detents * 5);
+        if (value < ARR_TEMPO_MIN)
+            value = ARR_TEMPO_MIN;
+        if (value > ARR_TEMPO_MAX)
+            value = ARR_TEMPO_MAX;
+        (void)fm1_verbalizer_set_tempo((unsigned)value);
+        return;
+    }
+    if (kind == SYNC) {
+        value = (int)fm1_verbalizer_sync() + (detents > 0 ? 1 : -1);
+        if (value >= 0 && value <= ARR_SYNC_EXT)
+            (void)fm1_verbalizer_set_sync((unsigned)value);
+        return;
+    }
     if (kind == SWITCH) {
         /* clockwise is on, anticlockwise off */
         unsigned on = detents > 0;

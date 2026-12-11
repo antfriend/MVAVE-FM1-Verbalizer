@@ -17,7 +17,15 @@
 | CC 120, all sound off | Drops every key and fades all voices at once. |
 | CC 123, all notes off | Releases every key, pedal or not. |
 
+| F8 clock | Moves the arranger on one tick (24 to the beat), and measures the tempo. |
+| FA start | Plays the arrangement from the top, on the next clock. |
+| FB continue | Goes on from where it stopped, on the next clock. |
+| FC stop | Fades the arrangement out and keeps its place. |
+| F2 song position | Moves the arrangement to that sixteenth; each part comes in with its next note. If nothing is playing, it is made ready, stopped. |
+
 Anything else is ignored and `vb_midi()` returns `false`.
+
+The five system messages drive the arranger ([arranger-plan.md](arranger-plan.md), `engine/arrange.h`), which plays the arrangement in the instrument (for now the hymn as written). With sync AUTO, the default, MIDI clock moves it while clock comes, and its own tempo takes over 500 ms after the clock stops; after start or continue with no clock at all it waits 500 ms, then plays at its own tempo. With sync INT (`vb_set_sync`) all five are ignored; with EXT it moves only on clock. Each clock is a tick, so the notes stay on the master's beat; the time between clocks, smoothed over about a beat, sets how long the glides last. A key still stops the arrangement.
 
 In the FM-1 firmware each mode keeps its own set of the sixteen knobs. CC 118 swaps in the new mode's set, and CC 102–117 change the current mode's. The engine on its own has one set, shared by all modes.
 

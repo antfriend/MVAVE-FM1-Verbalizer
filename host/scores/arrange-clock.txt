@@ -1,0 +1,9 @@
+# The arranger following MIDI clock, as from a DAW: start at 100 BPM with
+# 3 ms of jitter, stop for a second, continue at 130 BPM. The hymn picks up
+# where it stopped and sings to the end on the new tempo.
+midi start
+clock 100 9000 3
+midi stop
+wait 1000
+midi continue
+clock 130 10000 3

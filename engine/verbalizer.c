@@ -233,6 +233,7 @@ VB_COLD_CODE void vb_demo_start(verbalizer *vb, monks_piece piece)
     int i;
 
     show_start(vb, VB_SHOW_DEMO);
+    arr_end(&vb->arr);
     /* the demo's placement; the spatializer glides there */
     for (i = 0; i < VB_VOICES; i++)
         vb->space.angle[i] = monks_angle(piece, i);
@@ -266,6 +267,51 @@ VB_COLD_CODE void vb_arrange_stop(verbalizer *vb)
     vb_demo_stop(vb);
 }
 
+VB_COLD_CODE void vb_set_sync(verbalizer *vb, arr_sync sync)
+{
+    vb->arr.clk.sync = (uint8_t)(sync <= ARR_SYNC_EXT ? sync : ARR_SYNC_AUTO);
+    vb->arr.clk.live = 0;
+}
+
+/* System real-time and song position messages: the arranger's transport. */
+VB_COLD_CODE static bool realtime(verbalizer *vb, uint8_t status, unsigned position)
+{
+    vocal_tract *tract[VB_VOICES];
+    bool playing = vb_arrange_playing(vb);
+
+    if (status == 0xF8) {
+        arr_clock_in(&vb->arr, vb->rendered);
+        return true;
+    }
+    if (vb->arr.clk.sync == ARR_SYNC_INT)
+        return false;
+    demo_tracts(vb, tract);
+    switch (status) {
+    case 0xFA:    /* start: from the top */
+        vb_arrange_start(vb, &vb->arr.a);
+        arr_continue(&vb->arr);
+        return true;
+    case 0xFB:    /* continue: from where it stopped, or the top */
+        if (!playing)
+            vb_arrange_start(vb, &vb->arr.a);
+        arr_continue(&vb->arr);
+        return true;
+    case 0xFC:    /* stop: fade out, keep the place */
+        if (playing)
+            arr_pause(&vb->arr, tract);
+        return true;
+    case 0xF2:    /* song position, in sixteenths */
+        if (!playing) {
+            vb_arrange_start(vb, &vb->arr.a);
+            arr_pause(&vb->arr, tract);
+        }
+        arr_locate(&vb->arr, position * ARR_SPP_TICKS);
+        return true;
+    default:
+        return false;
+    }
+}
+
 VB_COLD_CODE bool vb_arrange_playing(const verbalizer *vb)
 {
     return vb->demo_state == VB_DEMO_PLAYING && vb->show == VB_SHOW_ARRANGE;
@@ -286,6 +332,7 @@ VB_COLD_CODE void vb_demo_stop(verbalizer *vb)
 
     if (vb->demo_state != VB_DEMO_PLAYING)
         return;
+    arr_end(&vb->arr);
     for (i = 0; i < VB_VOICES; i++) {
         vt_cut(&vb->voice[i].vt);
         vb_voice_null(&vb->voice[i]);     /* a 21 ms fade */
@@ -343,6 +390,7 @@ VB_COLD_CODE static void scan(verbalizer *vb)
 {
     int k, i;
 
+    arr_clock_time(&vb->arr, vb->rendered);
     if (scan_demo(vb))
         return;
     switch (vb->mode) {
@@ -404,6 +452,7 @@ VB_COLD_CODE void vb_init(verbalizer *vb)
         vb_voice_null(&vb->voice[i]);
     vb->stereo = true;
     space_reset(vb);
+    arr_init(&vb->arr);
 }
 
 VB_COLD_CODE void vb_set_crackle(verbalizer *vb, bool on)
@@ -558,6 +607,8 @@ VB_COLD_CODE bool vb_midi(verbalizer *vb, uint8_t status, uint8_t data1, uint8_t
 {
     data1 &= 0x7F;
     data2 &= 0x7F;
+    if (status >= 0xF0)
+        return realtime(vb, status, ((unsigned)data2 << 7) | data1);
 
     switch (status & 0xF0) {
     case 0x80:
@@ -614,7 +665,9 @@ VB_COLD_CODE bool vb_idle(const verbalizer *vb)
 {
     int i;
 
-    if (vb->formants_fade_pending || vb->demo_state != VB_DEMO_OFF)
+    /* an arrangement stopped by MIDI is idle once its voices are */
+    if (vb->formants_fade_pending ||
+        (vb->demo_state != VB_DEMO_OFF && !(vb_arrange_playing(vb) && vb->arr.paused)))
         return false;
     for (i = 0; i < VB_NUM_KEYS; i++) {
         if (vb->key_state[i] != SILENCE)
@@ -715,6 +768,7 @@ VB_CODE void vb_render_stereo(verbalizer *vb, int32_t *left, int32_t *right, siz
         right += n;
         count -= n;
         vb->scan_countdown -= (unsigned)n;
+        vb->rendered += (uint32_t)n;
     }
 }
 

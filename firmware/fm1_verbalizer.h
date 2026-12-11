@@ -72,6 +72,21 @@ unsigned fm1_verbalizer_stereo(void);
 int fm1_verbalizer_set_stereo(unsigned on);
 unsigned fm1_verbalizer_crackle(void);
 int fm1_verbalizer_set_crackle(unsigned on);
+/*
+ * The Clock page's settings, for the whole instrument and not saved yet
+ * (step 4 of docs/arranger-plan.md): the arrangement's own tempo, 20..300
+ * BPM, and how it follows MIDI clock (ARR_SYNC_AUTO, _INT or _EXT; AUTO at
+ * start-up). MIDI start, stop, continue and song position play the
+ * arrangement, which for now is the hymn as written.
+ *
+ * _clock_bpm() is the tempo the audio interrupt last played at, or 0 when no
+ * MIDI clock moves it: the tempo measured from the MIDI clock.
+ */
+unsigned fm1_verbalizer_tempo(void);
+int fm1_verbalizer_set_tempo(unsigned bpm);
+unsigned fm1_verbalizer_sync(void);
+int fm1_verbalizer_set_sync(unsigned sync);
+unsigned fm1_verbalizer_clock_bpm(void);
 unsigned fm1_verbalizer_knob(unsigned knob);                 /* 0..255 */
 int fm1_verbalizer_set_knob(unsigned knob, unsigned value);  /* 0..255 */
 

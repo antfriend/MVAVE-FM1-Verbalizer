@@ -1436,7 +1436,19 @@ typedef struct {
     uint32_t     left[ARR_PARTS];             /* frames left of the last note then */
     int32_t      peak[ARR_PARTS];             /* largest output since the last reset */
     uint32_t     ended;                       /* sample at which arr_scan said done */
+    /* MIDI clock sent to it: F8s every `period` samples, each late by up
+     * to `jitter` (never out of order), from `next` on; period 0 sends none */
+    double       period, jitter, ideal, next;
+    uint32_t     rng, sent;
+    uint32_t     left_after;                  /* count `left` only from this tick on */
 } arr_rig;
+
+static void rig_clock(arr_rig *r, double bpm, double jitter_ms)
+{
+    r->period = bpm > 0 ? VT_SAMPLE_RATE * 60.0 / (bpm * 24) : 0;
+    r->jitter = jitter_ms * VT_SAMPLE_RATE / 1000;
+    r->ideal = r->next = r->sample;
+}
 
 static void rig_start(arr_rig *r, const arrangement *a)
 {
@@ -1458,6 +1470,19 @@ static bool rig_scan(arr_rig *r)
     bool more;
     int i, s;
 
+    arr_clock_time(&r->pl, r->sample);
+    while (r->period > 0 && r->next <= r->sample) {
+        /* the instrument stamps a message when it handles it: here, at the scan */
+        arr_clock_in(&r->pl, r->sample);
+        r->sent++;
+        r->ideal += r->period;
+        r->rng = r->rng * 1664525u + 1013904223u;
+        {
+            double late = r->ideal + r->jitter * (r->rng >> 8) / 16777216.0;
+
+            r->next = late > r->next ? late : r->next;
+        }
+    }
     for (i = 0; i < ARR_PARTS; i++) {
         before[i] = r->pl.notes[i];
         queued[i] = vt_queued(&r->vt[i]);
@@ -1468,7 +1493,7 @@ static bool rig_scan(arr_rig *r)
 
         for (n = before[i]; n < r->pl.notes[i] && n < ARR_MAX_EVENTS; n++)
             r->onset[i][n] = r->pl.clock;
-        if (r->pl.notes[i] != before[i] && queued[i] > r->left[i])
+        if (r->pl.notes[i] != before[i] && queued[i] > r->left[i] && r->pl.clock >= r->left_after)
             r->left[i] = queued[i];
     }
     for (s = 0; s < VB_SCAN_SAMPLES; s++) {
@@ -1728,6 +1753,219 @@ static void test_arrange(void)
     CHECK(r.pl.notes[0] > 60);
 }
 
+
+/* Notes reached at most `slack` ticks after where the grid puts them. */
+static int arr_off_grid(const arr_rig *r, const arrangement *a, unsigned slack, uint32_t offset)
+{
+    static uint32_t tick[ARR_MAX_EVENTS];
+    int part, bad = 0;
+
+    for (part = 0; part < ARR_PARTS; part++) {
+        unsigned n = arr_expect(a, part, tick), k;
+
+        for (k = 0; k < r->pl.notes[part] && k < n; k++) {
+            uint32_t want = tick[k] + offset;
+
+            if (r->onset[part][k] < want || r->onset[part][k] > want + slack)
+                bad++;
+        }
+    }
+    return bad;
+}
+
+static void test_arrange_clock(void)
+{
+    static arrangement a;
+    static arr_rig r;
+    static uint32_t tick[ARR_MAX_EVENTS];
+    int i;
+    unsigned bpm, worst;
+
+    /* MIDI clock at 120 BPM, 3 ms of jitter (USB or DIN): the arrangement
+     * waits for the first F8, then every note is on its tick */
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 60;                     /* its own tempo: not the one heard */
+    rig_start(&r, &a);
+    arr_continue(&r.pl);              /* as MIDI start does */
+    while (r.sample < 8000)           /* 0.4 s: less than AUTO's 500 ms wait */
+        rig_scan(&r);
+    CHECK(r.pl.wait && r.pl.clock == 0 && r.pl.notes[0] == 0);
+    rig_clock(&r, 120, 3);
+    r.left_after = 48;                /* once the tempo is measured: two beats */
+    rig_run(&r, 300);
+    CHECK(arr_off_grid(&r, &a, 0, 0) == 0);
+    CHECK(r.pl.notes[0] == arr_expect(&a, 0, tick));
+    CHECK(r.ended > 0);
+    bpm = arr_bpm(&r.pl);
+    CHECK(bpm >= 119 && bpm <= 121);
+    worst = 0;
+    for (i = 0; i < ARR_PARTS; i++)
+        worst = r.left[i] > worst ? r.left[i] : worst;
+    CHECK(worst <= 1);                /* the glides fit the measured beat */
+    printf("  clock 120 BPM, 3 ms jitter: measured %u BPM, notes on their ticks\n", bpm);
+
+    /* Bluetooth's 15 ms: within a tick, and the tempo still close */
+    rig_start(&r, &a);
+    arr_continue(&r.pl);
+    rig_clock(&r, 120, 15);
+    rig_run(&r, 300);
+    CHECK(arr_off_grid(&r, &a, 1, 0) == 0);
+    bpm = arr_bpm(&r.pl);
+    CHECK(bpm >= 116 && bpm <= 124);
+    worst = 0;
+    for (i = 0; i < ARR_PARTS; i++)
+        worst = r.left[i] > worst ? r.left[i] : worst;
+    CHECK(worst <= 2);
+    printf("  clock 120 BPM, 15 ms jitter: measured %u BPM, notes within a tick\n", bpm);
+
+    /* the master slows from 120 to 90: within two beats the glides follow */
+    rig_start(&r, &a);
+    arr_continue(&r.pl);
+    rig_clock(&r, 120, 2);
+    rig_run(&r, 5);
+    r.period = VT_SAMPLE_RATE * 60.0 / (90 * 24);
+    while (r.sample < 5 * VT_SAMPLE_RATE + 2 * 13333)
+        rig_scan(&r);
+    bpm = arr_bpm(&r.pl);
+    CHECK(bpm >= 87 && bpm <= 93);
+    rig_run(&r, 300);
+    CHECK(arr_off_grid(&r, &a, 0, 0) == 0);
+    CHECK(r.pl.clock + 1 == r.sent || r.pl.clock == r.sent);
+
+    /* stop and continue: silent while stopped, its place kept */
+    rig_start(&r, &a);
+    arr_continue(&r.pl);
+    rig_clock(&r, 120, 2);
+    rig_run(&r, 4);
+    arr_pause(&r.pl, r.t);
+    {
+        uint32_t at = r.pl.clock;
+
+        rig_run(&r, 1);
+        for (i = 0; i < ARR_PARTS; i++)
+            r.peak[i] = 0;
+        rig_run(&r, 2);
+        CHECK(r.pl.clock == at);
+        for (i = 0; i < ARR_PARTS; i++)
+            CHECK(r.peak[i] < 100000);
+        arr_continue(&r.pl);
+        rig_run(&r, 300);
+        CHECK(arr_off_grid(&r, &a, 0, 0) == 0);
+        CHECK(r.pl.notes[3] == arr_expect(&a, 3, tick));
+    }
+
+    /* song position: 40 sixteenths is beat 10, a beat into the second
+     * phrase (9 beats each): every part comes in with its next note there */
+    rig_start(&r, &a);
+    arr_pause(&r.pl, r.t);
+    arr_locate(&r.pl, 40 * ARR_SPP_TICKS);
+    arr_continue(&r.pl);
+    rig_clock(&r, 120, 0);
+    rig_run(&r, 3);
+    for (i = 0; i < ARR_PARTS; i++) {
+        unsigned n = arr_expect(&a, i, tick), k = 0;
+
+        while (k < n && tick[k] < 240)
+            k++;
+        CHECK(r.pl.notes[i] >= 1);
+        CHECK(r.onset[i][0] == tick[k]);
+    }
+
+    /* AUTO: when the clock stops, the arrangement's own tempo carries on
+     * after 500 ms; EXT waits for it */
+    for (i = 0; i < 2; i++) {
+        uint32_t at;
+
+        rig_start(&r, &a);
+        r.pl.clk.sync = i ? ARR_SYNC_EXT : ARR_SYNC_AUTO;
+        arr_continue(&r.pl);
+        rig_clock(&r, 120, 0);
+        rig_run(&r, 2);
+        CHECK(arr_external(&r.pl));
+        r.period = 0;
+        at = r.pl.clock;
+        rig_run(&r, 3);              /* 0.5 s silent, then 2.5 s at 60 BPM */
+        if (i)
+            CHECK(r.pl.clock == at && arr_external(&r.pl));
+        else
+            CHECK(!arr_external(&r.pl) && r.pl.clock >= at + 58 && r.pl.clock <= at + 62);
+    }
+
+    /* AUTO with no clock at all: start waits 500 ms, then plays on its own */
+    rig_start(&r, &a);
+    arr_continue(&r.pl);
+    rig_run(&r, 1);
+    CHECK(!r.pl.wait && r.pl.clock >= 11 && r.pl.clock <= 13);
+
+    /* INT: clock ignored */
+    rig_start(&r, &a);
+    r.pl.clk.sync = ARR_SYNC_INT;
+    rig_clock(&r, 200, 0);
+    rig_run(&r, 2);
+    CHECK(!arr_external(&r.pl) && r.pl.clock == 48 && arr_bpm(&r.pl) == 60);
+}
+
+static void test_instrument_clock(void)
+{
+    static verbalizer vb;
+    static int32_t left[VB_SAMPLE_RATE], right[VB_SAMPLE_RATE];
+    unsigned i;
+    uint32_t at;
+
+    /* send clock at 125 BPM, 400 samples a tick, while rendering */
+#define CLOCKED(seconds)                                                     \
+    for (i = 0; i < (seconds) * 50u; i++) {                                    \
+        vb_midi(&vb, 0xF8, 0, 0);                                               \
+        vb_render_stereo(&vb, left, right, 400);                                \
+    }
+
+    vb_init(&vb);
+    CHECK(vb.arr.clk.sync == ARR_SYNC_AUTO && vb.arr.a.piece == MONKS_HYMN);
+    CLOCKED(1);
+    CHECK(!vb_arrange_playing(&vb) && vb_idle(&vb));
+    CHECK(vb_midi(&vb, 0xFA, 0, 0));
+    CHECK(vb_arrange_playing(&vb) && vb.arr.wait);
+    CLOCKED(2);
+    CHECK(vb.arr.clock == 99 && arr_bpm(&vb.arr) == 125);
+    CHECK(channel_energy(left, 400) > 0);
+
+    /* stop: fades, keeps its place, and the instrument goes idle */
+    CHECK(vb_midi(&vb, 0xFC, 0, 0));
+    at = vb.arr.clock;
+    CLOCKED(1);
+    CHECK(vb_arrange_playing(&vb) && vb.arr.paused && vb_idle(&vb) && vb.arr.clock == at);
+    /* continue */
+    CHECK(vb_midi(&vb, 0xFB, 0, 0));
+    CLOCKED(1);
+    CHECK(!vb.arr.paused && vb.arr.clock == at + 49);
+    CHECK(!vb_idle(&vb));
+
+    /* a key still stops it for good, and continue then starts from the top */
+    CHECK(vb_note_on(&vb, 60));
+    CHECK(!vb_arrange_playing(&vb) && !vb.arr.run);
+    vb_note_off(&vb, 60);
+    CLOCKED(1);
+    CHECK(vb_midi(&vb, 0xFB, 0, 0) && vb_arrange_playing(&vb));
+    CLOCKED(1);
+    CHECK(vb.arr.clock == 49);
+
+    /* song position while nothing plays: ready, silent, there */
+    CHECK(vb_midi(&vb, 0xFC, 0, 0));
+    vb_demo_stop(&vb);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb_midi(&vb, 0xF2, 40, 0));
+    CHECK(vb_arrange_playing(&vb) && vb.arr.paused && vb.arr.clock == 240);
+    CHECK(vb_midi(&vb, 0xFB, 0, 0));
+    CLOCKED(1);
+    CHECK(vb.arr.clock == 240 + 49);
+
+    /* INT ignores all of it */
+    vb_set_sync(&vb, ARR_SYNC_INT);
+    CHECK(vb_midi(&vb, 0xFC, 0, 0) == false);
+    CHECK(!vb.arr.paused);
+#undef CLOCKED
+}
+
 static void test_instrument_arrange(void)
 {
     static verbalizer vb;
@@ -1901,6 +2139,8 @@ int main(int argc, char **argv)
     test_instrument_monks();
     test_arrange();
     test_instrument_arrange();
+    test_arrange_clock();
+    test_instrument_clock();
 
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

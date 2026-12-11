@@ -143,12 +143,12 @@ const batteryBars = () => { const p = new Uint16Array(c.memory.buffer, c.sim_pix
   for (let y = 9; y < 20; y++) for (let x = 137; x < 159; x++) n += p[y * 240 + x] === 0x07e0; return n; };
 check('the battery shows four bars', batteryBars() > 90, `${batteryBars()} bar pixels`);
 
-// The page buttons (pages 0-8: Words, Trigger, Sustain, Release, Vibrato,
-// Formant 1-3, Space). HOME opens Words, ENV steps through Trigger, Sustain
-// and Release, LFO opens Vibrato, EDIT steps through Formant 1-3, FX opens
-// Space; a button with several pages comes back to the one last used. Each
-// lights up while its pages show. SCL and GLO have no page yet. Nothing is
-// stored for any of it.
+// The page buttons (pages 0-9: Words, Trigger, Sustain, Release, Vibrato,
+// Formant 1-3, Space, Clock). HOME opens Words, ENV steps through Trigger,
+// Sustain and Release, LFO opens Vibrato, EDIT steps through Formant 1-3, FX
+// opens Space, GLO Clock; a button with several pages comes back to the one
+// last used. Each lights up while its pages show. SCL has no page yet.
+// Nothing is stored for any of it.
 const vbPage = () => (c.sim_lcd_context() >> 8) & 0xff;
 const tap = (button) => { press(button); peak(0.05); return vbPage(); };
 check('it starts on Trigger, with ENV lit', vbPage() === 1 && led(ENV) === 1, `page ${vbPage()}`);
@@ -160,7 +160,8 @@ check('LFO opens Vibrato', tap(LFO) === 4 && led(LFO) === 1, `page ${vbPage()}`)
 check('FX opens Space', tap(FX) === 8 && led(FX) === 1 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
 check('and is no longer a colour switch', green() > 1000, `${green()} green pixels`);
 check('HOME opens Words', tap(HOME) === 0 && led(HOME) === 1 && led(FX) === 0, `page ${vbPage()}`);
-check('SCL and GLO leave the page alone', tap(SCL) === 0 && tap(GLO) === 0 && led(SCL) === 0 && led(GLO) === 0, `page ${vbPage()}`);
+check('SCL leaves the page alone', tap(SCL) === 0 && led(SCL) === 0, `page ${vbPage()}`);
+check('GLO opens Clock', tap(GLO) === 9 && led(GLO) === 1 && led(HOME) === 0, `page ${vbPage()}`);
 check('EDIT comes back to Formant 3', tap(EDIT) === 7, `page ${vbPage()}`);
 tap(ENV); tap(ENV);  // back to Sustain, where ENV was left, then Release
 check('SELECT turns from Release to Vibrato', (turn(SELECT, 1), vbPage()) === 4 && led(LFO) === 1, `page ${vbPage()}`);
@@ -295,8 +296,9 @@ check('and the settings sector with the settings', word(saved, SETTINGS) === 0x3
 check('the DX7 banks after them are untouched',
   saved.subarray(KNOBS + 4096).every((byte, i) => byte === foreign[KNOBS + 4096 + i]), 'sectors compared');
 
-// MIDI clock and transport (step 0 of docs/arranger-plan.md): counted per
-// input, answered on command 20, and nothing plays.
+// MIDI clock and transport (steps 0 and 3 of docs/arranger-plan.md): counted
+// per input and answered on command 20; start and clock play the hymn as
+// arranged, stop silences it.
 {
   start();
   peak(0.3);
@@ -308,15 +310,24 @@ check('the DX7 banks after them are untouched',
   };
   const DIN = 0, USB = 1, BLE = 2;
   from(USB, 0xfa);
+  let sung = 0;
   for (let i = 0; i < 48; i++) {           // about 20.3 ms apart: 7 blocks
     from(USB, 0xf8);
-    for (let b = 0; b < 7; b++) c.sim_render();
+    for (let b = 0; b < 7; b++) {
+      const f = new Float32Array(c.memory.buffer, c.sim_render(), frames * 2);
+      for (const x of f) sung = Math.max(sung, Math.abs(x));
+    }
   }
+  check('MIDI start and clock sing the hymn', sung > AUDIBLE, sung.toFixed(4));
   from(USB, 0xfc);
+  peak(2.5);                               // the hymn's echo rings on for a while
+  level = peak(0.2);
+  check('and MIDI stop silences it', level < SILENT, level.toExponential(2));
   from(DIN, 0xf8); from(DIN, 0xfe); from(DIN, 0xfe);
   from(BLE, 0xf2, 64, 0); from(BLE, 0xfb);
+  from(USB, 0xfc);                         // before the continue's 500 ms run out
   level = peak(0.3);
-  check('clock and transport play nothing', level < SILENT, level.toExponential(2));
+  check('song position and continue, stopped again: silent', level < SILENT, level.toExponential(2));
   const request = [0xf0, 0x7d, 0x46, 0x4d, 2, 20, 1, 0, 0, 0xf7];
   request[8] = (128 - request.slice(1, 8).reduce((a, b) => a + b, 0) % 128) % 128;
   from(USB, ...request);
@@ -335,7 +346,7 @@ check('the DX7 banks after them are untouched',
     }
     const w = (source, k) => new DataView(Uint8Array.from(data).buffer).getUint32(1 + (source * 7 + k) * 4, true);
     const counts = (source) => [0, 1, 2, 3, 4, 5].map((k) => w(source, k)).join(',');
-    check('USB: 48 clocks, a start and a stop', counts(USB) === '48,1,0,1,0,0', counts(USB));
+    check('USB: 48 clocks, a start and two stops', counts(USB) === '48,1,0,2,0,0', counts(USB));
     check('DIN: a clock and two active sensing', counts(DIN) === '1,0,0,0,0,2', counts(DIN));
     check('Bluetooth: a song position and a continue', counts(BLE) === '0,0,1,0,1,0', counts(BLE));
     const gaps = w(USB, 6), shortest = gaps & 0xffff, longest = gaps >>> 16;
@@ -347,6 +358,35 @@ check('the DX7 banks after them are untouched',
   midi(0x80, 60, 0);
   check('and the keys still play after them', level > AUDIBLE, level.toFixed(4));
   c.sim_midi_capture(0);
+
+  // The Clock page: KNOB 1 (SYNC) clockwise from AUTO is INT, which ignores
+  // MIDI start and clock; back to AUTO they play again.
+  peak(1.0);
+  press(GLO);
+  peak(0.05);
+  check('GLO shows the Clock page', vbPage() === 9, `page ${vbPage()}`);
+  turn(KNOB1, 1);
+  peak(0.1);
+  const clocked = () => {
+    let most = 0;
+    from(USB, 0xfa);
+    for (let i = 0; i < 48; i++) {
+      from(USB, 0xf8);
+      for (let b = 0; b < 7; b++) {
+        const f = new Float32Array(c.memory.buffer, c.sim_render(), frames * 2);
+        for (const x of f) most = Math.max(most, Math.abs(x));
+      }
+    }
+    from(USB, 0xfc);
+    peak(3.0);
+    return most;
+  };
+  level = clocked();
+  check('SYNC INT ignores MIDI start and clock', level < SILENT, level.toExponential(2));
+  turn(KNOB1, -1);
+  peak(0.1);
+  level = clocked();
+  check('SYNC AUTO follows them again', level > AUDIBLE, level.toFixed(4));
 }
 
 // PLAY: the singing monks. They start silent (a glide of about 0.7 s), sing

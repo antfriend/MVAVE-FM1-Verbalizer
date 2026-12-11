@@ -21,8 +21,9 @@
  *   wait <ms>                 let time pass
  *   monks [seven|off]         start the singing monks (the hymn, or Seven), or stop them
  *
- * The arranger (engine/arrange.h). These edit an arrangement, the hymn as
- * written until changed, and the one playing too:
+ * The arranger (engine/arrange.h). These edit the instrument's arrangement,
+ * the hymn as written until changed, which plays from `arrange` or MIDI
+ * start; edits reach it while it plays (piece and stagger at its next start):
  *
  *   piece hymn|seven          start again from that piece as written
  *   arrange [off]             play the arrangement from the start, or stop it
@@ -40,6 +41,14 @@
  *   stagger off|original|canon [beats]
  *   echo <knobs>              the spatializer's knobs word (0x1B0 the demos')
  *
+ * MIDI clock and transport, as if from a DAW:
+ *
+ *   sync auto|int|ext         follow MIDI clock when it comes (default), never, or only
+ *   midi start|stop|continue  FA, FC, FB
+ *   position <sixteenths>     F2 song position
+ *   clock <bpm> <ms> [jitter] let <ms> pass while sending F8 at <bpm>, each up to
+ *                             [jitter] ms late (default 0)
+ *
  * When the score ends, all keys are released and the tail is rendered,
  * including the echo if knob 12 has one, and the monks or the arrangement
  * sing to the end (an arrangement that loops: two minutes at most). Output is 16-bit stereo.
@@ -55,8 +64,6 @@
 /* set when writing at the FM-1's rate */
 static vb_output *fm1_output;
 
-/* the arrangement the score edits */
-static arrangement arr;
 
 static int part_of(const char *s)
 {
@@ -80,17 +87,89 @@ static int on_off(const char *s)
     return -1;
 }
 
-/* An edit to the arrangement: it applies to the one playing too, except
- * the piece and the stagger, which a new start picks up. */
-static bool arrange_line(verbalizer *vb, const char *cmd, char *arg)
+static bool render(verbalizer *vb, samples *out, size_t n);
+
+/* Let `ms` pass while sending MIDI clock at `bpm`, each F8 up to `jitter`
+ * ms late, never out of order. */
+static bool clock_for(verbalizer *vb, samples *out, double bpm, long ms, double jitter)
 {
+    static double due = 0, ideal = 0;
+    static uint32_t rng = 1;
+    double now = 0, end = (double)ms * VB_SAMPLE_RATE / 1000, period;
+
+    if (bpm < 1 || bpm > 1000 || ms < 0 || jitter < 0)
+        return false;
+    period = VB_SAMPLE_RATE * 60.0 / (bpm * 24);
+    ideal = due = 0;
+    while (now < end) {
+        double until = due < end ? due : end;
+        size_t n = (size_t)(until - now + 0.5);
+
+        if (n && !render(vb, out, n))
+            return false;
+        now += (double)n;
+        if (due <= now + 0.5 && due < end) {
+            vb_midi(vb, 0xF8, 0, 0);
+            ideal += period;
+            rng = rng * 1664525u + 1013904223u;
+            due = ideal + jitter * VB_SAMPLE_RATE / 1000 * (rng >> 8) / 16777216.0;
+            if (due < now + 1)
+                due = now + 1;
+        } else if (!n) {
+            break;
+        }
+    }
+    return true;
+}
+
+/* An edit to the arrangement, or the clock and transport. */
+static bool arrange_line(verbalizer *vb, samples *out, const char *cmd, char *arg)
+{
+    arrangement arr = vb->arr.a;
     char *arg2 = strtok(NULL, " \t");
     int part = part_of(arg), v;
     long n = arg2 ? strtol(arg2, NULL, 0) : 0;
 
+    if (strcmp(cmd, "sync") == 0) {
+        if (strcmp(arg, "auto") == 0)
+            vb_set_sync(vb, ARR_SYNC_AUTO);
+        else if (strcmp(arg, "int") == 0)
+            vb_set_sync(vb, ARR_SYNC_INT);
+        else if (strcmp(arg, "ext") == 0)
+            vb_set_sync(vb, ARR_SYNC_EXT);
+        else
+            return false;
+        return true;
+    }
+    if (strcmp(cmd, "midi") == 0) {
+        if (strcmp(arg, "start") == 0)
+            vb_midi(vb, 0xFA, 0, 0);
+        else if (strcmp(arg, "stop") == 0)
+            vb_midi(vb, 0xFC, 0, 0);
+        else if (strcmp(arg, "continue") == 0)
+            vb_midi(vb, 0xFB, 0, 0);
+        else
+            return false;
+        return true;
+    }
+    if (strcmp(cmd, "position") == 0) {
+        long p = strtol(arg, NULL, 10);
+
+        if (p < 0 || p > 16383)
+            return false;
+        vb_midi(vb, 0xF2, (uint8_t)(p & 127), (uint8_t)(p >> 7));
+        return true;
+    }
+    if (strcmp(cmd, "clock") == 0) {
+        char *jitter = strtok(NULL, " \t");
+
+        if (!arg2)
+            return false;
+        return clock_for(vb, out, strtod(arg, NULL), n, jitter ? strtod(jitter, NULL) : 0);
+    }
     if (strcmp(cmd, "arrange") == 0) {
         if (*arg == '\0')
-            vb_arrange_start(vb, &arr);
+            vb_arrange_start(vb, &vb->arr.a);
         else if (strcmp(arg, "off") == 0)
             vb_arrange_stop(vb);
         else
@@ -180,13 +259,7 @@ static bool arrange_line(verbalizer *vb, const char *cmd, char *arg)
         return false;
     }
     arr_clamp(&arr);
-    if (vb_arrange_playing(vb)) {
-        uint8_t piece = vb->arr.a.piece, stagger = vb->arr.a.stagger;
-
-        vb->arr.a = arr;
-        vb->arr.a.piece = piece;
-        vb->arr.a.stagger = stagger;
-    }
+    vb->arr.a = arr;
     return true;
 }
 
@@ -324,7 +397,7 @@ static bool play_line(verbalizer *vb, samples *out, char *line)
             return false;
         return render(vb, out, (size_t)ms * VB_SAMPLE_RATE / 1000);
     }
-    return arrange_line(vb, cmd, arg);
+    return arrange_line(vb, out, cmd, arg);
 }
 
 int main(int argc, char **argv)
@@ -348,7 +421,6 @@ int main(int argc, char **argv)
         return 1;
     }
     vb_init(&vb);
-    arr_default(&arr, MONKS_HYMN);
     if (argc == 4) {
         vb_output_init(&output, &vb);
         fm1_output = &output;
