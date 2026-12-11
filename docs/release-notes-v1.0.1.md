@@ -40,7 +40,8 @@ Attached to this release:
 
 - The engine's desktop tests, including the sample-for-sample comparison with the original Propeller code, and the firmware's browser simulator test, which now covers SAVE's question and the replace.
 - On one FM-1: SAVE over the V15 sample data, kept across a power cycle; DIN MIDI from a keyboard.
-- TODO before publishing: install this release's own page on the FM-1, check SAVE and the mod wheel, go back to V15 and return.
+- This release installed on the FM-1 from its own install page and works (2026-12-11).
+- TODO before publishing: confirm going back to V15 from this release and returning.
 
 ## Source and licences
 
