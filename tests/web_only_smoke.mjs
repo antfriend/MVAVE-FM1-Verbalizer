@@ -280,6 +280,60 @@ check('and the settings sector with the settings', word(saved, SETTINGS) === 0x3
 check('the DX7 banks after them are untouched',
   saved.subarray(KNOBS + 4096).every((byte, i) => byte === foreign[KNOBS + 4096 + i]), 'sectors compared');
 
+// MIDI clock and transport (step 0 of docs/arranger-plan.md): counted per
+// input, answered on command 20, and nothing plays.
+{
+  start();
+  peak(0.3);
+  c.sim_midi_ports(6, 0);
+  c.sim_midi_capture(1);
+  const from = (source, ...bytes) => {
+    new Uint8Array(c.memory.buffer, c.sim_file(), bytes.length).set(bytes);
+    return c.sim_midi_from(source, bytes.length);
+  };
+  const DIN = 0, USB = 1, BLE = 2;
+  from(USB, 0xfa);
+  for (let i = 0; i < 48; i++) {           // about 20.3 ms apart: 7 blocks
+    from(USB, 0xf8);
+    for (let b = 0; b < 7; b++) c.sim_render();
+  }
+  from(USB, 0xfc);
+  from(DIN, 0xf8); from(DIN, 0xfe); from(DIN, 0xfe);
+  from(BLE, 0xf2, 64, 0); from(BLE, 0xfb);
+  level = peak(0.3);
+  check('clock and transport play nothing', level < SILENT, level.toExponential(2));
+  const request = [0xf0, 0x7d, 0x46, 0x4d, 2, 20, 1, 0, 0, 0xf7];
+  request[8] = (128 - request.slice(1, 8).reduce((a, b) => a + b, 0) % 128) % 128;
+  from(USB, ...request);
+  peak(0.1);
+  let reply = null;
+  for (let out; (out = c.sim_midi_output());) {
+    const bytes = new Uint8Array(c.memory.buffer, c.sim_file(), out & 255).slice();
+    if (bytes[5] === (20 | 64)) reply = bytes;
+  }
+  check('command 20 is answered over USB', reply !== null && reply.length === 108, reply ? `${reply.length} bytes` : 'no reply');
+  if (reply) {
+    const data = [];
+    for (let i = 8, v = 0, bits = 0; i < reply.length - 2; i++) {
+      v |= reply[i] << bits; bits += 7;
+      if (bits >= 8) { data.push(v & 255); v >>= 8; bits -= 8; }
+    }
+    const w = (source, k) => new DataView(Uint8Array.from(data).buffer).getUint32(1 + (source * 7 + k) * 4, true);
+    const counts = (source) => [0, 1, 2, 3, 4, 5].map((k) => w(source, k)).join(',');
+    check('USB: 48 clocks, a start and a stop', counts(USB) === '48,1,0,1,0,0', counts(USB));
+    check('DIN: a clock and two active sensing', counts(DIN) === '1,0,0,0,0,2', counts(DIN));
+    check('Bluetooth: a song position and a continue', counts(BLE) === '0,0,1,0,1,0', counts(BLE));
+    const gaps = w(USB, 6), shortest = gaps & 0xffff, longest = gaps >>> 16;
+    check('the gaps between USB clocks are timed', shortest >= 19 && longest <= 22 && shortest <= longest, `${shortest}..${longest} ms`);
+    check('no gaps on the inputs with one clock or none', (w(DIN, 6) & 0xffff) === 0xffff && (w(BLE, 6) & 0xffff) === 0xffff, 'none');
+  }
+  midi(0x90, 60, 100);
+  level = peak(0.5);
+  midi(0x80, 60, 0);
+  check('and the keys still play after them', level > AUDIBLE, level.toFixed(4));
+  c.sim_midi_capture(0);
+}
+
 // PLAY: the singing monks. They start silent (a glide of about 0.7 s), sing
 // in stereo with their own page and the PLAY light, and stop on PLAY or on
 // any key, which then plays as usual.

@@ -178,6 +178,7 @@ Changing ENV and EDIT from one page each to cycling, and moving the echo, change
 ## 8. Order of work
 
 0. **Does clock arrive?** Claude sends `F8`, `FA` and `FC` over USB with winmm, as `fm1_stats.ps1` does, and a firmware counter shown on screen reports them. Then Dan checks DIN and Bluetooth. Everything else waits on this.
+   *USB: done 2026-12-11.* On the FM-1, every clock, start, continue, stop and song position sent over USB arrived and was counted, none lost or extra (1,970 clocks in four runs), and the gaps between clocks were within the 1 ms timer's reach of the sent ones (40–43 ms at 60 BPM, 20–22 at 120, 12–15 at 180). The screen showed CLOCK IN - USB with the tempo, and no audio block was dropped. Still to try: DIN and Bluetooth, from a drum machine or DAW (Dan). The firmware counts system messages per input (`firmware/only/app/midi_router.c`), answers them on command 20 (`transfer.c`, read with `tools/fm1_stats.ps1 -Commands 20`) and shows them on screen. `tools/fm1_clock_send.ps1` sends clock and transport over USB. The browser simulator test passes.
 1. **Buttons and knobs.** The new page table, ENV and EDIT cycling, echo on FX, the Vibrato page. This stands alone and is useful without the Arranger.
 2. **Engine.** The grid score from `monks_ref.py`, and the scheduler on the internal clock, with fermata and stagger options. Host tests and WAVs.
 3. **MIDI clock and transport.** Tested with simulated jitter.

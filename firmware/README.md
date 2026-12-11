@@ -130,6 +130,10 @@ Things seen on the first installs:
 
 To test a change, read the counters, play, and read them again: if `overruns` has not moved, nothing was dropped. Better, read them every few seconds while playing: `blocks` should rise at real time (about 345 a second), and a drop shows a restart that two reads would miss.
 
+### MIDI clock (step 0 of the arranger plan)
+
+Builds from 2026-12-11 count the MIDI system messages that arrive on each input, DIN, USB and Bluetooth: clock, start, continue, stop, song position and active sensing. They don't act on them yet. `tools\fm1_stats.ps1 -Commands 20` reads the counts, with the shortest and longest gap between two clocks since the previous read. `tools\fm1_clock_send.ps1 -Bpm 120 -Seconds 10` sends a start, clock, a stop, a song position, a continue and a last stop over USB, and prints what it sent, so the two can be compared. The screen also says what arrives: "CLOCK IN - USB - 120 BPM" while clock comes in, and "MIDI START - DIN", "MIDI STOP …", "MIDI CONTINUE …" or "SONG POSITION …" for a moment when one of those does. That's how to check DIN and Bluetooth from any drum machine or DAW, without a computer reading counters.
+
 ## Playing it in a browser
 
 The SDK can also compile the application to WebAssembly and wrap it in a page with the device's panel, screen and keys. The patch puts the Verbalizer into that build the same way as into the firmware, so the same glue runs there.
@@ -184,6 +188,7 @@ Checked on a PC:
 - The engine code that is compiled here is the same source that passes the desktop tests, including the bit-exact comparison with the original.
 
 - In the browser simulator: it starts on the Verbalizer page; keys and MIDI on any channel play it, the lowest key on the left and the highest on the right; with its volume knobs at zero a key is silent, so nothing else sounds underneath; the octave buttons, the pages, the page buttons and SAVE work; ARP opens the Bluetooth page, a changed setting is stored and comes back after a restart; stock data in either sector is left alone after one SAVE, and after a second SAVE more than 3 seconds later, and replaced in both sectors by a second SAVE straight away, with the DX7 banks after them untouched (`tests/web_only_smoke.mjs`).
+- **MIDI clock over USB, 2026-12-11** (`tools\fm1_clock_send.ps1`, counts read with `tools\fm1_stats.ps1 -Commands 20`): a start, 528 clocks at 120 BPM, a stop, a song position, a continue and a last stop all arrived and were counted exactly; then 10 s of clock alone at 120, 180 and 60 BPM (480, 721, 241 clocks), also exact. The FM-1 timed the gaps between clocks at 20–22 ms (20.83 sent), 12–15 (13.89) and 40–43 (41.67): its timer counts whole milliseconds. The screen showed CLOCK IN - USB with the tempo. `overruns` stayed at 1. DIN and Bluetooth clock not tried yet. (`fm1_stats.ps1` run with `-File` takes one command at a time: `-Commands 19,20` arrives as 1920.)
 - **SAVE over stock data, 2026-12-11:** on Dan's FM-1, where v1.0.0 answered "NO ROOM - STOCK SAMPLES ARE THERE" after the V15 round trip, the build with the question (`461b00f`, from a local install page) saved: saving works on the device again.
 - **DIN MIDI, 2026-12-11:** another keyboard on the DIN input played the Verbalizer, and its pitch wheel bent the notes.
 

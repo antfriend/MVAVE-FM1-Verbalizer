@@ -20,6 +20,7 @@
 #include "verbalizer/fm1_verbalizer.h"
 #include "verbalizer/fm1_verbalizer_ui.h"
 #include <string.h>
+#include "midi_system.h"
 /* project.c: the Bluetooth settings take their sector too (see SAVE). */
 void groove_settings_replace(void);
 /* The screen's colours, a green phosphor screen: black, three greens and a
@@ -160,6 +161,8 @@ static uint32_t notice_until;
  * this time replaces it. */
 static uint32_t replace_until;
 static char master_notice[24];
+static char clock_notice[36];
+static uint32_t clock_shown[3][GROOVE_MIDI_SYSTEM_KINDS];
 static uint8_t key_note[27];
 static uint32_t previous_buttons, previous_keys, frame_ms;
 static uint32_t encoder_time[7];
@@ -753,6 +756,50 @@ static void ble_controls(const struct fm1_controls *controls, uint32_t pressed, 
         }
     }
 }
+/* Step 0 of docs/arranger-plan.md: say which MIDI clock and transport
+ * messages arrive, and on which input. Nothing acts on them yet. Returns
+ * how long to show the notice (ms), or 0 if there is nothing new. */
+static unsigned clock_notice_update(void)
+{
+    static const char *const inputs[3] = {"DIN", "USB", "BLUETOOTH"};
+    /* start, continue, stop, song position: the kinds after clock */
+    static const char *const events[4] = {"MIDI START", "MIDI CONTINUE", "MIDI STOP", "SONG POSITION"};
+    unsigned shown = 0;
+
+    for (unsigned source = 0; source < 3; ++source) {
+        uint32_t count[GROOVE_MIDI_SYSTEM_KINDS];
+        unsigned event = 0;
+        for (unsigned kind = 0; kind < GROOVE_MIDI_SYSTEM_KINDS; ++kind)
+            count[kind] = groove_midi_system_count(source, kind);
+        for (unsigned kind = 1; kind <= 4; ++kind)
+            if (count[kind] != clock_shown[source][kind]) event = kind;
+        unsigned clocks = count[0] != clock_shown[source][0];
+        unsigned tempo = groove_midi_clock_tempo(source);
+        for (unsigned kind = 0; kind < GROOVE_MIDI_SYSTEM_KINDS; ++kind)
+            clock_shown[source][kind] = count[kind];
+        if (shown == 2000U || (!event && !clocks)) continue;
+        size_t at;
+        if (event) {
+            at = strlen(events[event - 1]);
+            memcpy(clock_notice, events[event - 1], at);
+        } else {
+            memcpy(clock_notice, "CLOCK IN", 8);
+            at = 8;
+        }
+        memcpy(clock_notice + at, " - ", 3);
+        at += 3;
+        memcpy(clock_notice + at, inputs[source], strlen(inputs[source]) + 1);
+        at += strlen(inputs[source]);
+        if (!event && tempo) {
+            memcpy(clock_notice + at, " - ", 3);
+            decimal(clock_notice + at + 3, (int)(tempo > 999U ? 999U : tempo), 1);
+            at = strlen(clock_notice);
+            memcpy(clock_notice + at, " BPM", sizeof " BPM");
+        }
+        shown = event ? 2000U : 1200U;
+    }
+    return shown;
+}
 static void verbalizer_controls(const struct fm1_controls *controls, uint32_t pressed, uint32_t now)
 {
     if (pressed & BUTTON(SAVE)) {
@@ -807,6 +854,11 @@ void groove_screen_control(void)
             notice = "AUDIO OVERLOAD"; notice_until = now + 2500U;
         } else if (dropped != health_dropped) {
             notice = "MIDI FULL - MESSAGES LOST"; notice_until = now + 2500U;
+        } else {
+            unsigned shown = clock_notice_update();
+            if (shown && (!notice || notice == clock_notice || (int32_t)(now - notice_until) >= 0)) {
+                notice = clock_notice; notice_until = now + shown;
+            }
         }
         health_dma = dma.overruns; health_dropped = dropped; health_at = now;
     }
