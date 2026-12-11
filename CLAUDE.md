@@ -281,6 +281,8 @@ The page is `verbalizer/index.html` in Dan's site repo (`C:\Users\antfr\Document
 - Point the home page's verbalizer card, and the README here, at the release and the hub listing once it exists.
 - Commit in the site repo; Dan pushes.
 
+**Progress (v1.0.0, 2026-12-11):** `verbalizer/index.html` is the release's install page (the attached `FM1-Verbalizer-Install.html`), with the favicon line put back and a "Release v1.0.0" link added beside its "源码与 SDK" source link; the home card (`index_ttdb.md`, `@LAT32LON-60`) links the release and both repositories. Committed in the site repo as `5cead97`; Dan pushes. This README's status note and Install section link the release.
+
 ### 3. Submit to The Firmware Hub
 
 The form is on the page itself; there is no file upload. Sending it again for the same repository updates the submission. After sending, Dan opens the confirmation link in the hub's mail; only then does the check start. Then add the `verify` code to `fmhub.json` and push. The hub's owner, Sven, reviews every firmware by hand.
