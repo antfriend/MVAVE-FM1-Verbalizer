@@ -210,6 +210,8 @@ What https://thefirmwarehub.com/submit/ asks of an FM-1 firmware (read 2026-12-1
 
 `fmhub.json` fields, per the page: `what` (required, up to 300 characters, no HTML, code or links); `displayname` (optional, at most 40); `author` (optional, at most 60); `kinds` (one of synth, groove, drums, chords, tracker, other: this is `synth`); `video` (optional: YouTube, Vimeo or .mp4); `play`, `editor`, `cheat` (optional links to a web page or PDF: `docs/controls.md` could serve as `cheat`); `image` (a path in the repo, square, 240×240 to 1024×1024, PNG, WebP or JPEG, at most 300 KB; a capture of the Verbalizer page from the simulator would fit); `color` (optional `#RRGGBB`, a very dark one is refused); `sounds` (only if sounds are carried); and after the confirmation mail, `"verify": "hub-<code>"`. The page asks to keep it friendly: no advertising, nothing hostile.
 
+**1.0.1 (prepared 2026-12-11, not published):** SAVE's question over stock data (`461b00f`) and mod-wheel vibrato (`8965a03`). Fork commit `618d5f3`, annotated tag `v1.0.1`, both local (not pushed). Built from the tag into `C:\git\fm1_open_only\build\release\v1.0.1`: `FM1_OFFICIAL_OPEN.fwsc` (SHA-256 `4bedec10…`), `FM1-Verbalizer-Install.html` (source URL `tree/v1.0.1`), `SHA256SUMS.txt`. Notes: `docs/release-notes-v1.0.1.md` (its test list has a TODO). Before publishing: Dan installs from that page, checks SAVE and the mod wheel, goes back to V15 and returns; then pushes branch and tag, publishes the release, and updates `verbalizer/index.html` on the website as in step 2.
+
 ### 1b. Finish the device checks the release depends on
 
 Outstanding from the device testing (README "Still to do", `firmware/README.md` "Not checked yet"). A player can reach all of these on day one:
