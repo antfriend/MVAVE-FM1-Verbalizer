@@ -1,0 +1,200 @@
+# Arranger plan: take the monk songs apart, rebuild them, sync to MIDI clock
+
+Status: plan only, nothing built yet (2026-12-11). Decisions taken with Dan on 2026-12-11 are marked **Decided** and listed at the end. Step 0 is now partly answered: DIN MIDI works on the device (notes and pitch bend from a keyboard, 2026-12-11), but whether clock messages arrive is still untested.
+
+The goal is to let a player take the singing monks and Seven apart (mute, solo, re-voice and re-order the four parts and their phrases), build their own arrangements from the pieces, keep them, and play them in time with a DAW or drum machine over MIDI clock. The same work tidies the FM-1's buttons and knobs, so that each button has one clear job.
+
+## Why the current demo can't just follow a clock
+
+`engine/demo_monks.c` plays both pieces exactly as the Spin code did:
+
+- The pieces have no beat. `advance()` queues glides measured in tract steps of 700 µs. A hymn note is about 1,000 steps (0.7 s, roughly 86 BPM), plus a random wobble from `next_random`.
+- Pacing comes from queue pressure. A part advances only when its tract has room for the next note's frames. That is why Seven comes out staggered and runs about 75 s.
+- That behaviour is what `tests/golden/monks.txt` checks, bit for bit.
+
+So there will be two ways to play:
+
+| | **Original** | **Arranger** (new) |
+|---|---|---|
+| Timing | Queue-paced, as the Propeller | A beat grid driven by a clock |
+| Tests | The existing golden tests, unchanged | New host tests and listening |
+| Character (rule 4) | Untouched | New code, an addition |
+
+## 1. The data: parts on a beat grid
+
+`tools/monks_ref.py` already parses the Spin score. It gets a second output, `engine/demo_arrange.c`, with the score on a grid:
+
+- **Note lengths:**
+  - A plain note is 1 beat.
+  - `HALF_NOTE` is two half-beats.
+  - `PAUSE_NOTE` is a fermata: hold, then rest. **Decided: settable**, a hold of 1 to 8 beats and a rest of 0 to 4 beats, defaulting to 2 + 1.
+- **Phrases.** The fermatas mark phrase ends, so each part is split there. A phrase is the unit a player re-orders.
+- **Seven's stagger. Decided: offered as an option** (STAGGER on the SONG page):
+  - `OFF`: all four parts on the beat.
+  - `ORIGINAL`: each note's lag behind the beat, taken from the Spin run in `monks_ref.py` and rounded to the grid (1/24 beat) at the native tempo. This is the Propeller's drift, made repeatable.
+  - `CANON 1`–`8`: each part starts that many beats after the part below it.
+- **An arrangement:**
+  - The piece (hymn or Seven).
+  - Per part:
+    - what it sings: the hymn vowel, "seven", a Words-mode word, or the current Trigger/Sustain/Release phonemes
+    - transpose, level, stereo angle
+    - mute and solo
+  - A chain of up to 16 phrase slots, with loop start and end points.
+  - Tempo, fermata hold and rest, and stagger.
+
+  The whole arrangement is about 64 bytes.
+- **Note shapes.** Each note keeps its Spin shape as a template in 700 µs steps (for example 200 + 800 for a plain note). At play time the template is scaled to the current beat length with `steps × beat_steps / 1000`: 32-bit integer maths, no 64-bit division, so it is safe in code the audio interrupt reaches.
+
+## 2. The scheduler (engine)
+
+- **Where it runs.** In the instrument's scan, every 40 tract samples (2 ms), as `VB_COLD_CODE`. Its position counts 24 ticks per beat, the resolution of MIDI clock.
+- **What it does.** When a part's next note comes due, it queues that note's frames with `vt_go`. It uses the same frame-building code as `advance()` and `seven()`, now taking the note length as a parameter. The tract, the spatializer and the golden paths don't change.
+- **Clock and length are separate.**
+  - The position advances only on ticks, from MIDI clock or the internal clock, so notes never drift from the master.
+  - The measured beat length only sets how long the glides last. A poor estimate makes notes slightly legato or staccato, never late.
+  - `vt_set_pace` alone is not enough: it steps in whole percent, which drifts by about 1 BPM.
+- **Playing over the song. Decided: keys play over the arrangement**; they don't stop it. There are only four tracts:
+  - A key first takes the tract of a muted part. Mute the soprano and you sing its line yourself.
+  - **Decided: with no part muted, the key silences a part.** It takes the tract of the part nearest its pitch, which stays silent while the key is held and comes back on its next note.
+  - In Original mode a key still stops the demo, as now.
+
+## 3. MIDI sync
+
+| Message | Effect |
+|---|---|
+| `F8` clock | Advances one tick and feeds the beat-length estimate (one-pole smoothing over about one beat, more for Bluetooth, whose timing jitters) |
+| `FA` start | Plays from the top of the chain |
+| `FB` continue | Carries on from where it stopped |
+| `FC` stop | Fades out |
+| `F2` song position | Jumps to that beat, starting at the beginning of a phrase |
+| Control changes | Part mutes, which phrase plays, transpose, so a DAW can automate the arrangement. The numbers go in `docs/midi.md` |
+
+- **Internal clock.** With no clock coming in, the TEMPO control (GLO page) sets the speed. Sync is `AUTO` by default: external clock takes over when `F8` arrives, and the internal clock returns after 500 ms without it.
+- **Routing.** `fm1_app_midi_received` (`firmware/only/app/midi_router.c`) already passes 1- to 3-byte messages on, but `vb_midi` ignores system messages today. Clock goes through the same MIDI queue as notes.
+- **Load.** Clock at 180 BPM is 72 messages a second, far below the 400 note messages a second that sometimes restart the device (see `firmware/README.md`). Measure it anyway.
+- **`TODO(verify)`:** whether M-VAVE's SDK delivers real-time messages (`F8`, `FA`, `FB`, `FC`) to `fm1_app_midi_received` at all, on USB, DIN and Bluetooth. This is step 0.
+
+## 4. Saving arrangements
+
+**Decided: arrangements are saved.**
+
+On "why can't the demo save state": nothing technical stops it. The line in `CLAUDE.md` ("the demo never changes the user's patch or saved state") was a rule from the demo's spec, so that pressing PLAY could never overwrite the sound you had made. It still holds in that sense: playing never writes anything, and an arrangement is a record of its own, apart from the patch. SAVE writes it only when the player asks.
+
+Where it goes:
+
+- The saved knobs are a 60-byte record in their own 4 KB sector (see "Where the knobs are kept" in `firmware/README.md`). Eight arrangement slots of about 64 bytes fit in the same sector.
+- The record gets a new version. A start-up that finds the old 60-byte version still loads it.
+- One erase and write covers both the knobs and the arrangements, with the same "only erase a blank sector or our own record" check as now.
+- **Decided: 4 slots, more if they fit.** An arrangement is about 64 bytes, and about 576 with recorded parts (REC, later). Six recorded arrangements plus the knobs fit the one 4 KB sector with room to spare, so the plan is **6 slots**, falling back to 4 if recording turns out bigger. More than that would need another sector, and the stock firmware uses all the rest of the user flash. Only the playing arrangement is held in RAM (under 600 bytes); the others are read from flash when chosen.
+- **Decided: a SAVE during playback writes straight away.** It makes the same tiny dropout as now, which may fall on a beat.
+- The sector can hold stock sample data after a V15 restore. Since 2026-12-11, SAVE asks, and a second SAVE replaces that data (`firmware/README.md`, "Where the knobs are kept"). Arrangements use the same rule.
+- `CLAUDE.md`'s demo rule should be reworded when this is built: the demo never changes the patch, and arrangements are saved only by SAVE.
+
+## 5. Buttons and knobs
+
+Today:
+
+- SELECT turns through seven pages, and HOME and the top row (FX, SCL, ENV, LFO, EDIT, GLO) each open one page.
+- The echo takes the PRESETS encoder on most pages.
+- SEQ does nothing.
+- PLAY sings the hymn and REC sings Seven.
+
+The proposal gives each button a job of its own and frees encoders.
+
+The panel's buttons (`enum` in `firmware/only/app/screen.c`): OCT −, OCT +, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC.
+
+**Group buttons cycle.** A button that owns several pages:
+
+- opens the one last used when you come from elsewhere
+- steps to the next one when pressed again
+- stays lit on all of them
+
+The screen title shows which page you are on, with a small tab row (for example `T S R`).
+
+| Button | Pages | Engine mode |
+|---|---|---|
+| HOME | Words | Words |
+| **ENV** | **Trigger → Sustain → Release → Trigger …** | Trigger / Sustain / Release |
+| LFO | Vibrato: the depth and rate of all three phases side by side, one per encoder | Trigger / Sustain / Release |
+| **EDIT** | **Formant 1 → 2 → 3 → 1 …** | Formants |
+| FX | Space: echo preset, stereo or mono (`vb_set_stereo`), crackle (`vb_set_crackle`) | Unchanged |
+| SCL | Pitch: transpose and bend range (both new controls) | Unchanged |
+| GLO | Clock: tempo, sync source (`AUTO` / `INT` / `EXT`), later clock out | Unchanged |
+| **SEQ** | **Arranger: PARTS → SONG → PARTS …** | Unchanged |
+| ARP | Bluetooth, as now | — |
+
+Pages that set no mode leave the engine in the mode it was in, so you can change the echo or the tempo without losing your place.
+
+The echo moves to FX. That frees PRESETS on Words, Trigger, Sustain, Release and Formant 3. Formant 1 (glide time) and Formant 2 (pitch offset) keep theirs.
+
+**Encoders on the new pages.** ALGORITHM, KNOB 1–4 and PRESETS are the six editing encoders. SELECT still turns through every page in order.
+
+| Page | ALGORITHM | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 | PRESETS |
+|---|---|---|---|---|---|---|
+| Vibrato (LFO) | trigger depth | trigger rate | sustain depth | sustain rate | release depth | release rate |
+| Space (FX) | echo preset | stereo | crackle | | | |
+| Clock (GLO) | tempo | sync source | | | | |
+| PARTS (SEQ) | part | sings | transpose | level | pan | mute / solo |
+| SONG (SEQ) | arrangement (slots 1–6, or hymn / Seven original) | chain slot | phrase in that slot | fermata hold | fermata rest | stagger |
+
+**Other buttons:**
+
+- **PLAY** is the transport, on every page: it starts and stops the arrangement chosen on the SONG page. **Decided:** it no longer has a job of its own as "sing the hymn". The SONG page's first choices are the hymn and Seven as originally sung, and the hymn is the default before anything is saved.
+- **REC** sings Seven (Original) until recording exists. Then, on the Arranger pages, it records the keys into the selected part, quantised to the grid, as a later phase.
+- **SAVE** saves an arrangement on the Arranger pages and the patch on every other page.
+- **OCT − / OCT +** stay as the octave.
+- **MASTER** stays the output level.
+- **Hold SEQ to turn the keys into launch pads.** Tapping SEQ changes page; holding it changes what the keys do:
+  - F3, F♯3, G3 and G♯3 mute and unmute the bass, tenor, alto and soprano.
+  - The keys above launch phrases 1, 2, 3 … at the next bar.
+  - Releasing SEQ gives the keys back to playing.
+
+  This is how the piece gets taken apart and put back together live.
+- **`TODO(verify)`:** whether the encoders can be pushed. The plan doesn't rely on it.
+
+Changing ENV and EDIT from one page each to cycling, and moving the echo, changes what players learned in v1.0.0. `docs/controls.md`, `firmware/README.md` and the release notes need updating, and `tests/web_only_smoke.mjs` needs to cover the cycling.
+
+## 6. The screen
+
+- **PARTS:** four lanes (B T A S) of note blocks scrolling past a playhead. Muted lanes are dimmed, and a lane is marked while a key has taken its tract.
+- **SONG:** the chain as a row of numbered slots, the playing one lit, with loop markers.
+- **Header:** the BPM and `INT` or `EXT`, beside the eye and the battery. The `AUDIO OVERLOAD` and `MIDI FULL` notices stay.
+
+## 7. Tests (desktop first, rule 2)
+
+- The existing golden tests for the monks stay untouched.
+- `verbalize` scores get new commands: `arrange`, `tempo`, `mute`, `chain`, `fermata`, `stagger`, and `clock <bpm> <jitter>` to send simulated `F8` messages.
+- `test_engine.c`:
+  - notes start exactly on ticks
+  - a tempo change stretches the glides
+  - start, stop, continue and song position work
+  - the 2-ms scan's rounding never builds up over a long piece
+  - with STAGGER `ORIGINAL` at native tempo, onsets fall within one tick of the Spin run
+  - keys take muted parts' tracts first
+- Renders to listen to: `out/arrange-90.wav`, `out/arrange-140.wav`, `out/seven-canon.wav`.
+- The browser simulator takes Web MIDI clock. `web_only_smoke.mjs` covers the pages, the button cycling and the SEQ launch keys.
+- On the device: `overruns` must not move with four parts plus four held keys (taken over muted parts), echo at 7, and external clock at 240 BPM. Read with `tools/fm1_stats.ps1`.
+
+## 8. Order of work
+
+0. **Does clock arrive?** Claude sends `F8`, `FA` and `FC` over USB with winmm, as `fm1_stats.ps1` does, and a firmware counter shown on screen reports them. Then Dan checks DIN and Bluetooth. Everything else waits on this.
+1. **Buttons and knobs.** The new page table, ENV and EDIT cycling, echo on FX, the Vibrato page. This stands alone and is useful without the Arranger.
+2. **Engine.** The grid score from `monks_ref.py`, and the scheduler on the internal clock, with fermata and stagger options. Host tests and WAVs.
+3. **MIDI clock and transport.** Tested with simulated jitter.
+4. **Firmware.** The PARTS and SONG pages, PLAY as transport, SEQ held for launch pads, playing over the song. Saving arrangements in the new record.
+5. **More voices for the parts.** Parts that sing Words or the Trigger/Sustain/Release phonemes.
+6. **Later.** Recording a part with REC, sending clock out (the router sends nothing today), MIDI control changes for the arrangement.
+
+## Decided 2026-12-11
+
+- Keys play over the arrangement. With no part muted, a key silences the part nearest its pitch while held.
+- Seven's stagger is an option (`OFF`, `ORIGINAL`, `CANON n`).
+- Arrangements are saved. A SAVE during playback writes straight away.
+- The fermata is settable (hold 1–8 beats, rest 0–4).
+- PLAY is the transport on every page, not a separate "sing the hymn" button.
+- 4 arrangement slots, more if they fit: planned as 6.
+
+## Still open
+
+- Whether the encoders can be pushed (`TODO(verify)`).
+- Whether M-VAVE's SDK delivers MIDI clock at all (step 0).
