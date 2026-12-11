@@ -289,7 +289,7 @@ The form is on the page itself; there is no file upload. Sending it again for th
 |---|---|
 | For which device? | M-VAVE FM-1 |
 | Its source | Open source: the source on GitHub |
-| Where players get it | The GitHub release page, or https://antfriend.github.io/verbalizer/: Dan decides |
+| Where players get it | The GitHub release page, or https://antfriend.github.io/verbalizer/: Dan decides. Read 2026-12-10 (`/`, `/kb/`, `/submit/`): the hub installs listed firmwares itself, in Chrome or Edge over Web MIDI, from a copy of the release's `.fwsc` it mirrors ("mirrored unchanged from each project's GitHub release"; it re-checks identity and SHA-256 before writing), and has its own "Back to official V15". The running firmware starts the new package's loader; the hub names Felucca's loader and M-VAVE's ("V15 and firmwares built on V15"). How it uses this field for an open firmware is not said (for closed ones the card's button goes there). `TODO(verify)`: whether the hub's Install and Back to V15 work over the Verbalizer: its card for M-VAVE's FM1 Open V14, our base, says "Not hosted here" and that the Workbench "flashes it itself". Our own install page is the proven way in and out |
 | What it is, in one line | Decided 2026-12-10: "The Verbalizer: a four-voice vocal-tract synth that speaks phonemes and words from the keys, ported from the Propeller original." (`fmhub.json`'s `what` adds "Unofficial; not affiliated with M-VAVE.") |
 | Free or commercial? | Free |
 | Repository | The repository chosen in step 1 |
