@@ -289,7 +289,7 @@ The form is on the page itself; there is no file upload. Sending it again for th
 |---|---|
 | For which device? | M-VAVE FM-1 |
 | Its source | Open source: the source on GitHub |
-| Where players get it | The GitHub release page, or https://antfriend.github.io/verbalizer/: Dan decides. Read 2026-12-10 (`/`, `/kb/`, `/submit/`): the hub installs listed firmwares itself, in Chrome or Edge over Web MIDI, from a copy of the release's `.fwsc` it mirrors ("mirrored unchanged from each project's GitHub release"; it re-checks identity and SHA-256 before writing), and has its own "Back to official V15". The running firmware starts the new package's loader; the hub names Felucca's loader and M-VAVE's ("V15 and firmwares built on V15"). How it uses this field for an open firmware is not said (for closed ones the card's button goes there). `TODO(verify)`: whether the hub's Install and Back to V15 work over the Verbalizer: its card for M-VAVE's FM1 Open V14, our base, says "Not hosted here" and that the Workbench "flashes it itself". Our own install page is the proven way in and out |
+| Where players get it | Decided 2026-12-10: https://antfriend.github.io/verbalizer/ (the tested installer and simulator), linking to the fork's releases; each release also carries the `.fwsc` and the install page's HTML. Read 2026-12-10 (`/`, `/kb/`, `/submit/`): the hub installs listed firmwares itself, in Chrome or Edge over Web MIDI, from a copy of the release's `.fwsc` it mirrors ("mirrored unchanged from each project's GitHub release"; it re-checks identity and SHA-256 before writing), and has its own "Back to official V15". The running firmware starts the new package's loader; the hub names Felucca's loader and M-VAVE's ("V15 and firmwares built on V15"). How it uses this field for an open firmware is not said (for closed ones the card's button goes there). `TODO(verify)`: whether the hub's Install and Back to V15 work over the Verbalizer: its card for M-VAVE's FM1 Open V14, our base, says "Not hosted here" and that the Workbench "flashes it itself". Our own install page is the proven way in and out |
 | What it is, in one line | Decided 2026-12-10: "The Verbalizer: a four-voice vocal-tract synth that speaks phonemes and words from the keys, ported from the Propeller original." (`fmhub.json`'s `what` adds "Unofficial; not affiliated with M-VAVE.") |
 | Free or commercial? | Free |
 | Repository | The repository chosen in step 1 |
@@ -301,7 +301,7 @@ The form is on the page itself; there is no file upload. Sending it again for th
 | "I installed this release on a real FM-1, and leaving it again works" | Tick only after the step 1 tests have passed on that exact release |
 | How you tested it | From stock V15 and from M-VAVE's open V14 to the Verbalizer, and back to V15: fill in what was really done |
 | Sounds checkbox | Only if step 1 found that the package carries sounds, and Dan may share them |
-| Anything Sven should know (optional) | Built on M-VAVE's fm1_open V14 (GPL-3.0 with the SDK linking exception); a bit-exact C port of Chip Gracey's VocalTract (MIT); Verbalizer-only, so no stock sounds or sequencer; four voices; the FM-1 screen shows the Toot Toot Engineering eye |
+| Anything Sven should know (optional) | Tested in and out (from V15, back to V15, an interrupted update resumed) with our own install page, which uses fm1_open's update protocol and M-VAVE's loader; not yet tried through the hub's Install or Back to V15: does the hub support it? Built on M-VAVE's fm1_open V14 (GPL-3.0 with the SDK linking exception); a bit-exact C port of Chip Gracey's VocalTract (MIT); Verbalizer-only, so no stock sounds or sequencer; four voices; the FM-1 screen shows the Toot Toot Engineering eye |
 
 Describe the firmware everywhere as unofficial, not affiliated with M-VAVE, and installed at the user's own risk, as the README and the hub's own footer do, and link the recovery notes.
 
@@ -310,7 +310,7 @@ Describe the firmware everywhere as unofficial, not affiliated with M-VAVE, and 
 - Final knob pages, and whether Tract mode gets its own page set or replaces Formants on a shift layer.
 - Whether the "save formant creations as phonemes" feature uses fm1_open's flash storage (today one sector holds one saved set of knobs).
 - Licensing of the four-monk demo data (OBEX "Other").
-- For the hub (decided: the fork, antfriend/fm1-verbalizer; the name "Verbalizer"; the drafted one-line description): the update identity number; where players download it.
+- For the hub (decided: the fork, antfriend/fm1-verbalizer; the name "Verbalizer"; the drafted one-line description; players get it from antfriend.github.io/verbalizer): the update identity number.
 
 ## References
 
