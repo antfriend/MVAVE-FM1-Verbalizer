@@ -1,6 +1,6 @@
 # Verbalizer 1.2.0 for the M-VAVE FM-1
 
-<!-- Draft, 2026-12-12: to be published as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.2.0 once tested from the release's own install page -->
+<!-- Ready to publish, 2026-12-12, as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.2.0 -->
 
 **The arranger, finished.** REC records your own line into any part of an arrangement. SEL makes the keys sing in a part's voice, so you hear exactly what you are recording. The Parts page shows the four parts scrolling past a playhead. The launch pads land on the bar, and five example arrangements show what the arranger can do.
 
@@ -121,7 +121,7 @@ Attached to this release:
   - the new install message.
 
   No audio blocks were dropped in any 5-minute log.
-- TODO (before publishing): install this release from its own install page over 1.1.0 with a saved sound and arrangements, then *Restore original V15* and install 1.2.0 again.
+- This release installed on the FM-1 from its own install page, over a test build with saved arrangements and takes, which came back. From it, *Restore original V15* went back to M-VAVE's firmware, and the page installed 1.2.0 again. A 1.1 save loading into 1.2 is tested in the simulator only.
 
 ## Source and licences
 
