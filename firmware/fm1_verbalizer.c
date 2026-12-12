@@ -34,7 +34,7 @@ static uint8_t started;
  * firmware's own: set a knob to a full 0..255 value, set the mode, start
  * the singing monks (1 the hymn, 2 Seven) or stop them (0), set the
  * arrangement's tempo (high and low byte) or the clock's sync. */
-enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3, SET_SYNC = 5, CUE = 6 };
+enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3, SET_SYNC = 5, CUE = 6, REC = 7 };
 enum { DEMO_ARRANGEMENT = 3 };   /* DEMO's argument: play the engine's arrangement */
 
 /* The demo as last rendered, for the screen: 0 silent, 1 the hymn, 2 Seven,
@@ -70,10 +70,18 @@ static volatile uint16_t clock_bpm;
  * The engine gets a copy through a one-place mailbox: the task fills it
  * when it is empty, the audio interrupt empties it. */
 static arrangement songs[FM1_VERBALIZER_SONGS];
-static uint8_t songs_ready, song, slot;
+static uint8_t songs_ready, song, slot, mailed_slot;
 static arrangement mail;
 static volatile uint8_t mail_full;
 static uint8_t mail_wanted;
+
+/* REC's finished takes, the other way: the audio interrupt copies each
+ * into this box as the engine finishes it, and the control task puts it
+ * into the arrangement it mailed (and mails that back, so that an edit sent
+ * meanwhile cannot have wiped it from the engine's copy). */
+static arr_take take_box;
+static volatile uint8_t take_part, take_count;
+static uint8_t take_seen, engine_takes;
 
 /* Caller holds the lock. */
 static int put(unsigned a, unsigned b, unsigned c)
@@ -133,13 +141,47 @@ void fm1_verbalizer_poll(void)
 {
     uint32_t flags;
 
+    if (take_count != take_seen) {
+        flags = queue_lock();
+        songs_init();
+        songs[mailed_slot].take[take_part & (ARR_PARTS - 1U)] = take_box;
+        take_seen = take_count;
+        queue_unlock(flags);
+        mail_wanted = 1;
+    }
     if (!mail_wanted || mail_full)
         return;
     flags = queue_lock();
     mail = songs[slot];
+    mailed_slot = slot;
     mail_full = 1;
     mail_wanted = 0;
     queue_unlock(flags);
+}
+
+int fm1_verbalizer_record(int part)
+{
+    uint32_t flags = queue_lock();
+    int result = put(REC, part < 0 || part >= ARR_PARTS ? 0U : (unsigned)part + 1U, 0);
+
+    queue_unlock(flags);
+    return result;
+}
+
+unsigned fm1_verbalizer_recording(unsigned *part, unsigned *phrase)
+{
+    const arr_player *pl = &instrument.arr;
+
+    *part = pl->rec_part;
+    *phrase = pl->rec.phrase;
+    return pl->rec_state;
+}
+
+unsigned fm1_verbalizer_takes(unsigned *part, unsigned *phrase)
+{
+    *part = take_part;
+    *phrase = take_box.phrase;
+    return take_count;
 }
 
 unsigned fm1_verbalizer_song(void)
@@ -203,6 +245,9 @@ void fm1_verbalizer_view(fm1_arranger_view *out)
     out->running = (uint8_t)(vb_arrange_playing(&instrument) ? 1 : 0);
     out->paused = (uint8_t)(pl->paused || pl->wait);
     out->external = (uint8_t)(arr_external(pl) ? 1 : 0);
+    out->rec_state = pl->rec_state;
+    out->rec_part = pl->rec_part;
+    out->rec_phrase = pl->rec.phrase;
     out->lent = 0;
     for (i = 0; i < ARR_PARTS; i++) {
         if (pl->v[i].lent)
@@ -344,11 +389,14 @@ int fm1_verbalizer_set_mode(unsigned next)
 #endif
 
 #define STORE_MAGIC_1 0x31424256U /* "VBB1": 1.0.x, the knobs */
-#define STORE_MAGIC   0x32424256U /* "VBB2": and the arranger */
+#define STORE_MAGIC_2 0x32424256U /* "VBB2": 1.1.x, and the arranger */
+#define STORE_MAGIC   0x33424256U /* "VBB3": and REC's takes */
 
 /* Version 1 is the first three fields and its check. Version 2 adds the
  * rest; the arrangements are stored as the engine's struct, so a change to
- * it needs a new version. */
+ * it needs a new version. Version 3's arrangements add the takes at their
+ * end, so version 2's are each a 62-byte start of one (offsetof take). */
+#define V2_SONG_BYTES 62U
 struct stored {
     uint32_t magic;
     uint32_t mode;
@@ -359,7 +407,7 @@ struct stored {
     uint32_t check;
 };
 
-/* About 440 bytes: kept off the control task's stack. */
+/* About 1,240 bytes: kept off the control task's stack. */
 static struct stored record;
 
 STORE_CODE static uint32_t check_of(const struct stored *r, size_t bytes)
@@ -382,16 +430,30 @@ STORE_CODE int fm1_verbalizer_load(uint32_t offset)
     if (record.magic == STORE_MAGIC_1) {
         if (record.check_1 != check_of(&record, offsetof(struct stored, check_1)))
             return -1;
+    } else if (record.magic == STORE_MAGIC_2) {
+        size_t end = offsetof(struct stored, songs) + FM1_VERBALIZER_SONGS * V2_SONG_BYTES;
+        uint32_t check;
+
+        vb_copy(&check, (const uint8_t *)&record + end, sizeof check);
+        if (check != check_of(&record, end))
+            return -1;
     } else if (record.magic != STORE_MAGIC ||
                record.check != check_of(&record, offsetof(struct stored, check))) {
         return -1;
     }
     for (i = 0; i < sizeof patch; i++)
         patch[0][i] = record.patch[0][i];
-    if (record.magic == STORE_MAGIC) {
+    if (record.magic != STORE_MAGIC_1) {
         songs_ready = 1;
         for (i = 0; i < FM1_VERBALIZER_SONGS; i++) {
-            songs[i] = record.songs[i];
+            if (record.magic == STORE_MAGIC_2) {
+                /* version 2: the arrangements without takes, packed */
+                vb_fill(&songs[i], 0, sizeof songs[i]);
+                vb_copy(&songs[i], (const uint8_t *)&record + offsetof(struct stored, songs) +
+                        i * V2_SONG_BYTES, V2_SONG_BYTES);
+            } else {
+                songs[i] = record.songs[i];
+            }
             arr_clamp(&songs[i]);
         }
         slot = record.slot < FM1_VERBALIZER_SONGS ? record.slot : 0;
@@ -413,7 +475,8 @@ STORE_CODE int fm1_verbalizer_save(uint32_t offset, int replace)
         return -1;
     /* Only ever erase a blank sector or an earlier record, unless the
      * player has chosen to replace what is there. */
-    if (record.magic != STORE_MAGIC && record.magic != STORE_MAGIC_1 && !replace)
+    if (record.magic != STORE_MAGIC && record.magic != STORE_MAGIC_2 &&
+        record.magic != STORE_MAGIC_1 && !replace)
         for (i = 0; i < FM1_FLASH_SECTOR_BYTES; i++)
             if (sector[i] != 0xff)
                 return FM1_VERBALIZER_SECTOR_IN_USE;
@@ -546,6 +609,8 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
         }
         else if (a == CUE)
             arr_cue(&instrument.arr, b);
+        else if (a == REC)
+            arr_record(&instrument.arr, (int)b - 1);
         else if (a == SET_SYNC)
             vb_set_sync(&instrument, (arr_sync)b);
         else
@@ -564,6 +629,13 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
         vb_set_stereo(&instrument, stereo_applied != 0);
     }
     vb_output_render(&output_stage, output, frames);
+    if (instrument.arr.takes != engine_takes) {
+        /* REC finished a take in this block */
+        engine_takes = instrument.arr.takes;
+        take_box = instrument.arr.a.take[instrument.arr.rec_part];
+        take_part = instrument.arr.rec_part;
+        take_count = (uint8_t)(take_count + 1U);
+    }
     clock_bpm = arr_external(&instrument.arr) && instrument.arr.clk.tick_q8
                 ? (uint16_t)arr_bpm(&instrument.arr) : 0;
     demo_playing = vb_demo_playing(&instrument) ? (uint8_t)(instrument.demo.piece + 1)

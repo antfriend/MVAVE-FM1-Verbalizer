@@ -119,11 +119,26 @@ typedef struct {
     uint8_t  paused;        /* stopped by MIDI, or waiting for the first clock */
     uint8_t  external;      /* MIDI clock moves it */
     uint8_t  lent;          /* parts whose voice a key has: bit 0 the bass */
+    uint8_t  rec_state;     /* ARR_REC_OFF, _ARMED (waits for the part's next
+                               phrase) or _ON (recording it) */
+    uint8_t  rec_part, rec_phrase;   /* the part, and the phrase being recorded (1..4) */
     uint8_t  slot[ARR_PARTS];        /* the chain slot each part is in */
     uint8_t  trail_next[ARR_PARTS];
     arr_mark trail[ARR_PARTS][ARR_TRAIL];
 } fm1_arranger_view;
 void fm1_verbalizer_view(fm1_arranger_view *out);
+
+/*
+ * REC: arm recording of a part's next phrase from the keys (part -1 stops
+ * it; see arr_record in arrange.h). A finished take goes into the
+ * arrangement that is playing, as _poll() finds it. _recording() is the
+ * engine's ARR_REC_ state, with the part and the phrase (1..4) being
+ * recorded; _takes() counts the takes finished, with the last one's part
+ * and phrase.
+ */
+int fm1_verbalizer_record(int part);
+unsigned fm1_verbalizer_recording(unsigned *part, unsigned *phrase);
+unsigned fm1_verbalizer_takes(unsigned *part, unsigned *phrase);
 
 /*
  * The Clock page: the chosen arrangement's own tempo, 20..300 BPM, and how

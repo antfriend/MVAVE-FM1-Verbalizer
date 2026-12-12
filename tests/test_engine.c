@@ -1751,24 +1751,58 @@ static void test_arrange(void)
                r.ended / (double)VT_SAMPLE_RATE);
     }
 
-    /* a cue: phrase 4 after the first, then the chain carries on with 2 */
+    /* A cue at tick 100 starts phrase 4 on the next bar, tick 192, cutting
+     * the first phrase short (it would end at 216); then the chain carries
+     * on with its second slot, at 192 + 216. */
     arr_default(&a, MONKS_HYMN);
     a.tempo = 120;
     rig_start(&r, &a);
     while (r.pl.clock < 100)
         rig_scan(&r);
     arr_cue(&r.pl, 3);
-    while (r.pl.clock < 216 + 5)
+    while (r.pl.clock < 192 + 5)
         rig_scan(&r);
-    for (i = 0; i < ARR_PARTS; i++)
-        CHECK(r.pl.v[i].note > r.pl.first[i][3] && r.pl.v[i].note <= r.pl.first[i][4]);
-    while (r.pl.clock < 432 + 5)
+    for (i = 0; i < ARR_PARTS; i++) {
+        const arr_voice *v = &r.pl.v[i];
+        /* its newest note is the cued phrase's first, reached on the bar */
+        const arr_mark *m = &v->trail[(v->trail_next + ARR_TRAIL - 1u) % ARR_TRAIL];
+
+        CHECK(v->note > r.pl.first[i][3] && v->note <= r.pl.first[i][4]);
+        CHECK(m->at == 192);
+    }
+    while (r.pl.clock < 192 + 216 + 5)
         rig_scan(&r);
     for (i = 0; i < ARR_PARTS; i++)
         CHECK(r.pl.v[i].slot == 1 && r.pl.v[i].note > r.pl.first[i][1] &&
               r.pl.v[i].note <= r.pl.first[i][2]);
     rig_run(&r, 300);
-    CHECK(r.ended && r.pl.clock >= 5 * 216);   /* five phrases in all */
+    /* the bar of the first phrase, the cued phrase, then slots 2 to 4 */
+    CHECK(r.ended && r.pl.clock >= 192 + 4 * 216 && r.pl.clock < 192 + 4 * 216 + 24);
+
+    /* In a canon each part takes it on its own bar: two beats apart, the
+     * tenor's bars fall 48 ticks after the bass's. */
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 120;
+    a.stagger = ARR_STAGGER_CANON;
+    a.canon_beats = 2;
+    rig_start(&r, &a);
+    while (r.pl.clock < 250)
+        rig_scan(&r);
+    arr_cue(&r.pl, 2);
+    while (r.pl.clock < 400)
+        rig_scan(&r);
+    for (i = 0; i < ARR_PARTS; i++) {
+        const arr_voice *v = &r.pl.v[i];
+        unsigned k, hit = 0;
+
+        /* part i's local time is the clock less 48 i: its next bar after
+         * the cue is local 250 - 48 i rounded up to a bar */
+        int32_t local = 250 - 48 * i, bar = (local + 95) / 96 * 96;
+
+        for (k = 0; k < ARR_TRAIL; k++)
+            hit |= v->trail[k].at == (uint32_t)(bar + 48 * i);
+        CHECK(v->cue_seen == r.pl.cue_count && hit);
+    }
 
     /* a loop goes on until it is stopped */
     arr_default(&a, MONKS_HYMN);
@@ -2036,6 +2070,136 @@ static void test_arrange_trail(void)
         }
     }
     CHECK(bad == 0);
+}
+
+/* REC: the keys recorded into a part's phrase, quantised to sixteenths,
+ * then played in place of the part's line wherever that phrase plays. */
+static void rig_until(arr_rig *r, uint32_t tick)
+{
+    while (r->pl.clock < tick)
+        rig_scan(r);
+}
+
+static void test_arrange_record(void)
+{
+    static arrangement a, with;
+    static arr_rig r;
+    static const uint8_t want[16] = {
+        160, ARR_TAKE_TIE, ARR_TAKE_TIE, ARR_TAKE_TIE, 0, 0, 0, 0,
+        172 - 8, ARR_TAKE_TIE, 176 - 8, ARR_TAKE_TIE, ARR_TAKE_TIE, ARR_TAKE_TIE, ARR_TAKE_TIE, ARR_TAKE_TIE
+    };
+    unsigned k, sung = 0;
+    int bad = 0;
+
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 120;
+    rig_start(&r, &a);
+    rig_until(&r, 10);
+    /* armed in the first phrase: it records the soprano's second, from 216 */
+    arr_record(&r.pl, 3);
+    CHECK(r.pl.rec_state == ARR_REC_ARMED);
+    rig_until(&r, 216);
+    CHECK(r.pl.rec_state == ARR_REC_ON && r.pl.rec.phrase == 2 && r.pl.rec_start == 216);
+    arr_record_key(&r.pl, 160, true);
+    rig_until(&r, 216 + 23);                  /* 23 ticks: to the nearest sixteenth, 4 */
+    arr_record_key(&r.pl, 160, false);
+    r.pl.a.part[3].transpose = 2;             /* recorded as written: 8 below */
+    rig_until(&r, 216 + 49);
+    arr_record_key(&r.pl, 172, true);
+    rig_until(&r, 216 + 60);
+    arr_record_key(&r.pl, 176, true);         /* legato: the first lasts until it */
+    arr_record_key(&r.pl, 172, false);        /* not the key recorded now: ignored */
+    rig_until(&r, 216 + 96);
+    arr_record_key(&r.pl, 176, false);
+    /* meanwhile the soprano is silent, so a key would take its voice */
+    CHECK(!r.pl.v[3].audible);
+    for (k = 0; k < ARR_TRAIL; k++) {
+        const arr_mark *m = &r.pl.v[3].trail[k];
+        if (m->at >= 216 && m->sung)
+            sung++;
+    }
+    CHECK(sung == 0);
+    rig_until(&r, 432 + 1);
+    CHECK(r.pl.rec_state == ARR_REC_OFF && r.pl.takes == 1);
+    CHECK(r.pl.a.take[3].phrase == 2);
+    for (k = 0; k < ARR_TAKE_STEPS; k++) {
+        uint8_t w = k < 16 ? want[k] : ARR_TAKE_REST;
+        if (r.pl.a.take[3].step[k] != w)
+            bad++;
+    }
+    CHECK(bad == 0);
+    rig_scan(&r);
+    CHECK(r.pl.v[3].audible);                 /* heard again once it is recorded */
+
+    /* Played back: the soprano's second phrase is the take, on its ticks,
+     * at its pitches plus the transpose, and the other phrases as written. */
+    with = a;
+    with.take[3] = r.pl.a.take[3];
+    with.part[3].transpose = 2;
+    rig_start(&r, &with);
+    rig_until(&r, 216 + 100);
+    {
+        const arr_voice *v = &r.pl.v[3];
+        const arr_mark *m1 = &v->trail[(v->trail_next + ARR_TRAIL - 3u) % ARR_TRAIL];
+        const arr_mark *m2 = &v->trail[(v->trail_next + ARR_TRAIL - 2u) % ARR_TRAIL];
+        const arr_mark *m3 = &v->trail[(v->trail_next + ARR_TRAIL - 1u) % ARR_TRAIL];
+
+        CHECK(v->take && m1->at == 216 && m1->ticks == 24 && m1->gp == 160);
+        CHECK(m2->at == 216 + 48 && m2->ticks == 12 && m2->gp == 164);
+        CHECK(m3->at == 216 + 60 && m3->ticks == 36 && m3->gp == 168);
+        CHECK(m1->sung && m2->sung && m3->sung);
+    }
+    rig_until(&r, 432 + 30);
+    CHECK(!r.pl.v[3].take && r.pl.v[3].note > r.pl.first[3][2]);
+    rig_run(&r, 300);
+    CHECK(r.ended);
+    /* the grid still adds up: the phrases end where they did */
+    CHECK(r.pl.clock >= 4 * 216 && r.pl.clock < 4 * 216 + 24);
+
+    /* disarmed, nothing is recorded */
+    rig_start(&r, &a);
+    arr_record(&r.pl, 1);
+    arr_record(&r.pl, -1);
+    rig_until(&r, 300);
+    CHECK(r.pl.rec_state == ARR_REC_OFF && r.pl.takes == 0 && !r.pl.a.take[1].phrase);
+
+    /* ORIGINAL's fixed score has no phrases to record into: REC is not
+     * kept armed, before the start or while it plays */
+    {
+        static arrangement orig;
+
+        orig = a;
+        orig.stagger = ARR_STAGGER_ORIGINAL;
+        arr_record(&r.pl, 1);
+        rig_start(&r, &orig);
+        CHECK(r.pl.rec_state == ARR_REC_OFF);
+        arr_record(&r.pl, 1);
+        CHECK(r.pl.rec_state == ARR_REC_OFF);
+    }
+
+    /* In the instrument: armed before the start, the first phrase is
+     * recorded from the keys, which take the recorded part's voice. */
+    {
+        static verbalizer vb;
+        static int32_t left[VB_SAMPLE_RATE / 10], right[VB_SAMPLE_RATE / 10];
+
+        vb_init(&vb);
+        arr_record(&vb.arr, 0);
+        vb_arrange_start(&vb, &a);
+        CHECK(vb.arr.rec_state == ARR_REC_ON && vb.arr.rec_part == 0);
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 20);
+        vb_key_down(&vb, 10);
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+        CHECK(vb.lent & 1);
+        vb_key_up(&vb, 10);
+        while (vb.arr.rec_state == ARR_REC_ON)
+            vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+        CHECK(vb.arr.takes == 1 && vb.arr.a.take[0].phrase == 1);
+        for (k = 0, sung = 0; k < ARR_TAKE_STEPS; k++)
+            sung += vb.arr.a.take[0].step[k] == (10 + 12) * 4;
+        CHECK(sung == 1);
+        vb_arrange_stop(&vb);
+    }
 }
 
 /* Parts that sing words and keystrokes (step 5 of docs/arranger-plan.md). */
@@ -2422,6 +2586,7 @@ int main(int argc, char **argv)
     test_arrange();
     test_arrange_singers();
     test_arrange_trail();
+    test_arrange_record();
     test_instrument_arrange();
     test_arrange_clock();
     test_instrument_clock();

@@ -294,7 +294,17 @@ UI_CODE static void arranger_value(unsigned control, char *out)
     unsigned v;
 
     switch (control) {
-    case A_PART:      copy(out, part_names[part_shown], 5); return;
+    case A_PART:
+        /* "BASS*2": the bass has a take for phrase 2 (REC) */
+        copy(out, part_names[part_shown], 5);
+        if (a->take[part_shown].phrase) {
+            while (*out)
+                out++;
+            *out++ = '*';
+            *out++ = (char)('0' + a->take[part_shown].phrase);
+            *out = 0;
+        }
+        return;
     case A_SINGS:     sings_text(p, out); return;
     case A_TRANSPOSE: decimal_text(out, p->transpose, 1); return;
     case A_LEVEL:     decimal_text(out, (p->level * 100 + 127) / 255, 0); return;

@@ -8,7 +8,8 @@
  *   - the Verbalizer's page, which is where the device starts;
  *   - PLAY, which plays the song chosen on the Song page: the singing monks
  *     or Seven as the Propeller sang them, shown in place of that page while
- *     they sing, or an arrangement; REC sings Seven;
+ *     they sing, or an arrangement; REC records a part's phrase on the
+ *     Parts and Song pages, and sings Seven elsewhere;
  *   - the page buttons: HOME opens Words, ENV steps through Trigger, Sustain
  *     and Release, LFO opens Vibrato, EDIT steps through Formant 1-3, FX
  *     opens Space, GLO Clock, and a tap on SEQ steps through Parts and Song
@@ -710,6 +711,12 @@ static __attribute__((noinline, cold, minsize)) void monks_draw(void)
     paint_fill(6, 231, 228, 7, BACK);
     text(6, 231, hint, 1, DIM, BACK);
 }
+/* the REC light: on while a take records, blinking while armed */
+static unsigned rec_lit(void)
+{
+    unsigned part, phrase, state = fm1_verbalizer_recording(&part, &phrase);
+    return state == ARR_REC_ON || (state == ARR_REC_ARMED && (fm1_millis() & 256U));
+}
 static void leds(void)
 {
     uint32_t bits = 0;
@@ -721,7 +728,7 @@ static void leds(void)
     led_cache = bits;
     bits = ((octave < 0) << OCT_DOWN) | ((octave > 0) << OCT_UP) |
            ((page == BLE) << ARP) | ((demo_shown == 1 || fm1_verbalizer_playing() == 3) << PLAY) |
-           ((demo_shown == 2) << REC);
+           ((demo_shown == 2 || rec_lit()) << REC);
     if (page == VERBALIZER && !demo_shown) bits |= 1U << page_group[group_of(vb_page)].button;
     changed = bits ^ button_led_cache;
     for (unsigned key = 0; key < 14; ++key)
@@ -947,6 +954,86 @@ static unsigned clock_notice_update(void)
     }
     return shown;
 }
+/* REC on the Parts and Song pages records the part Parts shows: its next
+ * phrase, from the keys, into the arrangement playing (starting it if
+ * nothing plays). Pressed again it stops; over a take, with nothing
+ * playing, it asks, and a second press clears the take. */
+static const char rec_names[ARR_PARTS][8] = {"BASS", "TENOR", "ALTO", "SOPRANO"};
+static char rec_notice[32];
+static uint32_t clear_until;
+static unsigned rec_state_seen, takes_seen;
+static void rec_say(const char *first, unsigned part, const char *second, unsigned phrase, uint32_t now)
+{
+    strcpy(rec_notice, first);
+    strcat(rec_notice, rec_names[part & (ARR_PARTS - 1U)]);
+    strcat(rec_notice, second);
+    if (phrase) {
+        size_t at = strlen(rec_notice);
+        rec_notice[at] = (char)('0' + phrase);
+        rec_notice[at + 1] = 0;
+    }
+    notice = rec_notice;
+    notice_until = now + 2000U;
+}
+static void rec_pressed(uint32_t now)
+{
+    unsigned part = fm1_vb_cursor(FM1_VB_PARTS), rec_part, phrase;
+    int clearing = clear_until && (int32_t)(now - clear_until) < 0;
+    arrangement *a;
+
+    clear_until = 0;
+    if (fm1_verbalizer_recording(&rec_part, &phrase) != ARR_REC_OFF) {
+        (void)fm1_verbalizer_record(-1);
+        notice = "REC OFF";
+        notice_until = now + 1500U;
+        return;
+    }
+    if (fm1_verbalizer_song() < FM1_SONG_ARRANGEMENT) {
+        notice = "CHOOSE ARR 1-6 TO RECORD";
+        notice_until = now + 2000U;
+        return;
+    }
+    a = fm1_verbalizer_edit();
+    if (a->stagger == ARR_STAGGER_ORIGINAL) {
+        /* Seven's drift is a fixed score, with no phrases to record into */
+        notice = "SET STAGGER OFF OR CANON TO RECORD";
+        notice_until = now + 2500U;
+        return;
+    }
+    if (a->take[part].phrase && !fm1_verbalizer_playing()) {
+        if (clearing) {
+            a->take[part].phrase = 0;
+            (void)fm1_verbalizer_commit();
+            rec_say("", part, " TAKE CLEARED", 0, now);
+        } else {
+            rec_say("CLEAR ", part, " TAKE? REC AGAIN", 0, now);
+            clear_until = notice_until = (now + 3000U) | 1U;
+        }
+        return;
+    }
+    if (fm1_verbalizer_record((int)part)) return;
+    if (fm1_verbalizer_playing() != 3) {
+        /* the arrangement chosen, from its start (over a demo, too) */
+        fm1_verbalizer_poll();
+        (void)fm1_verbalizer_demo(3);
+    }
+    rec_say("REC ", part, " - NEXT PHRASE", 0, now);
+}
+static void rec_notices(uint32_t now)
+{
+    unsigned part, phrase, state = fm1_verbalizer_recording(&part, &phrase);
+    unsigned takes = fm1_verbalizer_takes(&part, &phrase);
+
+    if (takes != takes_seen) {
+        takes_seen = takes;
+        rec_say("", part, " PHRASE ", phrase, now);
+        strcat(rec_notice, " RECORDED");
+    } else if (state != rec_state_seen && state == ARR_REC_ON) {
+        (void)fm1_verbalizer_recording(&part, &phrase);
+        rec_say("RECORDING ", part, " PHRASE ", phrase, now);
+    }
+    rec_state_seen = state;
+}
 static void verbalizer_controls(const struct fm1_controls *controls, uint32_t pressed, uint32_t now)
 {
     if (pressed & BUTTON(SAVE)) {
@@ -1048,6 +1135,8 @@ void groove_screen_control(void)
                 strcpy(pad_notice, names[key]);
                 strcat(pad_notice, a->part[key].mute ? " MUTED" : " ON");
                 notice = pad_notice;
+            } else if (fm1_verbalizer_edit()->stagger == ARR_STAGGER_ORIGINAL) {
+                notice = "STAGGER ORIG: NO CUES";
             } else {
                 (void)fm1_verbalizer_cue(key - ARR_PARTS);
                 static char cue_notice[] = "PHRASE 0 NEXT";
@@ -1075,11 +1164,15 @@ void groove_screen_control(void)
         /* the transport: stops whatever plays, or starts the Song page's
          * choice (the hymn as sung, at first). On the Verbalizer's page. */
         if (!fm1_verbalizer_play()) page = VERBALIZER;
+    } else if ((pressed & BUTTON(REC)) && page == VERBALIZER &&
+               (vb_page == FM1_VB_PARTS || vb_page == FM1_VB_SONG)) {
+        rec_pressed(now);
     } else if (pressed & BUTTON(REC)) {
-        /* Seven as sung, until recording exists; or stops whatever plays */
+        /* elsewhere, Seven as sung; or stops whatever plays */
         unsigned start = fm1_verbalizer_playing() ? 0U : 2U;
         if (!fm1_verbalizer_demo(start)) page = VERBALIZER;
     }
+    rec_notices(now);
     if (page != old_page) { ble_view = ble_forget = ble_action = 0; ble_result = 0; }
     octave = clamp(octave + !!(pressed & BUTTON(OCT_UP)) - !!(pressed & BUTTON(OCT_DOWN)), -2, 2);
     if (page == BLE) ble_controls(&controls, pressed, &ble);

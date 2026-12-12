@@ -605,6 +605,8 @@ VB_COLD_CODE bool vb_key_down_velocity(verbalizer *vb, int key, int velocity)
     if (velocity > 127)
         velocity = 127;
     stop_demo(vb);
+    /* REC: the key's pitch, unbent, as voice.c gives it */
+    arr_record_key(&vb->arr, (unsigned)(key + 12) * 4u, true);
     vb->key_pedalled[k] = 0;
     if (vb->key_state[k] != SUSTAIN) {
         vb->key_state[k] = TRIGGER;
@@ -639,6 +641,7 @@ VB_COLD_CODE bool vb_key_up(verbalizer *vb, int key)
 
     if (key < VB_KEY_MIN || key > VB_KEY_MAX)
         return false;
+    arr_record_key(&vb->arr, (unsigned)(key + 12) * 4u, false);
     if (vb->pedal) {
         if (vb->key_state[k] == SUSTAIN || vb->key_state[k] == TRIGGER)
             vb->key_pedalled[k] = 1;

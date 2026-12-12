@@ -234,7 +234,7 @@ midi(0x80, 60, 0);
 check('the knob sector starts blank', word(flashCopy(), KNOBS) === 0xffffffff, word(flashCopy(), KNOBS).toString(16));
 press(SAVE);
 peak(0.2);
-check('SAVE writes the knobs', word(flashCopy(), KNOBS) === 0x32424256, word(flashCopy(), KNOBS).toString(16));
+check('SAVE writes the knobs', word(flashCopy(), KNOBS) === 0x33424256, word(flashCopy(), KNOBS).toString(16));
 
 // ARP opens the Bluetooth page; KNOB 1 anticlockwise turns Bluetooth off, and
 // the setting is written a moment later without a SAVE.
@@ -291,7 +291,7 @@ check('a second SAVE after the question has lapsed writes nothing',
 press(SAVE);
 peak(2.0);
 saved = flashCopy();
-check('SAVE twice replaces the stock data with the knobs', word(saved, KNOBS) === 0x32424256, word(saved, KNOBS).toString(16));
+check('SAVE twice replaces the stock data with the knobs', word(saved, KNOBS) === 0x33424256, word(saved, KNOBS).toString(16));
 check('and the settings sector with the settings', word(saved, SETTINGS) === 0x31534256, word(saved, SETTINGS).toString(16));
 check('the DX7 banks after them are untouched',
   saved.subarray(KNOBS + 4096).every((byte, i) => byte === foreign[KNOBS + 4096 + i]), 'sectors compared');
@@ -516,7 +516,7 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   const now = flashCopy();
   const same = now.subarray(KNOBS + 8, KNOBS + 56).every((b, i) => b === old[KNOBS + 8 + i]);
   check('and SAVE rewrites it as the new record, knobs kept, without asking',
-    word(now, KNOBS) === 0x32424256 && word(now, KNOBS + 4) === 0 && same,
+    word(now, KNOBS) === 0x33424256 && word(now, KNOBS + 4) === 0 && same,
     `magic ${word(now, KNOBS).toString(16)} mode ${word(now, KNOBS + 4)} knobs ${same ? 'kept' : 'changed'}`);
   check('with the song still the hymn', now[KNOBS + 63] === 0, `song ${now[KNOBS + 63]}`);
 }
@@ -552,6 +552,101 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   check('SAVE keeps the bass on "yeah"', record[bass] === 2 && record[bass + 5] === 1,
     `sings ${record[bass]} word ${record[bass + 5]}`);
   check('and the tenor on the keystroke', record[tenor] === 3, `sings ${record[tenor]}`);
+}
+
+// A save from 1.1.x ("VBB2": the arrangements without takes, 62 bytes each,
+// the check after them) still loads, and SAVE turns it into the new record.
+{
+  // made from this build's own save of the defaults, packed down
+  start();
+  peak(0.3);
+  press(SAVE);
+  peak(0.2);
+  const old = flashCopy();
+  const view = new DataView(old.buffer);
+  view.setUint32(KNOBS, 0x32424256, true);
+  for (let s = 0; s < 6; s++)
+    old.copyWithin(KNOBS + 68 + s * 62, KNOBS + 68 + s * 194, KNOBS + 68 + s * 194 + 62);
+  old[KNOBS + 63] = 3;                             // song: ARR 2
+  old[KNOBS + 64] = 1;                             // slot 1
+  old[KNOBS + 68 + 62 + 5] = 1;                    // ARR 2: the bass muted
+  old.fill(0xff, KNOBS + 444, KNOBS + 4096);
+  let sum = 0x31424256;
+  for (let i = 0; i < 440; i++) sum = (Math.imul(sum, 31) + old[KNOBS + i]) >>> 0;
+  view.setUint32(KNOBS + 440, sum, true);
+  start(old);
+  peak(0.3);
+  press(SAVE);
+  peak(0.2);
+  const now = flashCopy();
+  const second = KNOBS + 68 + 194;
+  check('and SAVE rewrites it with takes, the song and its mute kept',
+    word(now, KNOBS) === 0x33424256 && now[KNOBS + 63] === 3 && now[second + 5] === 1 &&
+      now[second + 62] === 0,
+    `magic ${word(now, KNOBS).toString(16)} song ${now[KNOBS + 63]} mute ${now[second + 5]}`);
+}
+
+// REC (docs/arranger-plan.md): on Parts, REC arms the part shown and starts
+// the arrangement; the light blinks while it waits for the part's next
+// phrase, stays on while that phrase records from the keys, and goes out
+// when the take is in the arrangement, which SAVE keeps. Over a take,
+// with nothing playing, REC asks and a second REC clears it.
+{
+  const SEQ = 11;
+  const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
+  const recLight = () => { let on = 0; for (let i = 0; i < 8; i++) { peak(0.07); on += led(REC); } return on; };
+  start();
+  peak(0.3);
+  tapSeq();
+  press(REC);
+  peak(0.1);
+  check('REC on Parts over the hymn asks for an arrangement', led(REC) === 0 && led(PLAY) === 0, `rec ${led(REC)}`);
+  tapSeq();
+  turn(ALGORITHM, 2);                        // ARR 1
+  tapSeq();                                  // Parts: the bass
+  press(REC);
+  peak(0.1);
+  check('REC arms the bass and starts the arrangement, recording its first phrase at once',
+    led(PLAY) === 1 && recLight() === 8, `light ${led(REC)}`);
+  for (const key of [5, 7, 9]) {
+    c.sim_control(1, key, 1);
+    peak(0.6);
+    c.sim_control(1, key, 0);
+    peak(0.2);
+  }
+  let waited = 0;
+  while (recLight() > 0 && waited++ < 80);
+  check('the light goes out when the take is done', waited < 80 && led(PLAY) === 1, `${waited} looks`);
+  press(REC);
+  const light = recLight();
+  check('REC while it plays waits for the next phrase, the light blinking', light > 0 && light < 8, `light ${light}/8`);
+  press(REC);
+  peak(0.1);
+  check('and REC again calls it off', recLight() === 0, `light ${led(REC)}`);
+  press(PLAY);
+  peak(3.0);
+  press(SAVE);
+  peak(0.2);
+  let record = flashCopy();
+  const take = KNOBS + 68 + 62;              // ARR 1, the bass's take
+  const steps = Array.from(record.subarray(take + 1, take + 33));
+  const notes = steps.filter((s) => s !== 0 && s !== 255).length;
+  check('SAVE keeps the take', record[take] >= 1 && record[take] <= 4 && notes === 3,
+    `phrase ${record[take]} steps ${steps.join(',')}`);
+  press(REC);
+  peak(0.1);
+  press(REC);
+  peak(0.1);
+  press(SAVE);
+  peak(0.2);
+  record = flashCopy();
+  check('REC twice over it, stopped, clears it', record[take] === 0, `phrase ${record[take]}`);
+  tapSeq();                                  // Song
+  turn(6, 1);                                // PRESETS: stagger OFF -> ORIG
+  peak(0.1);
+  press(REC);
+  check('with the stagger ORIG, REC neither arms nor plays', recLight() === 0 && led(PLAY) === 0,
+    `light ${led(REC)} play ${led(PLAY)}`);
 }
 
 // The arranger's screen (section 6 of docs/arranger-plan.md): lanes of
