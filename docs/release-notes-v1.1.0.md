@@ -1,6 +1,6 @@
 # Verbalizer 1.1.0 for the M-VAVE FM-1
 
-<!-- Draft, 2026-12-11, for https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.1.0. Before publishing: the "How it was tested" items marked TODO. -->
+<!-- Ready to publish, 2026-12-11, as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.1.0 -->
 
 **The arranger.** Chip Gracey's singing monks hymn, taken apart into its four parts and four phrases, and put back together your way. You can re-voice the parts on words or your own keystroke sound, mute them, re-order the phrases, play over them from the keys, and keep it in time with a DAW or drum machine over MIDI clock. Six arrangements are kept by SAVE.
 
@@ -113,7 +113,7 @@ Attached to this release:
   - SAVE during playback, kept across a power cycle.
 
   No audio blocks were dropped, apart from the one at that SAVE.
-- TODO: this release installed on the FM-1 from its own install page, over 1.0.1 with a saved sound; *Restore original V15* from it, and back to 1.1.0.
+- This release installed on the FM-1 from its own install page, over 1.0.1 with a saved sound, which came back. From it, *Restore original V15* went back to M-VAVE's firmware, and the page installed 1.1.0 again.
 
 ## Source and licences
 
