@@ -1742,6 +1742,25 @@ static void test_arrange(void)
                r.ended / (double)VT_SAMPLE_RATE);
     }
 
+    /* a cue: phrase 4 after the first, then the chain carries on with 2 */
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 120;
+    rig_start(&r, &a);
+    while (r.pl.clock < 100)
+        rig_scan(&r);
+    arr_cue(&r.pl, 3);
+    while (r.pl.clock < 216 + 5)
+        rig_scan(&r);
+    for (i = 0; i < ARR_PARTS; i++)
+        CHECK(r.pl.v[i].note > r.pl.first[i][3] && r.pl.v[i].note <= r.pl.first[i][4]);
+    while (r.pl.clock < 432 + 5)
+        rig_scan(&r);
+    for (i = 0; i < ARR_PARTS; i++)
+        CHECK(r.pl.v[i].slot == 1 && r.pl.v[i].note > r.pl.first[i][1] &&
+              r.pl.v[i].note <= r.pl.first[i][2]);
+    rig_run(&r, 300);
+    CHECK(r.ended && r.pl.clock >= 5 * 216);   /* five phrases in all */
+
     /* a loop goes on until it is stopped */
     arr_default(&a, MONKS_HYMN);
     a.tempo = 200;
@@ -1940,10 +1959,9 @@ static void test_instrument_clock(void)
     CHECK(!vb.arr.paused && vb.arr.clock == at + 49);
     CHECK(!vb_idle(&vb));
 
-    /* a key still stops it for good, and continue then starts from the top */
-    CHECK(vb_note_on(&vb, 60));
+    /* stopped for good (PLAY), continue then starts from the top */
+    vb_arrange_stop(&vb);
     CHECK(!vb_arrange_playing(&vb) && !vb.arr.run);
-    vb_note_off(&vb, 60);
     CLOCKED(1);
     CHECK(vb_midi(&vb, 0xFB, 0, 0) && vb_arrange_playing(&vb));
     CLOCKED(1);
@@ -1965,6 +1983,8 @@ static void test_instrument_clock(void)
     CHECK(!vb.arr.paused);
 #undef CLOCKED
 }
+
+#define NO_KEY_TEST (-1000)  /* verbalizer.c's NO_KEY */
 
 static void test_instrument_arrange(void)
 {
@@ -1995,15 +2015,88 @@ static void test_instrument_arrange(void)
     vb_arrange_start(&vb, &a);
     CHECK(!vb_demo_playing(&vb) && vb_arrange_playing(&vb));
 
-    /* a key stops it */
-    CHECK(vb_note_on(&vb, 60));
+    /* stopping it fades the parts and frees the voices */
+    vb_arrange_stop(&vb);
     CHECK(!vb_arrange_playing(&vb));
     vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
     CHECK(vb.demo_state == VB_DEMO_OFF);
+    for (seconds = 0; seconds < 10 && !vb_idle(&vb); seconds++)
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(vb_idle(&vb));
+
+    /* Keys play over it. The hymn's parts sing about gp 116, 132, 144 and
+     * 164; MIDI 60 (key 28, gp 160) borrows the soprano's voice, which comes
+     * back once the key is released and silent. */
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 120;
+    vb_arrange_start(&vb, &a);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(vb_note_on(&vb, 60));
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb_arrange_playing(&vb));
+    CHECK(vb.lent == 8 && vb.arr.v[3].lent && vb.voice_key[3] == 28);
+    CHECK(vb.voice[3].vt.attenuation == 0);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(vb.lent == 8);                       /* still held: still the key's */
+    {
+        uint32_t n = vb.arr.notes[3];
+
+        vb_note_off(&vb, 60);
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+        CHECK(vb.lent == 0 && !vb.arr.v[3].lent && vb.voice_key[3] == NO_KEY_TEST);
+        CHECK(vb.arr.notes[3] > n);            /* it kept its place meanwhile */
+    }
+    /* a low key borrows the bass; with the tenor muted, the tenor first */
+    CHECK(vb_note_on(&vb, 36));
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb.lent == 1);
+    vb_note_off(&vb, 36);
+    vb.arr.a.part[1].mute = 1;
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(vb.lent == 0);
+    CHECK(vb_note_on(&vb, 70));
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb.lent == 2);
+    /* five keys: four voices, the fifth waits */
+    CHECK(vb_note_on(&vb, 50) && vb_note_on(&vb, 55) && vb_note_on(&vb, 62) && vb_note_on(&vb, 66));
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb.lent == 15 && vb_arrange_playing(&vb));
+    vb_all_keys_up(&vb);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    CHECK(vb.lent == 0);
+    vb.arr.a.part[1].mute = 0;
+
+    /* a mode change keeps it playing; Formants mode borrows the bass */
+    vb_set_mode(&vb, VB_MODE_FORMANTS);
+    CHECK(vb_arrange_playing(&vb));
+    CHECK(vb_note_on(&vb, 60));
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb.lent == 1 && vb.arr.v[0].lent);
+    vb_note_off(&vb, 60);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 2);
+    CHECK(vb.lent == 0);
+    vb_set_mode(&vb, VB_MODE_TSR);
+
+    /* stopping it under a held key leaves the key sounding */
+    CHECK(vb_note_on(&vb, 60));
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    vb_arrange_stop(&vb);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 2);
+    CHECK(vb.demo_state == VB_DEMO_OFF && vb.lent == 0);
+    CHECK(!vb_voice_done(&vb.voice[3]) && vb.voice_key[3] == 28);
     vb_note_off(&vb, 60);
     for (seconds = 0; seconds < 10 && !vb_idle(&vb); seconds++)
         vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
     CHECK(vb_idle(&vb));
+
+    /* a key still stops a demo */
+    vb_demo_start(&vb, MONKS_HYMN);
+    CHECK(vb_note_on(&vb, 60) && !vb_demo_playing(&vb));
+    vb_note_off(&vb, 60);
+    for (seconds = 0; seconds < 10 && !vb_idle(&vb); seconds++)
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE);
+    arr_default(&a, MONKS_SEVEN);
+    a.tempo = 180;
 
     /* and it ends by itself: 4 phrases of 9 beats at 180 BPM is 12 s */
     vb_arrange_start(&vb, &a);

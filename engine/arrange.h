@@ -97,6 +97,8 @@ typedef struct {
     uint8_t   done;        /* finished: the chain has ended for it */
     uint8_t   sounding;    /* its last frame is voiced */
     uint8_t   audible;     /* not muted or soloed away, as last seen */
+    uint8_t   lent;        /* its tract is lent to a key: it sings nothing */
+    uint8_t   cue_seen;    /* the cue it has played (pl->cue_count) */
 } arr_voice;
 
 /* MIDI clock as it comes in. Kept when an arrangement starts or stops. */
@@ -128,6 +130,8 @@ typedef struct {
     uint8_t     paused;    /* MIDI stop: silent, its place kept */
     uint8_t     wait;      /* MIDI start or continue: waiting for the first F8 */
     uint32_t    wait_since;  /* when it began waiting: AUTO gives up after the timeout */
+    uint8_t     cue;         /* phrase + 1 to play next, or 0 */
+    uint8_t     cue_count;   /* cues given so far */
 } arr_player;
 
 /* The piece as written: every part sings it as the demo does, the four
@@ -172,6 +176,25 @@ void arr_pause(arr_player *pl, vocal_tract *const tract[ARR_PARTS]);
  * plays the tick the arrangement is on. Under sync AUTO, if none comes
  * within ARR_CLOCK_TIMEOUT it goes on on its own clock. */
 void arr_continue(arr_player *pl);
+
+/*
+ * Keys playing over the arrangement. arr_lend() gives a key a part's tract:
+ * a part that is muted, soloed away, finished, or (while stopped) any part,
+ * first; otherwise the sounding part whose pitch is nearest `gp` (1/48
+ * octave, as the tract's). The tract is cut, and the part sings nothing
+ * until arr_return(), after which it comes back in with its next note.
+ * Returns the part, or -1 if every part is lent. arr_lend_part() lends a
+ * given part, if it is not lent already.
+ */
+int arr_lend(arr_player *pl, vocal_tract *const tract[ARR_PARTS], unsigned gp);
+int arr_lend_part(arr_player *pl, vocal_tract *const tract[ARR_PARTS], int part);
+void arr_return(arr_player *pl, int part);
+
+/* Play `phrase` (0..ARR_PHRASES-1) once when the current one ends, in place
+ * of the chain's next slot; the chain then carries on from where it was.
+ * Each part takes it at its own phrase end (in a canon, one after another).
+ * A later cue replaces one not yet taken. */
+void arr_cue(arr_player *pl, unsigned phrase);
 
 /* MIDI song position: move to `tick` (ARR_SPP_TICKS a step). Notes that
  * would have started before it stay silent; each part comes in with its

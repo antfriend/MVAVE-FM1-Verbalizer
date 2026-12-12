@@ -95,7 +95,7 @@ Facts about the original and the port:
 - **Formants**: direct control of the 13 parameters.
 - **Tract** (new, planned): the articulatory layer below.
 
-On the FM-1 the SELECT encoder turns through ten pages (Words, Trigger, Sustain, Release, Vibrato, Formant 1–3, Space, Clock); HOME opens Words, ENV steps through Trigger / Sustain / Release, LFO opens Vibrato, EDIT steps through Formant 1–3, FX opens Space (echo, stereo, crackle) and GLO opens Clock (the arranger's tempo and MIDI sync, step 3), each coming back to the page last used (step 1 of `docs/arranger-plan.md`, 2026-12-11); SCL has no page yet. The other six encoders edit the page; the page sets the mode (Space and Clock keep it). MIDI start, clock, stop, continue and song position play the arranger (`engine/arrange.c`), for now the hymn as written. ARP opens the Bluetooth page. The screen has one colour scheme, the green CRT (FX no longer swaps it). The layout is in `docs/controls.md` and `firmware/README.md`. It has had only a first try on the device; don't treat it as settled.
+On the FM-1 the SELECT encoder turns through twelve pages (Words, Trigger, Sustain, Release, Vibrato, Formant 1–3, Space, Clock, Parts, Song); HOME opens Words, ENV steps through Trigger / Sustain / Release, LFO opens Vibrato, EDIT steps through Formant 1–3, FX opens Space (echo, stereo, crackle) and GLO opens Clock (the arranger's tempo and MIDI sync, step 3) and SEQ steps through Parts and Song (step 4), each coming back to the page last used (step 1 of `docs/arranger-plan.md`, 2026-12-11); SCL has no page yet. The other six encoders edit the page; the page sets the mode (Space, Clock, Parts and Song keep it). PLAY is the transport: it plays what Song chooses (HYMN and SEVEN as sung, or arrangements ARR 1–6); MIDI start, clock, stop, continue and song position play the arranger (`engine/arrange.c`). Keys play over an arrangement by borrowing its parts' tracts; SEQ held makes F3–G♯3 mute parts and A3–C4 cue phrases. SAVE keeps the knobs, stereo, crackle, sync and the six arrangements in one record (`VBB2`; v1 still loads). ARP opens the Bluetooth page. The screen has one colour scheme, the green CRT (FX no longer swaps it). The layout is in `docs/controls.md` and `firmware/README.md`. It has had only a first try on the device; don't treat it as settled.
 
 ## Play button: the four-monk demo (in the release; see step 1d)
 
@@ -110,6 +110,7 @@ Pressing the FM-1's **Play** button plays Chip Gracey's 2006 "singing monks" dem
   - Play starts the demo, and pressing it again stops it.
   - Pressing any key stops the demo and returns to normal play.
   - The demo never changes the user's patch or saved state.
+  - Arrangements (step 4 of the arranger) are different: keys play over them, and they are changed only on the Parts and Song pages and saved only by SAVE.
   - The screen shows the four parts (and the tract diagram, once it exists).
 - **Button mapping:** PLAY is panel button 12 (`enum { OCT_DOWN, ..., SEQ, PLAY, REC }` in `firmware/only/app/screen.c`), read from `fm1_controls.buttons`. The Verbalizer-only build has no sequencer and does nothing with PLAY today, so the demo can take it.
 - **Tests:**

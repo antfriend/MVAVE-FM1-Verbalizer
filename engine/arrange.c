@@ -268,7 +268,7 @@ VB_COLD_CODE static void grid_note(arr_player *pl, int part, unsigned note, voca
         hold = steps_of(pl, part, note_ticks(a, note));
         rest = 0;
     }
-    if (!pl->v[part].audible) {
+    if (!pl->v[part].audible || pl->v[part].lent) {
         pl->v[part].p.ga = 0;
         return;
     }
@@ -290,7 +290,7 @@ VB_COLD_CODE static void original_note(arr_player *pl, int part, unsigned note, 
     uint32_t sum = 0;
     unsigned i;
 
-    if (!pl->v[part].audible) {
+    if (!pl->v[part].audible || pl->v[part].lent) {
         pl->v[part].p.ga = 0;
         return;
     }
@@ -310,6 +310,16 @@ VB_COLD_CODE static unsigned next_slot(const arrangement *a, unsigned slot)
     return slot < a->chain_length ? slot : ARR_CHAIN;
 }
 
+VB_COLD_CODE static void enter_phrase(arr_player *pl, int part, unsigned phrase)
+{
+    arr_voice *v = &pl->v[part];
+
+    phrase &= ARR_PHRASES - 1;
+    v->note = pl->first[part][phrase];
+    v->end = pl->first[part][phrase + 1];
+    v->slot_end = v->next + pl->phrase_ticks[phrase];
+}
+
 VB_COLD_CODE static void enter_slot(arr_player *pl, int part, unsigned slot)
 {
     arr_voice *v = &pl->v[part];
@@ -324,7 +334,7 @@ VB_COLD_CODE static void enter_slot(arr_player *pl, int part, unsigned slot)
 /* The part's last fade: it has nothing more to sing. */
 VB_COLD_CODE static void finish(arr_player *pl, int part, vocal_tract *vt)
 {
-    if (pl->v[part].sounding && pl->v[part].audible)
+    if (pl->v[part].sounding && pl->v[part].audible && !pl->v[part].lent)
         fade(pl, part, vt, END_STEPS);
     pl->v[part].done = 1;
 }
@@ -344,7 +354,7 @@ VB_COLD_CODE static void run_grid(arr_player *pl, int part, vocal_tract *vt, int
         } else if (v->next < v->slot_end) {
             /* the phrase is over before the others' (the bass's last has no
              * fermata): fall silent until they finish it */
-            if (v->sounding && v->audible)
+            if (v->sounding && v->audible && !v->lent)
                 fade(pl, part, vt, END_STEPS);
             v->sounding = 0;
             v->next = v->slot_end;
@@ -354,7 +364,11 @@ VB_COLD_CODE static void run_grid(arr_player *pl, int part, vocal_tract *vt, int
             /* every part starts the next phrase together, even if a fermata
              * changed under one of them */
             v->next = v->slot_end;
-            if (slot == ARR_CHAIN)
+            if (pl->cue && v->cue_seen != pl->cue_count) {
+                /* a launched phrase, in place of the chain's next */
+                v->cue_seen = pl->cue_count;
+                enter_phrase(pl, part, pl->cue - 1u);
+            } else if (slot == ARR_CHAIN)
                 finish(pl, part, vt);
             else
                 enter_slot(pl, part, slot);
@@ -432,7 +446,7 @@ VB_COLD_CODE bool arr_scan(arr_player *pl, vocal_tract *const tract[ARR_PARTS], 
         /* nothing moves until MIDI continue, or its first F8 */
         pl->clk.pending = 0;
         for (i = 0; i < ARR_PARTS; i++) {
-            if (!pl->v[i].done || !vt_empty(tract[i]))
+            if (!pl->v[i].done || (!pl->v[i].lent && !vt_empty(tract[i])))
                 return true;
         }
         return !pl->paused;
@@ -458,7 +472,7 @@ VB_COLD_CODE bool arr_scan(arr_player *pl, vocal_tract *const tract[ARR_PARTS], 
         int32_t l = (int32_t)pl->clock;
         bool hear = audible(a, i);
 
-        if (v->audible && !hear) {
+        if (v->audible && !hear && !v->lent) {
             /* muted or soloed away: fall silent now, keep its place */
             vt_cut(tract[i]);
             if (v->sounding)
@@ -473,7 +487,8 @@ VB_COLD_CODE bool arr_scan(arr_player *pl, vocal_tract *const tract[ARR_PARTS], 
                 l -= (int32_t)i * a->canon_beats * ARR_TICKS_PER_BEAT;
             run_grid(pl, i, tract[i], l);
         }
-        if (!v->done || !vt_empty(tract[i]))
+        /* a lent tract is the key's: the arrangement can end under it */
+        if (!v->done || (!v->lent && !vt_empty(tract[i])))
             playing = 1;
     }
     return playing != 0;
@@ -525,6 +540,8 @@ VB_COLD_CODE void arr_pause(arr_player *pl, vocal_tract *const tract[ARR_PARTS])
     for (i = 0; i < ARR_PARTS; i++) {
         arr_voice *v = &pl->v[i];
 
+        if (v->lent)
+            continue;
         vt_cut(tract[i]);
         if (v->sounding && v->audible)
             fade(pl, i, tract[i], FADE_STEPS);
@@ -588,4 +605,76 @@ VB_COLD_CODE void arr_locate(arr_player *pl, uint32_t tick)
             v->note++;
         }
     }
+}
+
+/* ---- keys playing over it ------------------------------------------- */
+
+VB_COLD_CODE static int take(arr_player *pl, vocal_tract *const tract[ARR_PARTS], int part)
+{
+    arr_voice *v = &pl->v[part];
+
+    vt_cut(tract[part]);
+    v->lent = 1;
+    v->sounding = 0;
+    return part;
+}
+
+VB_COLD_CODE int arr_lend(arr_player *pl, vocal_tract *const tract[ARR_PARTS], unsigned gp)
+{
+    int i, best = -1;
+    unsigned nearest = 0xFFFF;
+
+    /* a part that is silent anyway */
+    for (i = 0; i < ARR_PARTS; i++) {
+        const arr_voice *v = &pl->v[i];
+
+        if (!v->lent && (!audible(&pl->a, i) || v->done || pl->paused))
+            return take(pl, tract, i);
+    }
+    /* else the one singing nearest the key */
+    for (i = 0; i < ARR_PARTS; i++) {
+        const arr_voice *v = &pl->v[i];
+        int at = (int)v->p.gp + 4 * pl->a.part[i].transpose;
+        unsigned d = (unsigned)(at > (int)gp ? at - (int)gp : (int)gp - at);
+
+        if (!v->lent && d < nearest) {
+            nearest = d;
+            best = i;
+        }
+    }
+    return best < 0 ? -1 : take(pl, tract, best);
+}
+
+VB_COLD_CODE int arr_lend_part(arr_player *pl, vocal_tract *const tract[ARR_PARTS], int part)
+{
+    if (part < 0 || part >= ARR_PARTS || pl->v[part].lent)
+        return -1;
+    return take(pl, tract, part);
+}
+
+VB_COLD_CODE void arr_return(arr_player *pl, int part)
+{
+    arr_voice *v;
+
+    if (part < 0 || part >= ARR_PARTS)
+        return;
+    v = &pl->v[part];
+    v->lent = 0;
+    v->sounding = 0;
+    v->p.ga = 0;           /* its next hymn note comes in softly */
+}
+
+VB_COLD_CODE void arr_cue(arr_player *pl, unsigned phrase)
+{
+    int i;
+
+    if (!pl->run || phrase >= ARR_PHRASES || pl->stagger == ARR_STAGGER_ORIGINAL)
+        return;
+    /* parts that took the last cue, or were never offered one, take this */
+    pl->cue_count++;
+    for (i = 0; i < ARR_PARTS; i++) {
+        if (pl->v[i].cue_seen == pl->cue_count)
+            pl->v[i].cue_seen--;
+    }
+    pl->cue = (uint8_t)(phrase + 1);
 }

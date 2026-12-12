@@ -94,6 +94,7 @@ typedef struct {
     uint8_t  show;                        /* VB_SHOW_*: which of the two */
     monks    demo;
     arr_player arr;
+    uint8_t  lent;                        /* voices an arrangement has lent to keys, a bit each */
     uint32_t rendered;                    /* samples rendered: the MIDI clock's timer */
 } verbalizer;
 
@@ -185,10 +186,16 @@ bool vb_demo_playing(const verbalizer *vb);
 
 /*
  * Play an arrangement of the demos' score (arrange.h) on the four voices, on
- * the arranger's own clock, the parts placed and echoed as `a` says. Like a
- * demo it has the voices to itself: for now a key or a mode change stops it.
- * Starting one stops a demo, and the other way round. Edits to
- * vb->arr.a take effect as arr_scan() describes.
+ * the arranger's own clock, the parts placed and echoed as `a` says.
+ * Starting one stops a demo, and the other way round. Edits to vb->arr.a
+ * take effect as arr_scan() describes.
+ *
+ * Keys play over it: each key borrows a part's voice (arr_lend: a muted
+ * part's first, else the part singing nearest its pitch), plays as usual in
+ * the current mode, and gives it back once released and silent; the part
+ * comes back in with its next note. Formants mode borrows the bass. A mode
+ * change keeps the arrangement playing. vb_arrange_stop() fades the parts
+ * and leaves the keys sounding.
  */
 void vb_arrange_start(verbalizer *vb, const arrangement *a);
 void vb_arrange_stop(verbalizer *vb);

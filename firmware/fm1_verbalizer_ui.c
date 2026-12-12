@@ -15,7 +15,8 @@
 
 /* How a knob's 0..255 is stepped and shown. Shown value = knob * mul / div
  * + offset. */
-enum { RAW, THIRD, TIME, HZ, HZ2, PITCH, PHONEME, WORD_NAME, ECHO, SWITCH, TEMPO, SYNC, CLOCK_IN, KINDS };
+enum { RAW, THIRD, TIME, HZ, HZ2, PITCH, PHONEME, WORD_NAME, ECHO, SWITCH, TEMPO, SYNC, CLOCK_IN,
+       ARRANGER, KINDS };
 
 static const struct {
     uint8_t step;      /* knob units per detent */
@@ -34,22 +35,29 @@ static const struct {
     [SWITCH]  = {1, 1, 1, 0},        /* a setting, not a knob: ON or OFF */
     [TEMPO]   = {1, 1, 1, 0},        /* settings: the arranger's BPM, */
     [SYNC]    = {1, 1, 1, 0},        /* AUTO / INT / EXT, */
-    [CLOCK_IN] = {1, 1, 1, 0}        /* and the MIDI clock's tempo, shown only */
+    [CLOCK_IN] = {1, 1, 1, 0},       /* and the MIDI clock's tempo, shown only */
+    [ARRANGER] = {1, 1, 1, 0}        /* the arrangement's: see arranger_value() */
 };
 
 /* Settings that are not one of the sixteen knobs, in the slot's knob field. */
 enum { SET_STEREO = 240, SET_CRACKLE = 241, SET_TEMPO = 242, SET_SYNC = 243, SET_CLOCK_IN = 244 };
 
+/* The arrangement's controls, in the knob field of an ARRANGER slot. */
+enum { A_PART, A_SINGS, A_TRANSPOSE, A_LEVEL, A_PAN, A_PLAYS,
+       A_SONG, A_CHAIN, A_PHRASE, A_HOLD, A_REST, A_STAGGER };
+
 enum { L_PHONE, L_TIME, L_VOLUME, L_VIB, L_RATE, L_VOICE, L_F1, L_F2, L_F3, L_F4, L_GLIDE,
        L_BREATH, L_NASAL, L_NFREQ, L_FRIC, L_FFREQ, L_PITCH, L_LENGTH, L_WORD, L_ECHO,
        L_T_VIB, L_T_RATE, L_S_VIB, L_S_RATE, L_R_VIB, L_R_RATE, L_STEREO, L_CRACKLE,
-       L_TEMPO, L_SYNC, L_CLOCK_IN };
+       L_TEMPO, L_SYNC, L_CLOCK_IN, L_PART, L_SINGS, L_TRANSPOSE, L_LEVEL, L_PAN, L_PLAYS,
+       L_SONG, L_CHAIN, L_PHRASE, L_HOLD, L_REST, L_STAGGER };
 
 static const char labels[][7] = {
     "PHONE", "TIME", "VOLUME", "VIB", "RATE", "VOICE", "F1", "F2", "F3", "F4", "GLIDE",
     "BREATH", "NASAL", "N FREQ", "FRIC", "F FREQ", "PITCH", "LENGTH", "WORD", "ECHO",
     "T VIB", "T RATE", "S VIB", "S RATE", "R VIB", "R RATE", "STEREO", "CRACK",
-    "TEMPO", "SYNC", "MIDI"
+    "TEMPO", "SYNC", "MIDI", "PART", "SINGS", "TRANSP", "LEVEL", "PAN", "PLAYS",
+    "SONG", "SLOT", "PHRASE", "HOLD", "REST", "STAGGR"
 };
 
 #define NONE {255, 0, 0}
@@ -103,7 +111,18 @@ static const struct {
      * it follows MIDI clock, and the tempo of the MIDI clock coming in. */
     {"CLOCK", KEEP_MODE,
         {{SET_TEMPO, TEMPO, L_TEMPO}, {SET_SYNC, SYNC, L_SYNC}, {SET_CLOCK_IN, CLOCK_IN, L_CLOCK_IN},
-         NONE, NONE, NONE}}
+         NONE, NONE, NONE}},
+    /* The arranger (docs/arranger-plan.md): one part of the arrangement at a
+     * time, then the song: which plays, its chain of phrases, the fermata
+     * and the stagger. Both edit the arrangement last chosen on SONG. */
+    {"PARTS", KEEP_MODE,
+        {{A_PART, ARRANGER, L_PART}, {A_SINGS, ARRANGER, L_SINGS},
+         {A_TRANSPOSE, ARRANGER, L_TRANSPOSE}, {A_LEVEL, ARRANGER, L_LEVEL},
+         {A_PAN, ARRANGER, L_PAN}, {A_PLAYS, ARRANGER, L_PLAYS}}},
+    {"SONG", KEEP_MODE,
+        {{A_SONG, ARRANGER, L_SONG}, {A_CHAIN, ARRANGER, L_CHAIN},
+         {A_PHRASE, ARRANGER, L_PHRASE}, {A_HOLD, ARRANGER, L_HOLD},
+         {A_REST, ARRANGER, L_REST}, {A_STAGGER, ARRANGER, L_STAGGER}}}
 };
 
 static const char sync_names[3][5] = {"AUTO", "INT", "EXT"};
@@ -163,6 +182,168 @@ UI_CODE static unsigned setting(unsigned knob)
     return knob == SET_STEREO ? fm1_verbalizer_stereo() : fm1_verbalizer_crackle();
 }
 
+/* ---- the arranger's pages ------------------------------------------- */
+
+static uint8_t part_shown, chain_shown;   /* PART and SLOT: which one is edited */
+
+static const char part_names[ARR_PARTS][6] = {"BASS", "TENOR", "ALTO", "SOPR"};
+
+/* `value` as text, with a sign if asked */
+UI_CODE static void decimal_text(char *out, int value, int sign)
+{
+    char digits[6];
+    unsigned n = 0, magnitude;
+
+    if (value < 0) {
+        *out++ = '-';
+        value = -value;
+    } else if (sign && value) {
+        *out++ = '+';
+    }
+    magnitude = (unsigned)value;
+    do
+        digits[n++] = (char)('0' + magnitude % 10U);
+    while ((magnitude /= 10U) && n < sizeof digits);
+    while (n)
+        *out++ = digits[--n];
+    *out = 0;
+}
+
+UI_CODE static int clampi(int x, int lo, int hi)
+{
+    return x < lo ? lo : x > hi ? hi : x;
+}
+
+/* What a chain slot holds: its phrase 0..3, or 4 the end there, or 5 a loop
+ * back to the start there; 6 past the end. */
+enum { CH_END = 4, CH_LOOP = 5, CH_PAST = 6 };
+
+UI_CODE static unsigned chain_value(const arrangement *a, unsigned at)
+{
+    if (at < a->chain_length)
+        return a->chain[at];
+    if (at > a->chain_length)
+        return CH_PAST;
+    return a->loop_end != ARR_NO_LOOP ? CH_LOOP : CH_END;
+}
+
+UI_CODE static void arranger_value(unsigned control, char *out)
+{
+    const arrangement *a = fm1_verbalizer_edit();
+    const arr_part *p = &a->part[part_shown];
+    unsigned v;
+
+    switch (control) {
+    case A_PART:      copy(out, part_names[part_shown], 5); return;
+    case A_SINGS:     copy(out, p->sings == ARR_SEVEN ? "SEVEN" : "VOWEL", 5); return;
+    case A_TRANSPOSE: decimal_text(out, p->transpose, 1); return;
+    case A_LEVEL:     decimal_text(out, (p->level * 100 + 127) / 255, 0); return;
+    case A_PAN:       decimal_text(out, ((int)p->angle * 100 + 32767) / 65535 - 50, 1); return;
+    case A_PLAYS:     copy(out, p->solo ? "SOLO" : p->mute ? "MUTE" : "ON", 4); return;
+    case A_SONG:
+        v = fm1_verbalizer_song();
+        if (v < FM1_SONG_ARRANGEMENT) {
+            copy(out, v == FM1_SONG_SEVEN ? "SEVEN" : "HYMN", 5);
+        } else {
+            copy(out, "ARR ", 4);
+            decimal_text(out + 4, (int)(v - FM1_SONG_ARRANGEMENT + 1), 0);
+        }
+        return;
+    case A_CHAIN:
+        decimal_text(out, chain_shown + 1, 0);
+        while (*out)
+            out++;
+        *out++ = '/';
+        decimal_text(out, a->chain_length, 0);
+        return;
+    case A_PHRASE:
+        v = chain_value(a, chain_shown);
+        if (v < CH_END)
+            decimal_text(out, (int)v + 1, 0);
+        else
+            copy(out, v == CH_END ? "END" : v == CH_LOOP ? "LOOP" : "-", 4);
+        return;
+    case A_HOLD:      decimal_text(out, a->fermata_hold, 0); return;
+    case A_REST:      decimal_text(out, a->fermata_rest, 0); return;
+    case A_STAGGER:
+        if (a->stagger == ARR_STAGGER_CANON) {
+            copy(out, "CANON", 5);
+            decimal_text(out + 5, a->canon_beats, 0);
+        } else {
+            copy(out, a->stagger == ARR_STAGGER_ORIGINAL ? "ORIG" : "OFF", 4);
+        }
+        return;
+    default:
+        out[0] = 0;
+    }
+}
+
+UI_CODE static void arranger_turn(unsigned control, int detents)
+{
+    arrangement *a = fm1_verbalizer_edit();
+    arr_part *p = &a->part[part_shown];
+    int step = detents > 0 ? 1 : -1, v;
+
+    switch (control) {
+    case A_PART:
+        part_shown = (uint8_t)clampi(part_shown + step, 0, ARR_PARTS - 1);
+        return;   /* nothing to hand over */
+    case A_SINGS:     p->sings = step > 0 ? ARR_SEVEN : ARR_VOWEL; break;
+    case A_TRANSPOSE: p->transpose = (int8_t)clampi(p->transpose + step, -24, 24); break;
+    case A_LEVEL:
+        v = clampi((p->level * 100 + 127) / 255 + 5 * step, 0, 100);
+        p->level = (uint8_t)((v * 255 + 50) / 100);
+        break;
+    case A_PAN:
+        v = clampi(((int)p->angle * 100 + 32767) / 65535 - 50 + 5 * step, -50, 50);
+        p->angle = (uint16_t)((v + 50) * 65535 / 100);
+        break;
+    case A_PLAYS:     /* ON, MUTE, SOLO */
+        v = clampi((p->solo ? 2 : p->mute ? 1 : 0) + step, 0, 2);
+        p->mute = v == 1;
+        p->solo = v == 2;
+        break;
+    case A_SONG:
+        v = clampi((int)fm1_verbalizer_song() + step, 0, FM1_SONG_ARRANGEMENT + FM1_VERBALIZER_SONGS - 1);
+        (void)fm1_verbalizer_set_song((unsigned)v);
+        return;
+    case A_CHAIN:
+        chain_shown = (uint8_t)clampi(chain_shown + step, 0, clampi(a->chain_length, 0, ARR_CHAIN - 1));
+        return;
+    case A_PHRASE:
+        /* 1, 2, 3, 4, END, LOOP: END and LOOP make the chain stop or loop
+         * here; a phrase past the end lengthens it by this one */
+        v = (int)chain_value(a, chain_shown);
+        if (v == CH_PAST || (chain_shown == 0 && v + step >= CH_END))
+            return;
+        v = clampi(v + step, 0, CH_LOOP);
+        if (v < CH_END) {
+            a->chain[chain_shown] = (uint8_t)v;
+            if (chain_shown >= a->chain_length) {
+                a->chain_length = (uint8_t)(chain_shown + 1);
+                a->loop_end = ARR_NO_LOOP;
+            }
+        } else {
+            a->chain_length = chain_shown;
+            a->loop_start = 0;
+            a->loop_end = v == CH_LOOP ? (uint8_t)(chain_shown - 1) : ARR_NO_LOOP;
+        }
+        break;
+    case A_HOLD:      a->fermata_hold = (uint8_t)clampi(a->fermata_hold + step, 1, ARR_HOLD_MAX); break;
+    case A_REST:      a->fermata_rest = (uint8_t)clampi(a->fermata_rest + step, 0, ARR_REST_MAX); break;
+    case A_STAGGER:   /* OFF, ORIG, CANON 1..8 */
+        v = a->stagger == ARR_STAGGER_CANON ? 1 + a->canon_beats : a->stagger == ARR_STAGGER_ORIGINAL;
+        v = clampi(v + step, 0, 9);
+        a->stagger = v == 0 ? ARR_STAGGER_OFF : v == 1 ? ARR_STAGGER_ORIGINAL : ARR_STAGGER_CANON;
+        if (v >= 2)
+            a->canon_beats = (uint8_t)(v - 1);
+        break;
+    default:
+        return;
+    }
+    (void)fm1_verbalizer_commit();
+}
+
 UI_CODE const char *fm1_vb_label(unsigned page, unsigned slot)
 {
     if (page >= FM1_VB_PAGES || slot >= FM1_VB_SLOTS || pages[page].slot[slot].knob == 255)
@@ -186,6 +367,10 @@ UI_CODE void fm1_vb_value(unsigned page, unsigned slot, char out[FM1_VB_TEXT])
     }
     if (kind == SYNC) {
         copy(out, sync_names[fm1_verbalizer_sync() % 3U], 4);
+        return;
+    }
+    if (kind == ARRANGER) {
+        arranger_value(pages[page].slot[slot].knob, out);
         return;
     }
     if (kind == CLOCK_IN && !fm1_verbalizer_clock_bpm()) {
@@ -244,6 +429,10 @@ UI_CODE void fm1_vb_turn(unsigned page, unsigned slot, int detents)
     knob = pages[page].slot[slot].knob;
     if (kind == CLOCK_IN)
         return;
+    if (kind == ARRANGER) {
+        arranger_turn(knob, detents);
+        return;
+    }
     if (kind == TEMPO) {
         /* a BPM a detent; a faster turn five */
         value = (int)fm1_verbalizer_tempo() + (detents == 1 || detents == -1 ? detents : detents * 5);

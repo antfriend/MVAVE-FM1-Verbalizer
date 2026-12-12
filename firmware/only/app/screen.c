@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
+﻿/* SPDX-License-Identifier: GPL-3.0-only WITH GPL-3.0-linking-exception
  *
  * The screen of the Verbalizer-only firmware. It takes the place of M-VAVE's
  * app/screen.c (fm1_open V14) and is cut down from it: the font, the band
@@ -6,11 +6,15 @@
  * Every other stock page is gone. What is left:
  *
  *   - the Verbalizer's page, which is where the device starts;
- *   - the singing monks on PLAY, and Seven on REC, shown in place of that
- *     page while they sing;
+ *   - PLAY, which plays the song chosen on the Song page: the singing monks
+ *     or Seven as the Propeller sang them, shown in place of that page while
+ *     they sing, or an arrangement; REC sings Seven;
  *   - the page buttons: HOME opens Words, ENV steps through Trigger, Sustain
- *     and Release, LFO opens Vibrato, EDIT steps through Formant 1-3 and FX
- *     opens Space, GLO Clock (SCL has no page yet);
+ *     and Release, LFO opens Vibrato, EDIT steps through Formant 1-3, FX
+ *     opens Space, GLO Clock, and a tap on SEQ steps through Parts and Song
+ *     (SCL has no page yet);
+ *   - SEQ held: the keys launch the arrangement instead of playing, F3 to
+ *     G#3 muting the four parts and A3 to C4 cueing phrases 1 to 4;
  *   - the Bluetooth page, on ARP (ARP again goes back);
  *   - the keys, which play the Verbalizer, and OCT - / OCT +;
  *   - MASTER, which is still the stock output level;
@@ -150,18 +154,25 @@ enum { BLE = 7, VERBALIZER = 19 };
 enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC };
 /* The buttons that open the Verbalizer's pages, each with a run of pages:
  * HOME Words, ENV Trigger / Sustain / Release, LFO Vibrato, EDIT Formant
- * 1-3, FX Space, GLO Clock. From elsewhere a button opens the page last
- * used in its run; pressed again it steps to the next, round to the first.
- * SCL has no page yet (docs/arranger-plan.md). */
-enum { PAGE_GROUPS = 6 };
+ * 1-3, FX Space, GLO Clock, SEQ Parts and Song. From elsewhere a button
+ * opens the page last used in its run; pressed again it steps to the next,
+ * round to the first. SEQ does so when it is let go, unless the keys were
+ * used as launch pads while it was held. SCL has no page yet
+ * (docs/arranger-plan.md). */
+enum { PAGE_GROUPS = 7 };
 static const struct { uint8_t button, first, last; } page_group[PAGE_GROUPS] = {
     {HOME, FM1_VB_WORDS, FM1_VB_WORDS}, {ENV, FM1_VB_TRIGGER, FM1_VB_RELEASE},
     {LFO, FM1_VB_VIBRATO, FM1_VB_VIBRATO}, {EDIT, FM1_VB_FORMANT1, FM1_VB_FORMANT3},
-    {FX, FM1_VB_SPACE, FM1_VB_SPACE}, {GLO, FM1_VB_CLOCK, FM1_VB_CLOCK}};
+    {FX, FM1_VB_SPACE, FM1_VB_SPACE}, {GLO, FM1_VB_CLOCK, FM1_VB_CLOCK},
+    {SEQ, FM1_VB_PARTS, FM1_VB_SONG}};
 static uint8_t group_page[PAGE_GROUPS] = {FM1_VB_WORDS, FM1_VB_TRIGGER, FM1_VB_VIBRATO, FM1_VB_FORMANT1,
-                                          FM1_VB_SPACE, FM1_VB_CLOCK};
-typedef char two_digits_of_pages[FM1_VB_PAGES >= 10 && FM1_VB_PAGES <= 99 ? 1 : -1]; /* "/10" */
-typedef char every_page_has_a_button[FM1_VB_CLOCK == FM1_VB_PAGES - 1 ? 1 : -1];
+                                          FM1_VB_SPACE, FM1_VB_CLOCK, FM1_VB_PARTS};
+typedef char two_digits_of_pages[FM1_VB_PAGES >= 10 && FM1_VB_PAGES <= 99 ? 1 : -1]; /* "/12" */
+typedef char every_page_has_a_button[FM1_VB_SONG == FM1_VB_PAGES - 1 ? 1 : -1];
+/* SEQ held: keys pressed meanwhile are launch pads until let go, and
+ * whether any was, so that letting go of SEQ does not also turn the page. */
+static uint32_t pad_keys;
+static unsigned seq_used;
 #define BUTTON(b) (1U << (b))
 static unsigned page = VERBALIZER, vb_page = FM1_VB_TRIGGER, vb_loaded;
 static unsigned group_of(unsigned p)
@@ -537,7 +548,7 @@ static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
     text(6, 231, hint, 1, DIM, BACK);
 }
 /* The singing monks: each part's sounding note and how loud it is. */
-static void monks_note(char out[4], unsigned pitch)
+static void part_note_name(char out[4], unsigned pitch)
 {
     static const char names[12][3] = {"A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#"};
     int semis = ((int)pitch + 2 - 100) >> 2; /* 4 units a semitone, 100 = A2 */
@@ -567,7 +578,7 @@ static __attribute__((noinline, cold, minsize)) void monks_draw(void)
     for (unsigned i = 0; i < 4; ++i) {
         unsigned y = 36 + i * 47, width = level[i] >= 160 ? 212U : level[i] * 212U / 160U;
         char note[4] = "-";
-        if (level[i]) monks_note(note, pitch[i]);
+        if (level[i]) part_note_name(note, pitch[i]);
         uint32_t sig = signature(i, note, (unsigned)strlen(note));
         if (cache->row_cache[i] != sig) {
             cache->row_cache[i] = sig;
@@ -599,7 +610,7 @@ static void leds(void)
         if (changed & (1U << key)) fm1_led_set(key + 14, (bits >> key) & 1U);
     led_cache = bits;
     bits = ((octave < 0) << OCT_DOWN) | ((octave > 0) << OCT_UP) |
-           ((page == BLE) << ARP) | ((demo_shown == 1) << PLAY) |
+           ((page == BLE) << ARP) | ((demo_shown == 1 || fm1_verbalizer_playing() == 3) << PLAY) |
            ((demo_shown == 2) << REC);
     if (page == VERBALIZER && !demo_shown) bits |= 1U << page_group[group_of(vb_page)].button;
     changed = bits ^ button_led_cache;
@@ -908,9 +919,39 @@ void groove_screen_control(void)
     for (unsigned key = 0; key < 27; ++key)
         if (keys_down & (1U << key)) { eye_glance_key(key, now); break; }
     unsigned old_page = page;
+    uint32_t released = previous_buttons & ~controls.buttons, turns = pressed & ~BUTTON(SEQ);
+    if (pressed & BUTTON(SEQ)) seq_used = 0;
+    if ((released & BUTTON(SEQ)) && !seq_used) turns |= BUTTON(SEQ);
+    if (controls.buttons & BUTTON(SEQ)) {
+        /* launch pads: F3 to G#3 mute and unmute the bass, tenor, alto and
+         * soprano; A3 to C4 cue phrases 1 to 4 for the end of this one */
+        for (unsigned key = 0; key < 8; ++key) {
+            if (!(keys_down & (1U << key))) continue;
+            seq_used = 1;
+            if (key < ARR_PARTS) {
+                static char pad_notice[16];
+                arrangement *a = fm1_verbalizer_edit();
+                a->part[key].mute ^= 1U;
+                (void)fm1_verbalizer_commit();
+                static const char names[ARR_PARTS][8] = {"BASS", "TENOR", "ALTO", "SOPRANO"};
+                strcpy(pad_notice, names[key]);
+                strcat(pad_notice, a->part[key].mute ? " MUTED" : " ON");
+                notice = pad_notice;
+            } else {
+                (void)fm1_verbalizer_cue(key - ARR_PARTS);
+                static char cue_notice[] = "PHRASE 0 NEXT";
+                cue_notice[7] = (char)('1' + key - ARR_PARTS);
+                notice = cue_notice;
+            }
+            notice_until = now + 1500U;
+        }
+        pad_keys |= keys_down;
+    }
+    pad_keys &= controls.keys;
+    fm1_verbalizer_poll();
     if (pressed & BUTTON(ARP)) page = page == BLE ? VERBALIZER : BLE;
     for (unsigned g = 0; g < PAGE_GROUPS; ++g)
-        if (pressed & BUTTON(page_group[g].button)) {
+        if (turns & BUTTON(page_group[g].button)) {
             /* from anywhere, the run's last page; on the run, the next one */
             unsigned next = group_page[g];
             if (old_page == VERBALIZER && group_of(vb_page) == g)
@@ -919,17 +960,20 @@ void groove_screen_control(void)
             vb_page_go(next);
             break;
         }
-    if (pressed & (BUTTON(PLAY) | BUTTON(REC))) {
-        /* PLAY sings the hymn, REC Seven; either stops whichever is singing,
-         * and so does a key. They sing on the Verbalizer's page. */
-        unsigned start = fm1_verbalizer_demo_playing() ? 0U : (pressed & BUTTON(PLAY)) ? 1U : 2U;
-        if (!fm1_verbalizer_demo(start) && start) page = VERBALIZER;
+    if (pressed & BUTTON(PLAY)) {
+        /* the transport: stops whatever plays, or starts the Song page's
+         * choice (the hymn as sung, at first). On the Verbalizer's page. */
+        if (!fm1_verbalizer_play()) page = VERBALIZER;
+    } else if (pressed & BUTTON(REC)) {
+        /* Seven as sung, until recording exists; or stops whatever plays */
+        unsigned start = fm1_verbalizer_playing() ? 0U : 2U;
+        if (!fm1_verbalizer_demo(start)) page = VERBALIZER;
     }
     if (page != old_page) { ble_view = ble_forget = ble_action = 0; ble_result = 0; }
     octave = clamp(octave + !!(pressed & BUTTON(OCT_UP)) - !!(pressed & BUTTON(OCT_DOWN)), -2, 2);
     if (page == BLE) ble_controls(&controls, pressed, &ble);
     else verbalizer_controls(&controls, pressed, now);
-    play_keys(controls.keys);
+    play_keys(controls.keys & ~pad_keys);
     previous_buttons = controls.buttons;
     previous_keys = controls.keys;
     /* Input changes do not wait for the animation timer. LCD work is bounded

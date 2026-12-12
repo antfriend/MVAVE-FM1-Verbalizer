@@ -234,7 +234,7 @@ midi(0x80, 60, 0);
 check('the knob sector starts blank', word(flashCopy(), KNOBS) === 0xffffffff, word(flashCopy(), KNOBS).toString(16));
 press(SAVE);
 peak(0.2);
-check('SAVE writes the knobs', word(flashCopy(), KNOBS) === 0x31424256, word(flashCopy(), KNOBS).toString(16));
+check('SAVE writes the knobs', word(flashCopy(), KNOBS) === 0x32424256, word(flashCopy(), KNOBS).toString(16));
 
 // ARP opens the Bluetooth page; KNOB 1 anticlockwise turns Bluetooth off, and
 // the setting is written a moment later without a SAVE.
@@ -291,7 +291,7 @@ check('a second SAVE after the question has lapsed writes nothing',
 press(SAVE);
 peak(2.0);
 saved = flashCopy();
-check('SAVE twice replaces the stock data with the knobs', word(saved, KNOBS) === 0x31424256, word(saved, KNOBS).toString(16));
+check('SAVE twice replaces the stock data with the knobs', word(saved, KNOBS) === 0x32424256, word(saved, KNOBS).toString(16));
 check('and the settings sector with the settings', word(saved, SETTINGS) === 0x31534256, word(saved, SETTINGS).toString(16));
 check('the DX7 banks after them are untouched',
   saved.subarray(KNOBS + 4096).every((byte, i) => byte === foreign[KNOBS + 4096 + i]), 'sectors compared');
@@ -360,8 +360,9 @@ check('the DX7 banks after them are untouched',
   c.sim_midi_capture(0);
 
   // The Clock page: KNOB 1 (SYNC) clockwise from AUTO is INT, which ignores
-  // MIDI start and clock; back to AUTO they play again.
-  peak(1.0);
+  // MIDI start and clock; back to AUTO they play again. (The key above went
+  // through the stopped arrangement's echo: let it die away.)
+  peak(4.0);
   press(GLO);
   peak(0.05);
   check('GLO shows the Clock page', vbPage() === 9, `page ${vbPage()}`);
@@ -441,6 +442,57 @@ press(REC);
 peak(1.5);
 level = peak(0.3);
 check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponential(2));
+
+// The arranger (step 4 of docs/arranger-plan.md). A tap on SEQ opens Parts,
+// another Song. Song's ALGORITHM chooses what PLAY plays: the hymn and Seven
+// as sung, then arrangements 1-6. An arrangement plays with the pages still
+// shown, PLAY lit, and the keys play over it. SEQ held turns the keys into
+// launch pads: F3 mutes the bass. SAVE keeps the arrangements and the song
+// chosen.
+{
+  const SEQ = 11;
+  const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
+  start();
+  peak(0.3);
+  check('SEQ opens Parts, then Song', tapSeq() === 10 && led(SEQ) === 1 && tapSeq() === 11, `page ${vbPage()}`);
+  turn(ALGORITHM, 2);                        // HYMN -> SEVEN -> ARR 1
+  peak(0.1);
+  press(PLAY);
+  level = peak(3.0);
+  check('PLAY plays arrangement 1', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
+  check('with the Song page still shown', vbPage() === 11 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
+  c.sim_control(1, 20, 1);
+  level = peak(0.5);
+  c.sim_control(1, 20, 0);
+  check('a key plays over it and does not stop it', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
+  c.sim_control(0, SEQ, 1);
+  peak(0.05);
+  c.sim_control(1, 0, 1);                    // F3: the bass
+  peak(0.05);
+  c.sim_control(1, 0, 0);
+  c.sim_control(0, SEQ, 0);
+  peak(0.1);
+  check('SEQ held: a key is a launch pad, and the page stays', vbPage() === 11 && led(PLAY) === 1, `page ${vbPage()}`);
+  press(PLAY);
+  peak(3.0);
+  level = peak(0.3);
+  check('PLAY stops it', level < SILENT && led(PLAY) === 0, level.toExponential(2));
+  press(SAVE);
+  peak(0.2);
+  let record = flashCopy();
+  // the record: magic, mode, knobs, check (60 bytes), then stereo, crackle,
+  // sync, song, slot and 3 spare, then the arrangements; the bass's mute is
+  // byte 5 of an arrangement
+  check('SAVE keeps the song chosen', record[KNOBS + 63] === 2 && record[KNOBS + 64] === 0, `song ${record[KNOBS + 63]}`);
+  check('and the bass muted from the launch pad', record[KNOBS + 68 + 5] === 1, `mute ${record[KNOBS + 68 + 5]}`);
+  start(record);
+  peak(0.3);
+  press(SAVE);
+  peak(0.2);
+  const again = flashCopy();
+  check('after a restart they are back', again[KNOBS + 63] === 2 && again[KNOBS + 68 + 5] === 1,
+    `song ${again[KNOBS + 63]} mute ${again[KNOBS + 68 + 5]}`);
+}
 
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

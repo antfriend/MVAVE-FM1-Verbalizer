@@ -16,6 +16,7 @@
 #define FM1_VERBALIZER_H
 
 #include "fm1.h"
+#include "arrange.h"
 
 /* Any task. Returns 0 if queued, -1 if the message is not a complete short
  * channel message or the queue is full (the message is then dropped). */
@@ -73,11 +74,42 @@ int fm1_verbalizer_set_stereo(unsigned on);
 unsigned fm1_verbalizer_crackle(void);
 int fm1_verbalizer_set_crackle(unsigned on);
 /*
- * The Clock page's settings, for the whole instrument and not saved yet
- * (step 4 of docs/arranger-plan.md): the arrangement's own tempo, 20..300
- * BPM, and how it follows MIDI clock (ARR_SYNC_AUTO, _INT or _EXT; AUTO at
- * start-up). MIDI start, stop, continue and song position play the
- * arrangement, which for now is the hymn as written.
+ * The arranger (docs/arranger-plan.md). Control task.
+ *
+ * There are FM1_VERBALIZER_SONGS arrangements, each the hymn as written
+ * until edited. _song() is what PLAY plays: FM1_SONG_HYMN or FM1_SONG_SEVEN,
+ * the demos as Chip Gracey's Propeller sang them, or FM1_SONG_ARRANGEMENT +
+ * n, arrangement n. Choosing an arrangement makes it the one edited
+ * (_slot()) and the one the engine holds, which MIDI start plays even while
+ * a demo is chosen.
+ *
+ * To edit: change what _edit() returns, then call _commit(), which keeps the
+ * numbers in range and hands the arrangement to the engine (it takes effect
+ * as arr_scan() describes). _poll() retries a hand-over the engine had no
+ * room for yet: call it often.
+ *
+ * _play() is PLAY: it stops whatever plays, or starts the song chosen. _cue()
+ * launches a phrase (0..3) at the end of the current one. _playing() is
+ * what the audio interrupt last played: 0, 1 the hymn, 2 Seven (the demos),
+ * 3 an arrangement.
+ */
+enum { FM1_VERBALIZER_SONGS = 6 };
+enum { FM1_SONG_HYMN, FM1_SONG_SEVEN, FM1_SONG_ARRANGEMENT };
+unsigned fm1_verbalizer_song(void);
+int fm1_verbalizer_set_song(unsigned song);
+unsigned fm1_verbalizer_slot(void);
+arrangement *fm1_verbalizer_edit(void);
+int fm1_verbalizer_commit(void);
+void fm1_verbalizer_poll(void);
+int fm1_verbalizer_play(void);
+int fm1_verbalizer_cue(unsigned phrase);
+unsigned fm1_verbalizer_playing(void);
+
+/*
+ * The Clock page: the chosen arrangement's own tempo, 20..300 BPM, and how
+ * the arranger follows MIDI clock (ARR_SYNC_AUTO, _INT or _EXT; AUTO at
+ * first start-up). MIDI start, stop, continue and song position play the
+ * arrangement the engine holds.
  *
  * _clock_bpm() is the tempo the audio interrupt last played at, or 0 when no
  * MIDI clock moves it: the tempo measured from the MIDI clock.
@@ -95,8 +127,10 @@ int fm1_verbalizer_set_knob(unsigned knob, unsigned value);  /* 0..255 */
  * SDK's flash calls; a save silences the audio for a moment.
  *
  * `offset` is a whole sector of the user flash partition that is the
- * Verbalizer's alone. It holds one record: the mode and all three sets of
- * knobs. A save erases the sector and writes the record, so losing power in
+ * Verbalizer's alone. It holds one record: the mode, all three sets of
+ * knobs, stereo, crackle and sync, the song chosen and the six
+ * arrangements. A record from before the arrangements (1.0.x) still loads:
+ * its knobs and mode. A save erases the sector and writes the record, so losing power in
  * the middle of one loses the stored sounds, and the next start-up begins
  * with the built-in ones.
  *
