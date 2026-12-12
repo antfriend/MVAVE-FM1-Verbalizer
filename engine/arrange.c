@@ -253,6 +253,19 @@ VB_COLD_CODE static bool voiced(const arr_player *pl, int part)
     return pl->singer && (s == ARR_WORD || (s == ARR_TSR && pl->tsr_pot));
 }
 
+/* Note the part's note in its trail, for the screen. */
+VB_COLD_CODE static void mark(arr_player *pl, int part, unsigned ticks)
+{
+    arr_voice *v = &pl->v[part];
+    arr_mark *m = &v->trail[v->trail_next];
+
+    m->at = pl->clock;
+    m->ticks = (uint16_t)ticks;
+    m->gp = v->pitch;
+    m->sung = (uint8_t)(v->audible && !v->lent);
+    v->trail_next = (uint8_t)((v->trail_next + 1u) % ARR_TRAIL);
+}
+
 /* The pitch, in gp, the demos give the note in a score byte (both shift
  * it by half an octave). */
 VB_COLD_CODE static uint8_t written_gp(unsigned note)
@@ -358,6 +371,8 @@ VB_COLD_CODE static void grid_note(arr_player *pl, int part, unsigned note, voca
         rest = 0;
     }
     pl->v[part].pitch = written_gp(note);
+    mark(pl, part, (note & PAUSE_NOTE) ? (unsigned)a->fermata_hold * ARR_TICKS_PER_BEAT
+                                       : note_ticks(a, note));
     if (!pl->v[part].audible || pl->v[part].lent) {
         pl->v[part].p.ga = 0;
         return;
@@ -388,6 +403,7 @@ VB_COLD_CODE static void original_note(arr_player *pl, int part, unsigned note, 
     unsigned i;
 
     pl->v[part].pitch = written_gp(note);
+    mark(pl, part, 0);
     if (!pl->v[part].audible || pl->v[part].lent) {
         pl->v[part].p.ga = 0;
         return;

@@ -106,6 +106,26 @@ int fm1_verbalizer_cue(unsigned phrase);
 unsigned fm1_verbalizer_playing(void);
 
 /*
+ * What the screen shows of the arranger, copied from the audio interrupt's
+ * instrument in one piece (with that interrupt held off for the copy). The
+ * clock is in ticks, 24 to the beat, since the arrangement started; each
+ * part's trail is its last notes (arr_mark), a ring whose newest entry is
+ * just before trail_next.
+ */
+typedef struct {
+    uint32_t clock;
+    uint16_t bpm;           /* the tempo in use */
+    uint8_t  running;       /* an arrangement plays (not a demo) */
+    uint8_t  paused;        /* stopped by MIDI, or waiting for the first clock */
+    uint8_t  external;      /* MIDI clock moves it */
+    uint8_t  lent;          /* parts whose voice a key has: bit 0 the bass */
+    uint8_t  slot[ARR_PARTS];        /* the chain slot each part is in */
+    uint8_t  trail_next[ARR_PARTS];
+    arr_mark trail[ARR_PARTS][ARR_TRAIL];
+} fm1_arranger_view;
+void fm1_verbalizer_view(fm1_arranger_view *out);
+
+/*
  * The Clock page: the chosen arrangement's own tempo, 20..300 BPM, and how
  * the arranger follows MIDI clock (ARR_SYNC_AUTO, _INT or _EXT; AUTO at
  * first start-up). MIDI start, stop, continue and song position play the

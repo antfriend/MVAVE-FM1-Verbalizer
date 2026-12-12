@@ -209,7 +209,7 @@ static uint32_t ble_stage_since;
 static uint32_t health_at, health_dropped, health_dma;
 struct draw_cache {
     unsigned shown_page;
-    uint32_t title_cache, hint_cache, eye_cache, battery_cache;
+    uint32_t title_cache, hint_cache, eye_cache, battery_cache, tempo_cache, lane_cache;
     uint32_t foot_cache[4], row_cache[8], tile_cache[8];
 };
 static struct draw_cache saved_cache, band_cache, *cache = &saved_cache;
@@ -511,6 +511,112 @@ static __attribute__((noinline)) void draw_ble(const struct fm1_ble_status *stat
     radio_line(3, 213, error, AMBER);
     radio_line(4, 229, "PRESETS ACTION  SAVE OK  ARP BACK", DIM);
 }
+/* The arranger (docs/arranger-plan.md, section 6), from one snapshot a frame. */
+static fm1_arranger_view frame_view;
+enum { LANE_X = 16, LANE_W = 216, LANE_Y = 33, LANE_PITCH = 10, PLAYHEAD = LANE_X + 160 };
+/* Parts: a lane a part, soprano at the top, its last notes as blocks
+ * scrolling left past the playhead, one pixel a tick (a beat is 24), each
+ * set higher or lower in its lane by its pitch among the notes shown. A
+ * muted or soloed-away lane is dim, the part edited has its letter lit, and
+ * a part whose voice a key has taken has its letter boxed. */
+static void lanes_draw(void)
+{
+    const arrangement *a = fm1_verbalizer_edit();
+    const fm1_arranger_view *w = &frame_view;
+    unsigned cursor = fm1_vb_cursor(FM1_VB_PARTS), solo = 0;
+    uint32_t sig = signature(signature(cursor, w, sizeof *w), a->part, sizeof a->part);
+    if (cache->lane_cache == sig) return;
+    cache->lane_cache = sig;
+    paint_fill(0, 31, 240, 44, BACK);
+    for (unsigned i = 0; i < ARR_PARTS; ++i) solo |= a->part[i].solo;
+    for (unsigned row = 0; row < ARR_PARTS; ++row) {
+        unsigned part = ARR_PARTS - 1 - row, y = LANE_Y + row * LANE_PITCH;
+        int audible = !a->part[part].mute && (!solo || a->part[part].solo);
+        char letter[2] = {"BTAS"[part], 0};
+        if (w->lent & (1U << part)) {
+            paint_fill(6, y, 9, 9, TEXT);
+            text(8, y + 1, letter, 1, BACK, TEXT);
+        } else {
+            text(8, y + 1, letter, 1, part == cursor ? ACCENT : audible ? TEXT : DIM, BACK);
+        }
+        paint_fill(LANE_X, y, LANE_W, 9, PANEL);
+        unsigned low = 255, high = 0;
+        for (unsigned k = 0; k < ARR_TRAIL; ++k) {
+            unsigned gp = w->trail[part][k].gp;
+            if (!gp) continue;
+            if (gp < low) low = gp;
+            if (gp > high) high = gp;
+        }
+        /* oldest first, so a newer block is drawn over an older one */
+        for (unsigned k = 0; k < ARR_TRAIL; ++k) {
+            const arr_mark *m = &w->trail[part][(w->trail_next[part] + k) % ARR_TRAIL];
+            if (!m->gp || m->at > w->clock) continue;    /* empty, or not yet */
+            int x0 = PLAYHEAD - (int)(w->clock - m->at);
+            int x1 = m->ticks ? x0 + m->ticks : PLAYHEAD;
+            if (x0 < LANE_X) x0 = LANE_X;
+            if (x1 > LANE_X + LANE_W) x1 = LANE_X + LANE_W;
+            if (x1 - x0 < 3) continue;
+            unsigned rise = high > low ? (m->gp - low) * 3U / (high - low) : 1U;
+            paint_fill((unsigned)x0 + 1, y + 4 - rise, (unsigned)(x1 - x0 - 2), 4,
+                       m->sung && audible ? colors[part] : DIM);
+        }
+    }
+    paint_fill(PLAYHEAD, LANE_Y - 1, 1, ARR_PARTS * LANE_PITCH, TEXT);
+}
+/* Song: the chain as numbered slots, the ones playing lit, the slot edited
+ * underlined, the loop between two marks. */
+static void chain_draw(void)
+{
+    const arrangement *a = fm1_verbalizer_edit();
+    const fm1_arranger_view *w = &frame_view;
+    unsigned cursor = fm1_vb_cursor(FM1_VB_SONG), live = w->running || w->paused;
+    char line[24];
+    uint32_t sig = signature(cursor + (live << 8), a->chain, sizeof a->chain);
+    sig = signature(sig, &a->chain_length, 3);  /* chain_length, loop_start, loop_end */
+    if (live) sig = signature(sig, w->slot, sizeof w->slot);
+    if (cache->lane_cache == sig) return;
+    cache->lane_cache = sig;
+    paint_fill(0, 31, 240, 44, BACK);
+    for (unsigned i = 0; i <= a->chain_length && i < ARR_CHAIN; ++i) {
+        unsigned x = 8 + i * 14, lit = 0;
+        if (i == cursor) paint_fill(x, 53, 13, 2, i < a->chain_length ? TEXT : DIM);
+        if (i == a->chain_length) break;
+        for (unsigned p = 0; live && p < ARR_PARTS; ++p) lit |= w->slot[p] == i;
+        char digit[2] = {(char)('1' + a->chain[i]), 0};
+        paint_fill(x, 34, 13, 17, lit ? ACCENT : PANEL);
+        text(x + 4, 39, digit, 1, lit ? BACK : TEXT, lit ? ACCENT : PANEL);
+    }
+    if (a->loop_end != ARR_NO_LOOP) {
+        paint_fill(7 + a->loop_start * 14, 32, 1, 25, AMBER);
+        paint_fill(21 + a->loop_end * 14, 32, 1, 25, AMBER);
+    }
+    decimal(line, a->chain_length, 1);
+    strcat(line, a->chain_length == 1 ? " SLOT" : " SLOTS");
+    if (a->loop_end != ARR_NO_LOOP) {
+        char n[12];
+        strcat(line, "  LOOP ");
+        decimal(n, a->loop_start + 1, 1); strcat(line, n); strcat(line, "-");
+        decimal(n, a->loop_end + 1, 1); strcat(line, n);
+    }
+    text(8, 63, line, 1, DIM, BACK);
+}
+/* The header's title: the tempo on the arranger's pages and while an
+ * arrangement plays, with INT or EXT for whose clock moves it. */
+static void title_draw(void)
+{
+    int tempo = vb_page == FM1_VB_CLOCK || vb_page == FM1_VB_PARTS || vb_page == FM1_VB_SONG ||
+                frame_view.running;
+    char line[12];
+    uint32_t sig = tempo ? 0x54000000U + frame_view.bpm + (frame_view.external << 16) : 0;
+    if (cache->tempo_cache == sig) return;
+    cache->tempo_cache = sig;
+    paint_fill(0, 0, 135, 29, BACK);
+    if (!tempo) { text(8, 8, "VERBALIZER", 2, ACCENT, BACK); return; }
+    decimal(line, frame_view.bpm, 1);
+    strcat(line, " BPM");
+    text(8, 8, line, 2, ACCENT, BACK);
+    text(8 + 12 * (unsigned)strlen(line) + 6, 15, frame_view.external ? "EXT" : "INT", 1, DIM, BACK);
+}
 static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
 {
     static const char *const encoder[2] = {"ALGORITHM", "PRESETS"};
@@ -519,13 +625,17 @@ static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
         cache->title_cache = vb_page;
         paint_fill(0, 0, 240, 29, BACK);
         paint_fill(0, 30, 240, 164, BACK);
-        text(8, 8, "VERBALIZER", 2, ACCENT, BACK);
+        cache->tempo_cache = cache->lane_cache = ~0U;
         number(vb_page >= 9 ? 186 : 198, 8, (int)vb_page + 1, 1, 2, TEXT, BACK);
         static const char of_pages[] = {'/', (char)('0' + FM1_VB_PAGES / 10), (char)('0' + FM1_VB_PAGES % 10), 0};
         text(210, 15, of_pages, 1, DIM, BACK);
-        text(8, 40, fm1_vb_page_name(vb_page), 3, TEXT, BACK);
+        if (vb_page != FM1_VB_PARTS && vb_page != FM1_VB_SONG)
+            text(8, 40, fm1_vb_page_name(vb_page), 3, TEXT, BACK);
         memset(cache->row_cache, 0xff, sizeof cache->row_cache);
     }
+    title_draw();
+    if (vb_page == FM1_VB_PARTS) lanes_draw();
+    else if (vb_page == FM1_VB_SONG) chain_draw();
     for (unsigned i = 0; i < FM1_VB_SLOTS; ++i) {
         const char *label = fm1_vb_label(vb_page, i);
         fm1_vb_value(vb_page, i, value);
@@ -647,6 +757,7 @@ static void draw(const struct fm1_ble_status *ble)
     }
     eye_update(frame_time);
     frame_ble = *ble;
+    if (page == VERBALIZER) fm1_verbalizer_view(&frame_view);
     if (page == BLE) {
         fm1_bluetooth_get_status(&frame_radio);
         frame_radio_flags = groove_settings_radio_flags();

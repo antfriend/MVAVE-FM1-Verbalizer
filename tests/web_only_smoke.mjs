@@ -554,5 +554,44 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   check('and the tenor on the keystroke', record[tenor] === 3, `sings ${record[tenor]}`);
 }
 
+// The arranger's screen (section 6 of docs/arranger-plan.md): lanes of
+// note blocks on Parts that scroll while it plays, the chain on Song with
+// the playing slot lit, and the tempo in the header in place of the title.
+{
+  const SEQ = 11, ACCENT = 0xaff5;
+  const area = (x, y, w, h) => {
+    const px = new Uint16Array(c.memory.buffer, c.sim_pixels(), 57600), out = [];
+    for (let r = y; r < y + h; r++) for (let q = x; q < x + w; q++) out.push(px[r * 240 + q]);
+    return out;
+  };
+  const same = (a, b) => a.every((p, i) => p === b[i]);
+  const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
+  start();
+  peak(0.3);
+  const title = area(0, 0, 135, 29);
+  tapSeq();
+  check('Parts shows the tempo in the header', !same(title, area(0, 0, 135, 29)), 'header compared');
+  const empty = area(16, 33, 216, 40);
+  tapSeq();
+  turn(ALGORITHM, 2);                        // ARR 1
+  tapSeq();                                  // Parts
+  press(PLAY);
+  peak(3.0);
+  const lanes = area(16, 33, 216, 40);
+  const blocks = lanes.filter((p, i) => p !== empty[i]).length;
+  check('Parts draws note blocks while it plays', blocks > 300, `${blocks} pixels`);
+  peak(1.0);
+  check('and they scroll', !same(lanes, area(16, 33, 216, 40)), 'lanes compared');
+  tapSeq();                                  // Song
+  peak(0.3);
+  const litSlots = area(8, 34, 224, 17).filter((p) => p === ACCENT).length;
+  check('Song lights the slot playing', litSlots > 100, `${litSlots} pixels`);
+  press(PLAY);
+  peak(3.0);
+  press(8);                                  // HOME: Words
+  peak(0.3);
+  check('stopped, Words shows the title again', same(title, area(0, 0, 135, 29)), 'header compared');
+}
+
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

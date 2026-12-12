@@ -192,6 +192,28 @@ unsigned fm1_verbalizer_playing(void)
     return demo_playing;
 }
 
+void fm1_verbalizer_view(fm1_arranger_view *out)
+{
+    const arr_player *pl = &instrument.arr;
+    uint32_t flags = queue_lock();
+    unsigned i;
+
+    out->clock = pl->clock;
+    out->bpm = (uint16_t)arr_bpm(pl);
+    out->running = (uint8_t)(vb_arrange_playing(&instrument) ? 1 : 0);
+    out->paused = (uint8_t)(pl->paused || pl->wait);
+    out->external = (uint8_t)(arr_external(pl) ? 1 : 0);
+    out->lent = 0;
+    for (i = 0; i < ARR_PARTS; i++) {
+        if (pl->v[i].lent)
+            out->lent |= (uint8_t)(1U << i);
+        out->slot[i] = pl->v[i].slot;
+        out->trail_next[i] = pl->v[i].trail_next;
+        vb_copy(out->trail[i], pl->v[i].trail, sizeof out->trail[i]);
+    }
+    queue_unlock(flags);
+}
+
 int fm1_verbalizer_play(void)
 {
     uint32_t flags;

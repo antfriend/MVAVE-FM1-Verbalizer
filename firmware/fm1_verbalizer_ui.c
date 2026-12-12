@@ -186,6 +186,11 @@ UI_CODE static unsigned setting(unsigned knob)
 
 static uint8_t part_shown, chain_shown;   /* PART and SLOT: which one is edited */
 
+UI_CODE unsigned fm1_vb_cursor(unsigned page)
+{
+    return page == FM1_VB_PARTS ? part_shown : chain_shown;
+}
+
 static const char part_names[ARR_PARTS][6] = {"BASS", "TENOR", "ALTO", "SOPR"};
 
 /* `value` as text, with a sign if asked */

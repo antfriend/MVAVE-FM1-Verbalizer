@@ -1995,6 +1995,49 @@ static void test_instrument_clock(void)
 
 #define NO_KEY_TEST (-1000)  /* verbalizer.c's NO_KEY */
 
+/* The trail of notes each part keeps for the screen's lanes: its last
+ * ARR_TRAIL notes, where they were reached, how long they sound and whether
+ * they were sung. */
+static void test_arrange_trail(void)
+{
+    static arrangement a;
+    static arr_rig r;
+    int part, bad = 0;
+    unsigned k;
+
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 160;
+    a.fermata_hold = 3;
+    a.part[1].mute = 1;
+    rig_start(&r, &a);
+    rig_run(&r, 12);
+    for (part = 0; part < ARR_PARTS; part++) {
+        const arr_voice *v = &r.pl.v[part];
+        uint32_t n = r.pl.notes[part];
+
+        CHECK(n > ARR_TRAIL);
+        for (k = 0; k < ARR_TRAIL; k++) {
+            /* the k-th newest mark is note n - 1 - k */
+            const arr_mark *m = &v->trail[(v->trail_next + ARR_TRAIL - 1u - k) % ARR_TRAIL];
+            uint32_t note = n - 1u - k;
+
+            if (note < ARR_MAX_EVENTS && m->at != r.onset[part][note])
+                bad++;
+            /* a plain note a beat, a half note half, a held note its hold */
+            if (m->ticks != 12 && m->ticks != 24 && m->ticks != 3 * 24)
+                bad++;
+            if (m->sung != (part != 1))
+                bad++;
+            if (m->gp < 60 || m->gp > 200)
+                bad++;
+            /* each ends no later than the next begins */
+            if (k && m->at + m->ticks > v->trail[(v->trail_next + ARR_TRAIL - k) % ARR_TRAIL].at)
+                bad++;
+        }
+    }
+    CHECK(bad == 0);
+}
+
 /* Parts that sing words and keystrokes (step 5 of docs/arranger-plan.md). */
 static void test_arrange_singers(void)
 {
@@ -2378,6 +2421,7 @@ int main(int argc, char **argv)
     test_instrument_monks();
     test_arrange();
     test_arrange_singers();
+    test_arrange_trail();
     test_instrument_arrange();
     test_arrange_clock();
     test_instrument_clock();

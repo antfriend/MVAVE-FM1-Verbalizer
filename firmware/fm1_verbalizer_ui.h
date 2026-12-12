@@ -49,4 +49,8 @@ void fm1_vb_value(unsigned page, unsigned slot, char out[FM1_VB_TEXT]);
 /* The control was turned by `detents` (negative is anticlockwise). */
 void fm1_vb_turn(unsigned page, unsigned slot, int detents);
 
+/* The arranger pages' cursor: the part edited on Parts (0 the bass), the
+ * chain slot on Song. */
+unsigned fm1_vb_cursor(unsigned page);
+
 #endif

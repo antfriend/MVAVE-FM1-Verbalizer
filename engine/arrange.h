@@ -94,6 +94,17 @@ typedef struct {
     uint16_t knobs;                       /* the spatializer's knobs word: the echo */
 } arrangement;
 
+/* A note a part has reached, for a display: when, how long it sounds (0 if
+ * not known: under ORIGINAL timing it lasts until the next), its pitch as
+ * written, and whether it was sung (not muted, soloed away or lent). */
+#define ARR_TRAIL 8
+typedef struct {
+    uint32_t at;           /* pl->clock, in ticks, when it was reached */
+    uint16_t ticks;
+    uint8_t  gp;
+    uint8_t  sung;
+} arr_mark;
+
 /* A part's place in the score, as the arranger plays it. */
 typedef struct {
     vt_params p;           /* the part's running parameters, as the demos keep them */
@@ -109,6 +120,8 @@ typedef struct {
     uint8_t   cue_seen;    /* the cue it has played (pl->cue_count) */
     uint8_t   pitch;       /* gp of its last note as written; a word's fade
                               falls away from it, so p.gp will not do */
+    uint8_t   trail_next;  /* where the next mark goes in trail[] */
+    arr_mark  trail[ARR_TRAIL];  /* its last notes, a ring */
 } arr_voice;
 
 /* MIDI clock as it comes in. Kept when an arrangement starts or stops. */
