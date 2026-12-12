@@ -30,6 +30,9 @@
  *   tempo <bpm>               20..300
  *   sing <part> vowel|seven   what a part sings; parts are 1..4 or bass,
  *                             tenor, alto, soprano
+ *   sing <part> word <n>      Words mode's word n (0 "blah", 1 "yeah" ...) on every note
+ *   sing <part> tsr           a keystroke on the knobs as they are (set them
+ *                             in Trigger / Sustain / Release mode)
  *   mute <part> on|off        silence a part (it keeps its place)
  *   solo <part> on|off        any solo silences the parts without one
  *   transpose <part> <n>      semitones, -24..24
@@ -192,7 +195,17 @@ static bool arrange_line(verbalizer *vb, samples *out, const char *cmd, char *ar
             arr.part[part].sings = ARR_VOWEL;
         else if (strcmp(arg2, "seven") == 0)
             arr.part[part].sings = ARR_SEVEN;
-        else
+        else if (strcmp(arg2, "tsr") == 0)
+            arr.part[part].sings = ARR_TSR;
+        else if (strcmp(arg2, "word") == 0) {
+            char *w = strtok(NULL, " \t");
+            long n = w ? strtol(w, NULL, 10) : -1;
+
+            if (n < 0 || n >= VB_WORDS)
+                return false;
+            arr.part[part].sings = ARR_WORD;
+            arr.part[part].word = (uint8_t)n;
+        } else
             return false;
     } else if (strcmp(cmd, "mute") == 0 || strcmp(cmd, "solo") == 0) {
         v = on_off(arg2);

@@ -1,0 +1,14 @@
+# The arranger with parts that sing Words-mode words and keystrokes (step 5
+# of docs/arranger-plan.md): the hymn at 90 BPM, the bass on the firmware's
+# start-up keystroke (trigger "boot", sustain "a", release "oh"), the tenor
+# and alto on "la", the soprano on "amen". Each word's vowels stretch to fill
+# its note; its consonants keep their own times.
+mode tsr
+pots 115 20 90 0 0 87 60 90 12 150 101 40 0 60 0 0
+piece hymn
+tempo 90
+sing bass tsr
+sing tenor word 6
+sing alto word 6
+sing soprano word 13
+arrange

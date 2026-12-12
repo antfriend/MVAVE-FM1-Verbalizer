@@ -55,8 +55,10 @@ VB_COLD_CODE void arr_clamp(arrangement *a)
     for (i = 0; i < ARR_PARTS; i++) {
         arr_part *p = &a->part[i];
 
-        if (p->sings > ARR_SEVEN)
+        if (p->sings >= ARR_SINGERS)
             p->sings = ARR_VOWEL;
+        if (p->word >= VB_WORDS)
+            p->word = 0;
         if (p->transpose < -24)
             p->transpose = -24;
         if (p->transpose > 24)
@@ -242,6 +244,93 @@ VB_COLD_CODE static uint32_t steps_of(arr_player *pl, int part, uint32_t ticks)
     return x / d;
 }
 
+/* True if the part's note is sung by the singer's voice (a word or a
+ * keystroke), into pl->cap, rather than by a demo's note shape. */
+VB_COLD_CODE static bool voiced(const arr_player *pl, int part)
+{
+    unsigned s = pl->a.part[part].sings;
+
+    return pl->singer && (s == ARR_WORD || (s == ARR_TSR && pl->tsr_pot));
+}
+
+/* The pitch, in gp, the demos give the note in a score byte (both shift
+ * it by half an octave). */
+VB_COLD_CODE static uint8_t written_gp(unsigned note)
+{
+    return (uint8_t)((int)(note & 0xFCu) + MONKS_SHIFT);
+}
+
+/* That pitch as voice.c counts keys: gp is (key + 12) x 4. */
+VB_COLD_CODE static int note_key(unsigned note)
+{
+    return (int)written_gp(note) / 4 - 12;
+}
+
+/* Sing the part's note into pl->cap with the singer's voice. */
+VB_COLD_CODE static void sing(arr_player *pl, int part, unsigned note, vocal_tract *vt)
+{
+    const arr_part *ap = &pl->a.part[part];
+
+    if (ap->sings == ARR_WORD)
+        vb_voice_capture_word(pl->singer, &pl->cap, &pl->v[part].p, ap->word, note_key(note));
+    else
+        vb_voice_capture_tsr(pl->singer, &pl->cap, &pl->v[part].p, pl->tsr_pot, note_key(note));
+    vt_set_attenuation(vt, 0);
+}
+
+/*
+ * Lay the sung note in pl->cap over `total` steps. Frames that do not
+ * stretch keep their times, and the stretching ones share what is left in
+ * proportion; if the note is too short even for the fixed frames, all of
+ * them are squeezed in proportion. A note with nothing to stretch that is
+ * shorter than the note leaves the tract where its last frame ends (silent,
+ * after a word's fade or a release) until the next note.
+ */
+VB_COLD_CODE static void fit(arr_player *pl, int part, vocal_tract *vt, uint32_t total)
+{
+    const vb_capture *c = &pl->cap;
+    uint32_t fixed = 0, flex = 0, run = 0, at = 0, spare;
+    unsigned i;
+
+    for (i = 0; i < c->count; i++) {
+        if (c->stretch[i])
+            flex += c->time[i];
+        else
+            fixed += c->time[i];
+    }
+    if (!c->count || !(fixed + flex))
+        return;
+    if (fixed > total || !flex) {
+        /* squeezed in proportion, or laid as they are */
+        uint32_t sum = fixed + flex;
+        uint32_t span = fixed > total ? total : sum;
+
+        for (i = 0; i < c->count; i++) {
+            uint32_t end;
+
+            run += c->time[i];
+            end = run * span / sum;
+            put(vt, &pl->a.part[part], &c->p[i], end - at);
+            at = end;
+        }
+        return;
+    }
+    spare = total - fixed;
+    for (i = 0; i < c->count; i++) {
+        uint32_t steps = c->time[i];
+
+        if (c->stretch[i]) {
+            uint32_t end;
+
+            run += c->time[i];
+            end = run * spare / flex;
+            steps = end - at;
+            at = end;
+        }
+        put(vt, &pl->a.part[part], &c->p[i], steps);
+    }
+}
+
 /* Shape the part's note in pl->n, from its score byte, as its singer sings it. */
 VB_COLD_CODE static void shape(arr_player *pl, int part, unsigned note, vocal_tract *vt)
 {
@@ -268,8 +357,16 @@ VB_COLD_CODE static void grid_note(arr_player *pl, int part, unsigned note, voca
         hold = steps_of(pl, part, note_ticks(a, note));
         rest = 0;
     }
+    pl->v[part].pitch = written_gp(note);
     if (!pl->v[part].audible || pl->v[part].lent) {
         pl->v[part].p.ga = 0;
+        return;
+    }
+    if (voiced(pl, part)) {
+        sing(pl, part, note, vt);
+        vt_cut(vt);
+        fit(pl, part, vt, hold);
+        pl->v[part].sounding = 1;
         return;
     }
     shape(pl, part, note, vt);
@@ -290,6 +387,7 @@ VB_COLD_CODE static void original_note(arr_player *pl, int part, unsigned note, 
     uint32_t sum = 0;
     unsigned i;
 
+    pl->v[part].pitch = written_gp(note);
     if (!pl->v[part].audible || pl->v[part].lent) {
         pl->v[part].p.ga = 0;
         return;
@@ -297,6 +395,18 @@ VB_COLD_CODE static void original_note(arr_player *pl, int part, unsigned note, 
     shape(pl, part, note, vt);
     for (i = 0; i < pl->n.count; i++)
         sum += (uint32_t)pl->n.time[i] * 100u / pl->n.pace;
+    if (voiced(pl, part)) {
+        /* the demo's note sets the length; the singer fills it, sounding
+         * for what the demo sounds (not its silent frames) */
+        uint32_t sound = 0;
+
+        for (i = 0; i < pl->n.rest_from; i++)
+            sound += (uint32_t)pl->n.time[i] * 100u / pl->n.pace;
+        sing(pl, part, note, vt);
+        fit(pl, part, vt, sound * native / pl->a.tempo);
+        pl->v[part].sounding = 1;
+        return;
+    }
     lay(pl, part, vt, 0, pl->n.count, sum * native / pl->a.tempo);
     pl->v[part].sounding = 1;
 }
@@ -395,7 +505,12 @@ VB_COLD_CODE static void run_original(arr_player *pl, int part, vocal_tract *vt,
 
 VB_COLD_CODE void arr_init(arr_player *pl)
 {
+    vb_voice *singer = pl->singer;
+    const uint8_t *tsr_pot = pl->tsr_pot;
+
     vb_fill(pl, 0, sizeof *pl);
+    pl->singer = singer;
+    pl->tsr_pot = tsr_pot;
     arr_default(&pl->a, MONKS_HYMN);
 }
 
@@ -403,11 +518,15 @@ VB_COLD_CODE void arr_start(arr_player *pl, const arrangement *a, vocal_tract *c
 {
     arrangement keep = *a;
     arr_midi_clock clk = pl->clk;
+    vb_voice *singer = pl->singer;
+    const uint8_t *tsr_pot = pl->tsr_pot;
     int i;
 
     vb_fill(pl, 0, sizeof *pl);
     pl->a = keep;
     pl->clk = clk;
+    pl->singer = singer;
+    pl->tsr_pot = tsr_pot;
     pl->clk.pending = 0;
     pl->run = 1;
     arr_clamp(&pl->a);
@@ -429,6 +548,11 @@ VB_COLD_CODE void arr_start(arr_player *pl, const arrangement *a, vocal_tract *c
             v->p.f2 = monks_formants[i][1];
             v->p.f3 = monks_formants[i][2];
             v->p.f4 = monks_formants[i][3];
+            if (pl->a.part[i].sings == ARR_WORD) {
+                /* a word sets no vibrato of its own: the monk's */
+                v->p.vp = MONKS_VIBRATO_DEPTH;
+                v->p.vr = monks_vibrato_rate[i];
+            }
         }
     }
 }
@@ -634,7 +758,7 @@ VB_COLD_CODE int arr_lend(arr_player *pl, vocal_tract *const tract[ARR_PARTS], u
     /* else the one singing nearest the key */
     for (i = 0; i < ARR_PARTS; i++) {
         const arr_voice *v = &pl->v[i];
-        int at = (int)v->p.gp + 4 * pl->a.part[i].transpose;
+        int at = (int)v->pitch + 4 * pl->a.part[i].transpose;
         unsigned d = (unsigned)(at > (int)gp ? at - (int)gp : (int)gp - at);
 
         if (!v->lent && d < nearest) {

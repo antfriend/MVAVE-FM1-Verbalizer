@@ -30,10 +30,41 @@
 /* Spin assigns to byte variables by truncation; keep that explicit. */
 #define BYTE(v) ((uint8_t)(v))
 
+VB_COLD_CODE static bool same(const vt_params *a, const vt_params *b)
+{
+    const uint8_t *x = (const uint8_t *)a, *y = (const uint8_t *)b;
+    unsigned i;
+
+    for (i = 0; i < sizeof *a; i++) {
+        if (x[i] != y[i])
+            return false;
+    }
+    return true;
+}
+
 VB_COLD_CODE static void go(vb_voice *v, uint32_t time)
 {
     vt_params p = v->p;
 
+    if (v->capture) {
+        vb_capture *c = v->capture;
+        unsigned n = c->count;
+
+        if (n && !v->stretch && !c->stretch[n - 1] &&
+            same(&c->p[n - 1], &p) && c->time[n - 1] + time <= 0xFFFFu) {
+            c->time[n - 1] = (uint16_t)(c->time[n - 1] + time);
+            return;
+        }
+        if (n >= VB_CAPTURE_FRAMES) {
+            c->lost++;
+            return;
+        }
+        c->p[n] = p;
+        c->time[n] = (uint16_t)(time > 0xFFFFu ? 0xFFFFu : time);
+        c->stretch[n] = v->stretch;
+        c->count = (uint8_t)(n + 1);
+        return;
+    }
     if (v->velocity < 127) {
         p.ga = BYTE(p.ga * v->velocity / 127);
         p.aa = BYTE(p.aa * v->velocity / 127);
@@ -331,7 +362,9 @@ VB_COLD_CODE static void go_word(vb_voice *v, unsigned word, int key)
 
         set_gp_to_pitch(v, key + (int8_t)step[2]);
         set_sound(v, step[0], 30);
+        v->stretch = (step[1] & LEN) != 0;
         go(v, time);
+        v->stretch = 0;
     }
 }
 
@@ -364,6 +397,8 @@ VB_COLD_CODE void vb_voice_start(vb_voice *v, const uint8_t *pot)
     v->bend = 0;
     v->mod = 0;
     v->dropped = 0;
+    v->capture = 0;
+    v->stretch = 0;
     set_gp_to_pitch(v, 1);
     setformants(v, 500, 1500, 2500, 3500);
     bEEt_to_silence(v);
@@ -470,4 +505,84 @@ VB_COLD_CODE void vb_voice_null(vb_voice *v)
     v->p.fa = 0;
     v->p.na = 0;
     go(v, 30);
+}
+
+/* ---- capture: notes for the arranger ------------------------------------ */
+
+typedef struct {
+    vt_params      p;
+    const uint8_t *pot;
+    int8_t         bend;
+    uint8_t        velocity, mod;
+} voice_state;
+
+VB_COLD_CODE static void capture_begin(vb_voice *v, voice_state *keep, vb_capture *c,
+                                       const vt_params *p, const uint8_t *pot)
+{
+    keep->p = v->p;
+    keep->pot = v->pot;
+    keep->bend = v->bend;
+    keep->velocity = v->velocity;
+    keep->mod = v->mod;
+    v->p = *p;
+    v->pot = pot;
+    v->bend = 0;
+    v->velocity = 127;
+    v->mod = 0;
+    v->stretch = 0;
+    c->count = 0;
+    c->lost = 0;
+    v->capture = c;
+}
+
+VB_COLD_CODE static void capture_end(vb_voice *v, const voice_state *keep, vt_params *p)
+{
+    *p = v->p;
+    v->capture = 0;
+    v->stretch = 0;
+    v->p = keep->p;
+    v->pot = keep->pot;
+    v->bend = keep->bend;
+    v->velocity = keep->velocity;
+    v->mod = keep->mod;
+}
+
+VB_COLD_CODE void vb_voice_capture_word(vb_voice *v, vb_capture *c, vt_params *p, unsigned word, int key)
+{
+    uint8_t pot[VB_NUM_POTS];
+    voice_state keep;
+
+    vb_fill(pot, 0, sizeof pot);
+    pot[VB_POT_WORD] = (uint8_t)((word < VB_WORDS ? word : VB_WORDS - 1u) * 15u);
+    pot[VB_POT_WORD_TIME] = 40;     /* the knob's usual place */
+    capture_begin(v, &keep, c, p, pot);
+#ifndef VB_NO_EXTRAS
+    if (word) {
+        go_word(v, word < VB_WORDS ? word : VB_WORDS - 1u, key);
+        vb_voice_null(v);
+        capture_end(v, &keep, p);
+        return;
+    }
+#endif
+    /* "blah": its long last frame is the vowel */
+    go_blah(v, key);
+    if (c->count)
+        c->stretch[c->count - 1] = 1;
+    vb_voice_null(v);
+    capture_end(v, &keep, p);
+}
+
+VB_COLD_CODE void vb_voice_capture_tsr(vb_voice *v, vb_capture *c, vt_params *p, const uint8_t *pot, int key)
+{
+    voice_state keep;
+
+    capture_begin(v, &keep, c, p, pot);
+    vb_voice_trigger(v, key);
+    vb_voice_sustain(v, key);
+    /* held: the sustain stays where it is until the note's end */
+    v->stretch = 1;
+    go(v, 1);
+    v->stretch = 0;
+    vb_voice_release(v, key);
+    capture_end(v, &keep, p);
 }

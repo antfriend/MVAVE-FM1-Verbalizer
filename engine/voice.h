@@ -122,7 +122,27 @@ typedef struct {
     int8_t         bend;     /* pitch offset in gp units (1/48 octave) */
     uint8_t        mod;      /* mod wheel: least vibrato depth (vp units); 0 = off */
     uint32_t       dropped;  /* frames lost to a full queue (should stay 0) */
+    struct vb_capture *capture; /* while set, frames go here, not to the tract */
+    uint8_t        stretch;  /* the next frame's time may stretch (see vb_capture) */
 } vb_voice;
+
+/*
+ * A note's frames as a key would play them, written down instead of queued:
+ * how the arranger (arrange.c) has its parts sing words and the Trigger /
+ * Sustain / Release phonemes. A frame that repeats the one before only adds
+ * its time to it. A frame marked `stretch` is a drawn-out sound (a word's
+ * vowel, a held sustain) that may take up whatever time the note has over;
+ * the others are consonants and glides that keep their times.
+ */
+#define VB_CAPTURE_FRAMES 24
+
+typedef struct vb_capture {
+    vt_params p[VB_CAPTURE_FRAMES];
+    uint16_t  time[VB_CAPTURE_FRAMES];   /* 700 us steps */
+    uint8_t   stretch[VB_CAPTURE_FRAMES];
+    uint8_t   count;
+    uint8_t   lost;                      /* frames past VB_CAPTURE_FRAMES */
+} vb_capture;
 
 /*
  * Keys are numbered as on the original's 37-key keyboard: key 1 is A1 (55 Hz)
@@ -149,6 +169,20 @@ void vb_voice_formants(vb_voice *v, int key);
 
 /* Fade to silence. */
 void vb_voice_null(vb_voice *v);
+
+/*
+ * Write down the frames of one sung note at `key` into `c`, starting from
+ * the parameters `p` and leaving them where the note ends. The voice lends
+ * only its code: its tract, its staged parameters, knobs, bend, velocity and
+ * mod wheel are as they were afterwards, and none of them colours the note.
+ *
+ *   vb_voice_capture_word: Words mode's `word` (0 "blah", 1..VB_WORDS-1),
+ *     then the fade a word ends with. Its vowels stretch.
+ *   vb_voice_capture_tsr: a whole keystroke on the Trigger / Sustain /
+ *     Release knobs `pot`: trigger, sustain, a hold that stretches, release.
+ */
+void vb_voice_capture_word(vb_voice *v, vb_capture *c, vt_params *p, unsigned word, int key);
+void vb_voice_capture_tsr(vb_voice *v, vb_capture *c, vt_params *p, const uint8_t *pot, int key);
 
 #ifdef __cplusplus
 }

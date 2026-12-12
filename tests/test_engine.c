@@ -1441,7 +1441,12 @@ typedef struct {
     double       period, jitter, ideal, next;
     uint32_t     rng, sent;
     uint32_t     left_after;                  /* count `left` only from this tick on */
+    vb_voice     singer;                      /* lends its code to word and keystroke parts */
+    uint8_t      pot[VB_NUM_POTS];            /* the keystroke parts' knobs */
 } arr_rig;
+
+/* The firmware's start-up keystroke: trigger "boot", sustain "a", release "oh". */
+static const uint8_t rig_tsr[VB_NUM_POTS] = { 115, 20, 90, 0, 0, 87, 60, 90, 12, 150, 101, 40, 0, 60, 0, 0 };
 
 static void rig_clock(arr_rig *r, double bpm, double jitter_ms)
 {
@@ -1460,6 +1465,10 @@ static void rig_start(arr_rig *r, const arrangement *a)
         vt_advance_noise(&r->vt[i], (unsigned)i * 1000u);
         r->t[i] = &r->vt[i];
     }
+    memcpy(r->pot, rig_tsr, sizeof r->pot);
+    vb_voice_start(&r->singer, r->pot);
+    r->pl.singer = &r->singer;
+    r->pl.tsr_pot = r->pot;
     arr_start(&r->pl, a, r->t);
 }
 
@@ -1986,6 +1995,143 @@ static void test_instrument_clock(void)
 
 #define NO_KEY_TEST (-1000)  /* verbalizer.c's NO_KEY */
 
+/* Parts that sing words and keystrokes (step 5 of docs/arranger-plan.md). */
+static void test_arrange_singers(void)
+{
+    static arrangement a;
+    static arr_rig r;
+    static vb_voice v;
+    static vb_capture c;
+    uint8_t pot[VB_NUM_POTS];
+    vt_params p, keep;
+    unsigned w, i, stretch, total, worst = 0;
+    int part;
+
+    /* Capture writes the note down and leaves the voice as it was. */
+    memcpy(pot, rig_tsr, sizeof pot);
+    vb_voice_start(&v, pot);
+    v.bend = 7;
+    v.velocity = 50;
+    v.mod = 9;
+    v.p.f1 = 99;
+    keep = v.p;
+    memset(&p, 0, sizeof p);
+    for (w = 0; w < VB_WORDS; w++) {
+        vb_voice_capture_word(&v, &c, &p, w, 20);
+        stretch = total = 0;
+        for (i = 0; i < c.count; i++) {
+            stretch += c.stretch[i];
+            total += c.time[i];
+        }
+        CHECK(c.count >= 2 && c.lost == 0 && stretch >= 1);
+        if (c.count > worst)
+            worst = c.count;
+        /* a word ends in its fade */
+        CHECK(c.p[c.count - 1].ga == 0 && p.ga == 0);
+        CHECK(total > 30 && total < 2000);
+    }
+    vb_voice_capture_tsr(&v, &c, &p, rig_tsr, 20);
+    stretch = 0;
+    for (i = 0; i < c.count; i++)
+        stretch += c.stretch[i];
+    CHECK(c.count >= 3 && c.lost == 0 && stretch == 1);
+    if (c.count > worst)
+        worst = c.count;
+    /* the trigger is at the key's pitch, (key + 12) x 4, unbent */
+    CHECK(c.p[0].gp == (20 + 12) * 4);
+    CHECK(v.bend == 7 && v.velocity == 50 && v.mod == 9 && v.pot == pot && !v.capture);
+    CHECK(memcmp(&v.p, &keep, sizeof keep) == 0);
+    CHECK(vt_queued(&v.vt) == 1);    /* only vb_voice_start's frame */
+    printf("  capture: at most %u of %d frames\n", worst, VB_CAPTURE_FRAMES);
+
+    /* On the grid: every note on its tick and filling its length, whatever
+     * the part sings, from 20 to 300 BPM, fermatas long and short. */
+    {
+        static const uint16_t tempos[] = { 20, 86, 140, 300 };
+        static const uint8_t words[] = { 1, 13, 0, 15 };
+
+        for (i = 0; i < 4; i++) {
+            arr_default(&a, MONKS_HYMN);
+            a.tempo = tempos[i];
+            a.fermata_hold = (uint8_t)(i == 0 ? 8 : 1 + i);
+            a.fermata_rest = (uint8_t)(i & 1);
+            a.part[0].sings = ARR_TSR;
+            for (part = 1; part < ARR_PARTS; part++) {
+                a.part[part].sings = ARR_WORD;
+                a.part[part].word = words[(i + (unsigned)part) & 3];
+            }
+            arr_check_grid(&a, "sung");
+        }
+    }
+
+    /* and they sound */
+    arr_default(&a, MONKS_HYMN);
+    a.part[0].sings = ARR_TSR;
+    a.part[1].sings = ARR_WORD;
+    a.part[1].word = 1;
+    a.part[2].sings = ARR_WORD;
+    a.part[2].word = 0;
+    a.part[3].sings = ARR_WORD;
+    a.part[3].word = 16;
+    rig_start(&r, &a);
+    rig_run(&r, 4);
+    for (part = 0; part < ARR_PARTS; part++)
+        CHECK(r.peak[part] > 1000);
+
+    /* a keystroke part follows the knobs as they change */
+    arr_default(&a, MONKS_HYMN);
+    a.part[0].sings = ARR_TSR;
+    rig_start(&r, &a);
+    r.pot[VB_POT_TRIG_VOLUME] = r.pot[VB_POT_SUS_VOLUME] = r.pot[VB_POT_REL_VOLUME] = 0;
+    rig_run(&r, 4);
+    CHECK(r.peak[0] < 100);
+
+    /* without a singer they sing the vowel, as before */
+    arr_default(&a, MONKS_HYMN);
+    a.part[2].sings = ARR_WORD;
+    rig_start(&r, &a);
+    r.pl.singer = NULL;
+    rig_run(&r, 2);
+    CHECK(r.peak[2] > 1000);
+
+    /* In the instrument: the parts borrow voice 0's code while a key plays
+     * on it, and leave the key's voice as it was. */
+    {
+        static verbalizer vb;
+        static int32_t left[VB_SAMPLE_RATE / 2], right[VB_SAMPLE_RATE / 2];
+        vt_params staged;
+
+        vb_init(&vb);
+        CHECK(vb.arr.singer == &vb.voice[0] && vb.arr.tsr_pot == vb.pot);
+        vb.pot[VB_POT_TRIG_VOLUME] = vb.pot[VB_POT_SUS_VOLUME] = vb.pot[VB_POT_REL_VOLUME] = 150;
+        vb.pot[VB_POT_SUS_TIME] = 30;
+        arr_default(&a, MONKS_HYMN);
+        a.part[0].sings = ARR_TSR;
+        a.part[1].sings = a.part[2].sings = ARR_WORD;
+        a.part[1].word = 3;
+        a.part[2].word = 12;
+        a.part[3].sings = ARR_WORD;
+        vb_arrange_start(&vb, &a);
+        vb_midi(&vb, 0xE0, 0, 0x50);    /* bend up */
+        vb_midi(&vb, 0x90, 36, 100);    /* key 4: takes the bass, voice 0 */
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 2);
+        CHECK(channel_energy(left, VB_SAMPLE_RATE / 2) > 0);
+        for (i = 0; i < VB_VOICES; i++) {
+            if (vb.voice_key[i] == 4)
+                break;
+        }
+        CHECK(i == 0);
+        if (i < VB_VOICES) {
+            staged = vb.voice[i].p;
+            vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 2);
+            CHECK(vb.voice[i].bend != 0 && !vb.voice[0].capture);
+            CHECK(memcmp(&staged, &vb.voice[i].p, sizeof staged) == 0);
+        }
+        vb_midi(&vb, 0x80, 36, 0);
+        vb_arrange_stop(&vb);
+    }
+}
+
 static void test_instrument_arrange(void)
 {
     static verbalizer vb;
@@ -2231,6 +2377,7 @@ int main(int argc, char **argv)
     monks_onsets(argv[1], MONKS_SEVEN);
     test_instrument_monks();
     test_arrange();
+    test_arrange_singers();
     test_instrument_arrange();
     test_arrange_clock();
     test_instrument_clock();

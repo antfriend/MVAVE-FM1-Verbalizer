@@ -494,5 +494,38 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
     `song ${again[KNOBS + 63]} mute ${again[KNOBS + 68 + 5]}`);
 }
 
+// Parts that sing words and keystrokes (step 5): SINGS runs VOWEL, SEVEN,
+// the words BLAH to ROBOT, T/S/R. The bass on "yeah", the tenor on the
+// Trigger / Sustain / Release knobs; it plays, and SAVE keeps them.
+{
+  const SEQ = 11;
+  const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
+  start();
+  peak(0.3);
+  tapSeq();
+  tapSeq();                                  // Song
+  turn(ALGORITHM, 2);                        // ARR 1
+  peak(0.1);
+  check('back to Parts', tapSeq() === 10, `page ${vbPage()}`);
+  turn(KNOB1, 3);                            // bass: VOWEL -> SEVEN -> BLAH -> YEAH
+  turn(ALGORITHM, 1);                        // tenor
+  turn(KNOB1, 40);                           // to the end: T/S/R
+  peak(0.1);
+  press(PLAY);
+  level = peak(3.0);
+  check('an arrangement with a word and a keystroke sings', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
+  press(PLAY);
+  peak(3.0);
+  press(SAVE);
+  peak(0.2);
+  const record = flashCopy();
+  // songs[0] at KNOBS + 68: piece, then each part (8 bytes) from byte 2:
+  // sings, transpose, level, mute, solo, word
+  const bass = KNOBS + 68 + 2, tenor = bass + 8;
+  check('SAVE keeps the bass on "yeah"', record[bass] === 2 && record[bass + 5] === 1,
+    `sings ${record[bass]} word ${record[bass + 5]}`);
+  check('and the tenor on the keystroke', record[tenor] === 3, `sings ${record[tenor]}`);
+}
+
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

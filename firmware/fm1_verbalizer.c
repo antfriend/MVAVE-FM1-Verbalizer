@@ -44,7 +44,9 @@ static volatile uint8_t demo_pitch[4], demo_level[4];
 /* The knobs of each mode, as the tasks see them. Start-up values, until the
  * firmware can store patches: Words at a medium length; trigger "boot",
  * sustain "a" with a little vibrato, release "oh"; and for Formants the
- * vowel "a". The audio interrupt reads this once, when it starts. */
+ * vowel "a". The audio interrupt reads this once, when it starts, and
+ * arrangement parts that sing keystrokes read the Trigger / Sustain / Release
+ * set as they go. */
 static uint8_t patch[3][VB_NUM_POTS] = {
     {0, 40},
     {115, 20, 90, 0, 0, 87, 60, 90, 12, 150, 101, 40, 0, 60, 0, 0},
@@ -492,6 +494,10 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
         vb_init(&instrument);
         for (i = 0; i < VB_NUM_POTS; i++)
             instrument.pot[i] = patch[VB_MODE_TSR][i];
+        /* arrangement parts that sing keystrokes sing the Trigger / Sustain /
+         * Release knobs, whatever page is showing; each is a byte the
+         * control task writes whole */
+        instrument.arr.tsr_pot = patch[VB_MODE_TSR];
         vb_output_init(&output_stage, &instrument);
         started = 1;
     }

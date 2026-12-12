@@ -38,6 +38,7 @@
 #define ARRANGE_H
 
 #include "demo_monks.h"
+#include "voice.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -56,7 +57,13 @@ extern "C" {
 #define ARR_CLOCK_TIMEOUT  10000  /* tract samples (500 ms) without F8: the MIDI clock has gone */
 #define ARR_SPP_TICKS      6      /* a song position step: a sixteenth note */
 
-typedef enum { ARR_VOWEL, ARR_SEVEN } arr_singer;
+typedef enum {
+    ARR_VOWEL,       /* the hymn's vowel, as the demo sings it */
+    ARR_SEVEN,       /* "seven", as the Seven demo */
+    ARR_WORD,        /* a Words-mode word (arr_part.word), on every note */
+    ARR_TSR,         /* a keystroke on the Trigger / Sustain / Release knobs */
+    ARR_SINGERS
+} arr_singer;
 typedef enum {
     ARR_SYNC_AUTO,   /* MIDI clock while it comes, the arranger's own otherwise */
     ARR_SYNC_INT,    /* the arranger's own; MIDI clock and transport ignored */
@@ -69,6 +76,7 @@ typedef struct {
     int8_t   transpose;    /* semitones, -24..24 */
     uint8_t  level;        /* 0..255 scales the part's loudness; 255 as written */
     uint8_t  mute, solo;   /* any solo silences the parts without one */
+    uint8_t  word;         /* ARR_WORD: 0 "blah", 1..VB_WORDS-1 as Words mode */
     uint16_t angle;        /* the spatializer's: 0 left, 0xFFFF right */
 } arr_part;
 
@@ -99,6 +107,8 @@ typedef struct {
     uint8_t   audible;     /* not muted or soloed away, as last seen */
     uint8_t   lent;        /* its tract is lent to a key: it sings nothing */
     uint8_t   cue_seen;    /* the cue it has played (pl->cue_count) */
+    uint8_t   pitch;       /* gp of its last note as written; a word's fade
+                              falls away from it, so p.gp will not do */
 } arr_voice;
 
 /* MIDI clock as it comes in. Kept when an arrangement starts or stops. */
@@ -132,6 +142,13 @@ typedef struct {
     uint32_t    wait_since;  /* when it began waiting: AUTO gives up after the timeout */
     uint8_t     cue;         /* phrase + 1 to play next, or 0 */
     uint8_t     cue_count;   /* cues given so far */
+    /* Set by the caller, kept across starts. ARR_WORD and ARR_TSR parts
+     * borrow `singer`'s code (never its tract) to shape their notes, and
+     * ARR_TSR parts sing the knobs at `tsr_pot`. Without a singer they sing
+     * the vowel. */
+    vb_voice      *singer;
+    const uint8_t *tsr_pot;
+    vb_capture     cap;      /* scratch: the note being sung by a singer */
 } arr_player;
 
 /* The piece as written: every part sings it as the demo does, the four

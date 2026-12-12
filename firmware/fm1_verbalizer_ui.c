@@ -218,6 +218,61 @@ UI_CODE static int clampi(int x, int lo, int hi)
  * back to the start there; 6 past the end. */
 enum { CH_END = 4, CH_LOOP = 5, CH_PAST = 6 };
 
+/*
+ * What a part sings, as one list for the SINGS control: the hymn's vowel,
+ * Seven's "seven", the words of Words mode (all but its own "seven", which
+ * would read the same as the demo's), and a keystroke on the Trigger /
+ * Sustain / Release knobs.
+ */
+#ifndef VB_NO_EXTRAS
+#define SUNG_WORDS (VB_WORDS - 1)
+#else
+#define SUNG_WORDS VB_WORDS
+#endif
+#define SINGS_COUNT (2 + SUNG_WORDS + 1)
+
+UI_CODE static int sings_index(const arr_part *p)
+{
+    switch (p->sings) {
+    case ARR_SEVEN: return 1;
+    case ARR_WORD:  return 2 + (p->word < SUNG_WORDS ? p->word : SUNG_WORDS - 1);
+    case ARR_TSR:   return SINGS_COUNT - 1;
+    default:        return 0;
+    }
+}
+
+UI_CODE static void set_sings(arr_part *p, int i)
+{
+    if (i <= 0) {
+        p->sings = ARR_VOWEL;
+    } else if (i == 1) {
+        p->sings = ARR_SEVEN;
+    } else if (i >= SINGS_COUNT - 1) {
+        p->sings = ARR_TSR;
+    } else {
+        p->sings = ARR_WORD;
+        p->word = (uint8_t)(i - 2);
+    }
+}
+
+UI_CODE static void sings_text(const arr_part *p, char *out)
+{
+    int i = sings_index(p);
+
+    if (i == 0)
+        copy(out, "VOWEL", 5);
+    else if (i == 1)
+        copy(out, "SEVEN", 5);
+    else if (i == SINGS_COUNT - 1)
+        copy(out, "T/S/R", 5);
+    else
+#ifndef VB_NO_EXTRAS
+        copy(out, words[i - 2], 7);
+#else
+        copy(out, "BLAH", 4);
+#endif
+}
+
 UI_CODE static unsigned chain_value(const arrangement *a, unsigned at)
 {
     if (at < a->chain_length)
@@ -235,7 +290,7 @@ UI_CODE static void arranger_value(unsigned control, char *out)
 
     switch (control) {
     case A_PART:      copy(out, part_names[part_shown], 5); return;
-    case A_SINGS:     copy(out, p->sings == ARR_SEVEN ? "SEVEN" : "VOWEL", 5); return;
+    case A_SINGS:     sings_text(p, out); return;
     case A_TRANSPOSE: decimal_text(out, p->transpose, 1); return;
     case A_LEVEL:     decimal_text(out, (p->level * 100 + 127) / 255, 0); return;
     case A_PAN:       decimal_text(out, ((int)p->angle * 100 + 32767) / 65535 - 50, 1); return;
@@ -288,7 +343,7 @@ UI_CODE static void arranger_turn(unsigned control, int detents)
     case A_PART:
         part_shown = (uint8_t)clampi(part_shown + step, 0, ARR_PARTS - 1);
         return;   /* nothing to hand over */
-    case A_SINGS:     p->sings = step > 0 ? ARR_SEVEN : ARR_VOWEL; break;
+    case A_SINGS:     set_sings(p, clampi(sings_index(p) + step, 0, SINGS_COUNT - 1)); break;
     case A_TRANSPOSE: p->transpose = (int8_t)clampi(p->transpose + step, -24, 24); break;
     case A_LEVEL:
         v = clampi((p->level * 100 + 127) / 255 + 5 * step, 0, 100);

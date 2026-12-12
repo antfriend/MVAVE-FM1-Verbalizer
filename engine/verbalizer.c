@@ -539,6 +539,10 @@ VB_COLD_CODE void vb_init(verbalizer *vb)
         vb_voice_null(&vb->voice[i]);
     vb->stereo = true;
     space_reset(vb);
+    /* parts that sing words or keystrokes borrow voice 0's code (never its
+     * tract) and, unless the caller points them elsewhere, the knobs */
+    vb->arr.singer = &vb->voice[0];
+    vb->arr.tsr_pot = vb->pot;
     arr_init(&vb->arr);
 }
 
