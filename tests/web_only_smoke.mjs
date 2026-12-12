@@ -494,6 +494,33 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
     `song ${again[KNOBS + 63]} mute ${again[KNOBS + 68 + 5]}`);
 }
 
+// A save from 1.0.x ("VBB1": magic, mode, the three modes' knobs, a check)
+// still loads, and the next SAVE turns it into the new record without
+// asking, keeping the knobs and starting the arrangements as the hymn.
+{
+  start();
+  const old = flashCopy();
+  const view = new DataView(old.buffer);
+  view.setUint32(KNOBS, 0x31424256, true);
+  view.setUint32(KNOBS + 4, 0, true);              // Words mode
+  for (let i = 0; i < 48; i++) old[KNOBS + 8 + i] = (i * 37 + 11) & 255;
+  old[KNOBS + 8] = 150;                            // Words: the word knob
+  let sum = 0x31424256;
+  for (let i = 0; i < 56; i++) sum = (Math.imul(sum, 31) + old[KNOBS + i]) >>> 0;
+  view.setUint32(KNOBS + 56, sum, true);
+  start(old);
+  peak(0.3);
+  check('a 1.0.x save loads: it starts in its mode', vbPage() === 0, `page ${vbPage()}`);
+  press(SAVE);
+  peak(0.2);
+  const now = flashCopy();
+  const same = now.subarray(KNOBS + 8, KNOBS + 56).every((b, i) => b === old[KNOBS + 8 + i]);
+  check('and SAVE rewrites it as the new record, knobs kept, without asking',
+    word(now, KNOBS) === 0x32424256 && word(now, KNOBS + 4) === 0 && same,
+    `magic ${word(now, KNOBS).toString(16)} mode ${word(now, KNOBS + 4)} knobs ${same ? 'kept' : 'changed'}`);
+  check('with the song still the hymn', now[KNOBS + 63] === 0, `song ${now[KNOBS + 63]}`);
+}
+
 // Parts that sing words and keystrokes (step 5): SINGS runs VOWEL, SEVEN,
 // the words BLAH to ROBOT, T/S/R. The bass on "yeah", the tenor on the
 // Trigger / Sustain / Release knobs; it plays, and SAVE keeps them.
