@@ -46,6 +46,71 @@ VB_COLD_CODE void arr_default(arrangement *a, monks_piece piece)
     a->knobs = MONKS_KNOBS;
 }
 
+/* Words-mode words by number, as voice.c lists them. */
+enum { W_YEAH = 1, W_WOW = 2, W_OH = 5, W_LA = 6, W_AMEN = 13, W_HELLO = 15, W_ROBOT = 16 };
+
+VB_COLD_CODE static void loop_all(arrangement *a)
+{
+    a->loop_start = 0;
+    a->loop_end = (uint8_t)(a->chain_length - 1u);
+}
+
+VB_COLD_CODE static void sing_word(arrangement *a, int part, unsigned word)
+{
+    a->part[part].sings = ARR_WORD;
+    a->part[part].word = (uint8_t)word;
+}
+
+VB_COLD_CODE void arr_example(arrangement *a, unsigned n)
+{
+    int i;
+
+    switch (n) {
+    case 1:     /* a choir on words */
+        arr_default(a, MONKS_HYMN);
+        sing_word(a, 0, W_AMEN);
+        sing_word(a, 1, W_OH);
+        sing_word(a, 2, W_LA);
+        sing_word(a, 3, W_YEAH);
+        loop_all(a);
+        break;
+    case 2:     /* Seven in canon */
+        arr_default(a, MONKS_SEVEN);
+        a->stagger = ARR_STAGGER_CANON;
+        a->canon_beats = 2;
+        loop_all(a);
+        break;
+    case 3:     /* backwards, slow, long holds */
+        arr_default(a, MONKS_HYMN);
+        for (i = 0; i < ARR_PHRASES; i++)
+            a->chain[i] = (uint8_t)(ARR_PHRASES - 1 - i);
+        a->tempo = 60;
+        a->fermata_hold = 4;
+        a->fermata_rest = 2;
+        loop_all(a);
+        break;
+    case 4:     /* quick, on words, the tenor out */
+        arr_default(a, MONKS_HYMN);
+        sing_word(a, 0, W_ROBOT);
+        sing_word(a, 2, W_WOW);
+        sing_word(a, 3, W_HELLO);
+        a->part[1].mute = 1;
+        a->tempo = 132;
+        a->fermata_hold = 1;
+        a->fermata_rest = 0;
+        loop_all(a);
+        break;
+    case 5:     /* phrase 1 again and again: try REC here */
+        arr_default(a, MONKS_HYMN);
+        a->chain_length = 1;
+        loop_all(a);
+        break;
+    default:
+        arr_default(a, MONKS_HYMN);
+        break;
+    }
+}
+
 VB_COLD_CODE void arr_clamp(arrangement *a)
 {
     int i;
@@ -905,6 +970,60 @@ VB_COLD_CODE void arr_return(arr_player *pl, int part)
     v->lent = 0;
     v->sounding = 0;
     v->p.ga = 0;           /* its next hymn note comes in softly */
+}
+
+/* ---- keys that sing a part ------------------------------------------ */
+
+#define KEY_HOLD_STEPS 72   /* about 50 ms more of a held key's sound */
+
+/* The part as a key sings it: its level and place, not its transpose. */
+VB_COLD_CODE static arr_part key_part(const arr_player *pl, int part)
+{
+    arr_part ap = pl->a.part[part & (ARR_PARTS - 1)];
+
+    ap.transpose = 0;
+    return ap;
+}
+
+VB_COLD_CODE void arr_key_attack(arr_player *pl, int part, int key, vt_params *p, vocal_tract *vt)
+{
+    arr_part ap = key_part(pl, part);
+    int gp = (key + 12) * 4 - MONKS_SHIFT;    /* the score byte whose written pitch is the key's */
+    unsigned i;
+
+    part &= ARR_PARTS - 1;
+    if (gp < 4)
+        gp = 4;
+    if (gp > 252)
+        gp = 252;
+    if (ap.sings == ARR_SEVEN) {
+        monks_seven_note(p, part, (unsigned)gp & 0xFCu, &pl->n);
+        vt_set_attenuation(vt, 0);
+    } else {
+        monks_hymn_note(p, part, (unsigned)gp & 0xFCu, &pl->rnd, &pl->n);
+        vt_set_attenuation(vt, MONKS_ATTENUATION);
+    }
+    vt_cut(vt);
+    for (i = 0; i < pl->n.rest_from; i++)
+        put(vt, &ap, &pl->n.p[i], (uint32_t)pl->n.time[i] * 100u / pl->n.pace);
+    if (pl->n.rest_from)
+        *p = pl->n.p[pl->n.rest_from - 1u];   /* the sound it holds */
+}
+
+VB_COLD_CODE void arr_key_hold(const arr_player *pl, int part, const vt_params *p, vocal_tract *vt)
+{
+    arr_part ap = key_part(pl, part);
+
+    put(vt, &ap, p, KEY_HOLD_STEPS);
+}
+
+VB_COLD_CODE void arr_key_release(const arr_player *pl, int part, vt_params *p, vocal_tract *vt)
+{
+    arr_part ap = key_part(pl, part);
+
+    p->ga = p->aa = p->fa = p->na = 0;
+    vt_cut(vt);
+    put(vt, &ap, p, FADE_STEPS);
 }
 
 VB_COLD_CODE void arr_record(arr_player *pl, int part)

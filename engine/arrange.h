@@ -200,6 +200,17 @@ enum { ARR_REC_OFF, ARR_REC_ARMED, ARR_REC_ON };
  * phrases in order once, at the piece's own tempo, no stagger. */
 void arr_default(arrangement *a, monks_piece piece);
 
+/*
+ * Example arrangement n (0..5), for a first start, to show what the
+ * arranger does: 0 the hymn as written; 1 the four parts on words (AMEN,
+ * OH, LA, YEAH), looping; 2 Seven in canon, two beats apart, looping; 3 the
+ * phrases backwards (4 3 2 1), slower, with long fermatas, looping; 4 a
+ * quicker one on ROBOT, WOW and HELLO with the tenor muted, looping; 5 phrase
+ * 1 alone, looping: a place to try REC. Others give the hymn.
+ */
+#define ARR_EXAMPLES 6
+void arr_example(arrangement *a, unsigned n);
+
 /* The piece's own tempo, in BPM, rounded: the hymn's 86, Seven's 62. */
 unsigned arr_native_tempo(monks_piece piece);
 
@@ -251,6 +262,18 @@ void arr_continue(arr_player *pl);
 int arr_lend(arr_player *pl, vocal_tract *const tract[ARR_PARTS], unsigned gp);
 int arr_lend_part(arr_player *pl, vocal_tract *const tract[ARR_PARTS], int part);
 void arr_return(arr_player *pl, int part);
+
+/*
+ * Keys that sing a part (vb_set_key_part, and REC): for a part on the
+ * hymn's VOWEL or SEVEN, its note shape at the key's pitch on a key's tract,
+ * at the part's level and untransposed (a take keeps the key's pitch).
+ * _attack lays the note's sounding frames; _hold, called whenever the tract
+ * has run dry while the key is down, holds its last sound a little longer;
+ * _release fades it. `p` is the key voice's running parameters.
+ */
+void arr_key_attack(arr_player *pl, int part, int key, vt_params *p, vocal_tract *vt);
+void arr_key_hold(const arr_player *pl, int part, const vt_params *p, vocal_tract *vt);
+void arr_key_release(const arr_player *pl, int part, vt_params *p, vocal_tract *vt);
 
 /*
  * REC. arr_record(pl, part) arms recording for a part (-1 disarms, and

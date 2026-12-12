@@ -278,6 +278,11 @@ UI_CODE static void sings_text(const arr_part *p, char *out)
 #endif
 }
 
+UI_CODE void fm1_vb_part_sings(unsigned part, char out[FM1_VB_TEXT])
+{
+    sings_text(&fm1_verbalizer_edit()->part[part & (ARR_PARTS - 1u)], out);
+}
+
 UI_CODE static unsigned chain_value(const arrangement *a, unsigned at)
 {
     if (at < a->chain_length)

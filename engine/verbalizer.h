@@ -95,6 +95,9 @@ typedef struct {
     monks    demo;
     arr_player arr;
     uint8_t  lent;                        /* voices an arrangement has lent to keys, a bit each */
+    int8_t   key_part;                    /* vb_set_key_part: -1 the mode */
+    int8_t   keys_sung;                   /* vb_keys_part() at the last scan */
+    uint8_t  word_pot[VB_NUM_POTS];       /* the knobs a key singing a word part reads */
     uint32_t rendered;                    /* samples rendered: the MIDI clock's timer */
 } verbalizer;
 
@@ -104,6 +107,18 @@ enum { VB_SHOW_DEMO, VB_SHOW_ARRANGE };
 /* Reset everything: knobs at 0, Trigger/Sustain/Release mode, all silent,
  * crackle off, stereo on. */
 void vb_init(verbalizer *vb);
+
+/*
+ * What the keys sing. By default the mode's sound; vb_set_key_part(vb, n)
+ * makes them sing arrangement part n's voice instead (its SINGS: the hymn's
+ * vowel, Seven's "seven", its word or the Trigger / Sustain / Release
+ * knobs), at the key's pitch and the part's level; -1 goes back to the
+ * mode. While REC is armed or recording, the keys sing the part recorded,
+ * whatever this says. vb_keys_part() is the part the keys sing, or -1.
+ * A change silences the keys held, as a mode change does.
+ */
+void vb_set_key_part(verbalizer *vb, int part);
+int vb_keys_part(const verbalizer *vb);
 
 /*
  * The original's arithmetic wraps when a voice is driven too hard, which is

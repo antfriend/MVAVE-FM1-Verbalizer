@@ -53,4 +53,7 @@ void fm1_vb_turn(unsigned page, unsigned slot, int detents);
  * chain slot on Song. */
 unsigned fm1_vb_cursor(unsigned page);
 
+/* What a part of the arrangement edited sings, as SINGS shows it ("YEAH"). */
+void fm1_vb_part_sings(unsigned part, char out[FM1_VB_TEXT]);
+
 #endif

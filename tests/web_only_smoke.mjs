@@ -147,7 +147,8 @@ check('the battery shows four bars', batteryBars() > 90, `${batteryBars()} bar p
 // Formant 1-3, Space, Clock). HOME opens Words, ENV steps through Trigger,
 // Sustain and Release, LFO opens Vibrato, EDIT steps through Formant 1-3, FX
 // opens Space, GLO Clock; a button with several pages comes back to the one
-// last used. Each lights up while its pages show. SCL has no page yet.
+// last used. Each lights up while its pages show. SCL (SEL) has no page:
+// it switches what the keys sing, and lights for that, not for a page.
 // Nothing is stored for any of it.
 const vbPage = () => (c.sim_lcd_context() >> 8) & 0xff;
 const tap = (button) => { press(button); peak(0.05); return vbPage(); };
@@ -160,7 +161,8 @@ check('LFO opens Vibrato', tap(LFO) === 4 && led(LFO) === 1, `page ${vbPage()}`)
 check('FX opens Space', tap(FX) === 8 && led(FX) === 1 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
 check('and is no longer a colour switch', green() > 1000, `${green()} green pixels`);
 check('HOME opens Words', tap(HOME) === 0 && led(HOME) === 1 && led(FX) === 0, `page ${vbPage()}`);
-check('SCL leaves the page alone', tap(SCL) === 0 && led(SCL) === 0, `page ${vbPage()}`);
+check('SCL leaves the page alone', tap(SCL) === 0 && led(SCL) === 1, `page ${vbPage()}`);
+tap(SCL);                                    // the keys back to the mode
 check('GLO opens Clock', tap(GLO) === 9 && led(GLO) === 1 && led(HOME) === 0, `page ${vbPage()}`);
 check('EDIT comes back to Formant 3', tap(EDIT) === 7, `page ${vbPage()}`);
 tap(ENV); tap(ENV);  // back to Sustain, where ENV was left, then Release
@@ -589,8 +591,8 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
 // REC (docs/arranger-plan.md): on Parts, REC arms the part shown and starts
 // the arrangement; the light blinks while it waits for the part's next
 // phrase, stays on while that phrase records from the keys, and goes out
-// when the take is in the arrangement, which SAVE keeps. Over a take,
-// with nothing playing, REC asks and a second REC clears it.
+// when the take is in the arrangement, which SAVE keeps. REC over a take
+// records a new one; SEQ held + REC clears it.
 {
   const SEQ = 11;
   const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
@@ -635,18 +637,77 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
     `phrase ${record[take]} steps ${steps.join(',')}`);
   press(REC);
   peak(0.1);
+  check('REC over a take records again at once', recLight() === 8 && led(PLAY) === 1, `light ${led(REC)}`);
   press(REC);
+  peak(0.1);
+  press(PLAY);
+  peak(3.0);
+  c.sim_control(0, SEQ, 1);
+  peak(0.05);
+  press(REC);
+  peak(0.05);
+  c.sim_control(0, SEQ, 0);
   peak(0.1);
   press(SAVE);
   peak(0.2);
   record = flashCopy();
-  check('REC twice over it, stopped, clears it', record[take] === 0, `phrase ${record[take]}`);
+  check('SEQ held + REC clears it, and the page stays', record[take] === 0 && vbPage() === 10,
+    `phrase ${record[take]} page ${vbPage()}`);
   tapSeq();                                  // Song
   turn(6, 1);                                // PRESETS: stagger OFF -> ORIG
   peak(0.1);
   press(REC);
   check('with the stagger ORIG, REC neither arms nor plays', recLight() === 0 && led(PLAY) === 0,
     `light ${led(REC)} play ${led(PLAY)}`);
+}
+
+// Before any SAVE, ARR 2-6 are examples that loop: ARR 6 is phrase 1 alone.
+{
+  const SEQ = 11;
+  const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
+  start();
+  peak(0.3);
+  tapSeq();
+  tapSeq();
+  turn(ALGORITHM, 7);                        // HYMN, SEVEN, ARR 1 ... ARR 6
+  press(PLAY);
+  peak(20.0);
+  level = peak(1.0);
+  check('example ARR 6 still sings after 20 s: it loops', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
+  press(PLAY);
+  peak(3.0);
+}
+
+// SEL (SCL in the code): the keys sing the part Parts shows, lit while
+// they do; again, the mode. REC lights it too, for the part it records.
+{
+  const SEQ = 11, SCL = 3;
+  const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
+  start();
+  peak(0.3);
+  press(SCL);
+  peak(0.1);
+  check('SEL: the keys sing a part, and it lights', led(SCL) === 1, `light ${led(SCL)}`);
+  c.sim_control(1, 14, 1);
+  level = peak(0.5);
+  c.sim_control(1, 14, 0);
+  check('a key sings the part', level > AUDIBLE, level.toFixed(4));
+  peak(1.5);
+  level = peak(0.3);
+  check('and falls silent after it', level < SILENT, level.toExponential(2));
+  press(SCL);
+  peak(0.1);
+  check('SEL again: the mode, unlit', led(SCL) === 0, `light ${led(SCL)}`);
+  tapSeq();
+  tapSeq();
+  turn(ALGORITHM, 2);                        // ARR 1
+  tapSeq();                                  // Parts
+  press(REC);
+  peak(0.2);
+  check('REC lights SEL: the keys sing the part recorded', led(SCL) === 1, `light ${led(SCL)}`);
+  press(REC);
+  peak(0.2);
+  check('and REC off puts them back', led(SCL) === 0, `light ${led(SCL)}`);
 }
 
 // The arranger's screen (section 6 of docs/arranger-plan.md): lanes of

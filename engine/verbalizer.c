@@ -103,9 +103,14 @@ VB_COLD_CODE uint8_t vb_echo_pot(int preset)
 
 VB_COLD_CODE static void play(verbalizer *vb, int voice, int k, play_fn fn)
 {
+    vb_voice *v = &vb->voice[voice];
+
     vb->space.angle[voice] = key_angle(KEY_OF(k));
-    vb->voice[voice].velocity = vb->key_velocity[k];
-    fn(&vb->voice[voice], KEY_OF(k));
+    v->velocity = vb->key_velocity[k];
+    v->pot = vb->pot;              /* a part's word or keystroke changes these */
+    vt_set_attenuation(&v->vt, 0); /* and a part's hymn vowel this */
+    if (fn)
+        fn(v, KEY_OF(k));
 }
 
 /* While an arrangement plays (or fades) the keys may use only the voices it
@@ -167,8 +172,10 @@ VB_COLD_CODE static void give_back(verbalizer *vb)
     }
 }
 
-/* A key wants a voice. Returns true if it got one. */
-VB_COLD_CODE static bool go_if_available(verbalizer *vb, int k, play_fn fn)
+/* A key wants a voice: returns the one it gets, made ready by play() with
+ * `fn` (none: the caller plays it), or -1 if all are busy (the key keeps
+ * trying). */
+VB_COLD_CODE static int key_voice(verbalizer *vb, int k, play_fn fn)
 {
     int key = KEY_OF(k);
     int i;
@@ -177,27 +184,55 @@ VB_COLD_CODE static bool go_if_available(verbalizer *vb, int k, play_fn fn)
     for (i = 0; i < VB_VOICES; i++) {
         if (vb->voice_key[i] == key && usable(vb, i)) {
             if (!vb_voice_done(&vb->voice[i]))
-                return false; /* this key is in use */
+                return -1; /* this key is in use */
             play(vb, i, k, fn);
-            return true;
+            return i;
         }
     }
     for (i = 0; i < VB_VOICES; i++) {
         if (usable(vb, i) && vb_voice_done(&vb->voice[i])) {
             vb->voice_key[i] = key;
             play(vb, i, k, fn);
-            return true;
+            return i;
         }
     }
     if (sharing(vb) && (i = borrow(vb, key, -1)) >= 0) {
         vb->voice_key[i] = key;
         play(vb, i, k, fn);
-        return true;
+        return i;
     }
-    return false; /* all voices busy; the key keeps trying */
+    return -1;
 }
 
-VB_COLD_CODE static void scan_tsr(verbalizer *vb)
+/* Keys singing a part on the hymn's vowel or Seven's "seven": the arranger
+ * shapes the note; it holds while the key does. */
+VB_COLD_CODE static void scan_sung(verbalizer *vb, int part)
+{
+    int k, i;
+
+    for (k = 0; k < VB_NUM_KEYS; k++) {
+        if (vb->key_state[k] == SILENCE || vb->key_state[k] == TRIGGER || vb->key_state[k] == TAP)
+            continue;
+        for (i = 0; i < VB_VOICES; i++) {
+            vb_voice *v = &vb->voice[i];
+
+            if (vb->voice_key[i] != KEY_OF(k))
+                continue;
+            if (vb->key_state[k] == RELEASE)
+                arr_key_release(&vb->arr, part, &v->p, &v->vt);
+            else if (vb->key_state[k] == SUSTAIN && vt_queued(&v->vt) <= 1)
+                arr_key_hold(&vb->arr, part, &v->p, &v->vt);
+        }
+    }
+    for (k = 0; k < VB_NUM_KEYS; k++) {
+        if (wants_voice(vb->key_state[k]) && (i = key_voice(vb, k, NULL)) >= 0) {
+            arr_key_attack(&vb->arr, part, KEY_OF(k), &vb->voice[i].p, &vb->voice[i].vt);
+            started(vb, k);
+        }
+    }
+}
+
+VB_COLD_CODE static void scan_tsr(verbalizer *vb, const uint8_t *pot)
 {
     int k, i;
 
@@ -218,19 +253,56 @@ VB_COLD_CODE static void scan_tsr(verbalizer *vb)
         }
     }
     for (k = 0; k < VB_NUM_KEYS; k++) {
-        if (wants_voice(vb->key_state[k]) && go_if_available(vb, k, vb_voice_trigger))
+        if (wants_voice(vb->key_state[k]) && (i = key_voice(vb, k, NULL)) >= 0) {
+            vb->voice[i].pot = pot;    /* its sustain and release read them too */
+            vb_voice_trigger(&vb->voice[i], KEY_OF(k));
             started(vb, k);
+        }
     }
 }
 
-VB_COLD_CODE static void scan_words(verbalizer *vb)
+/* `pot`: the knobs the word is read from (the mode's, or a part's word). */
+VB_COLD_CODE static void scan_words(verbalizer *vb, const uint8_t *pot)
 {
-    int k;
+    int k, i;
 
     for (k = 0; k < VB_NUM_KEYS; k++) {
-        if (wants_voice(vb->key_state[k]) && go_if_available(vb, k, vb_voice_word))
+        if (wants_voice(vb->key_state[k]) && (i = key_voice(vb, k, NULL)) >= 0) {
+            vb->voice[i].pot = pot;
+            vb_voice_word(&vb->voice[i], KEY_OF(k));
             started(vb, k);
+        }
     }
+}
+
+/* Keys singing arrangement part `part`, as its SINGS says. */
+VB_COLD_CODE static void scan_part(verbalizer *vb, int part)
+{
+    const arr_part *ap = &vb->arr.a.part[part];
+
+    if (ap->sings == ARR_WORD) {
+        /* as the arranger sings a word: the knob in its usual place */
+        vb_fill(vb->word_pot, 0, sizeof vb->word_pot);
+        vb->word_pot[VB_POT_WORD] = (uint8_t)((ap->word < VB_WORDS ? ap->word : VB_WORDS - 1u) * 15u);
+        vb->word_pot[VB_POT_WORD_TIME] = 40;
+        scan_words(vb, vb->word_pot);
+    } else if (ap->sings == ARR_TSR) {
+        scan_tsr(vb, vb->arr.tsr_pot ? vb->arr.tsr_pot : vb->pot);
+    } else {
+        scan_sung(vb, part);
+    }
+}
+
+VB_COLD_CODE int vb_keys_part(const verbalizer *vb)
+{
+    if (vb->arr.rec_state != ARR_REC_OFF)
+        return vb->arr.rec_part;
+    return vb->key_part;
+}
+
+VB_COLD_CODE void vb_set_key_part(verbalizer *vb, int part)
+{
+    vb->key_part = (int8_t)(part >= 0 && part < ARR_PARTS ? part : -1);
 }
 
 VB_COLD_CODE static void scan_formants(verbalizer *vb)
@@ -478,10 +550,32 @@ VB_COLD_CODE static void scan(verbalizer *vb)
         return;           /* a demo has the voices; keys wait */
     if (showing)
         give_back(vb);
-    switch (vb->mode) {
-    case VB_MODE_WORDS:    scan_words(vb); break;
-    case VB_MODE_TSR:      scan_tsr(vb); break;
-    case VB_MODE_FORMANTS: scan_formants(vb); break;
+    i = vb_keys_part(vb);
+    if (i != vb->keys_sung) {
+        /* the keys change voice: those sounding stop, as on a mode change
+         * (a key pressed since the last scan plays in the new voice) */
+        vb->keys_sung = (int8_t)i;
+        for (k = 0; k < VB_NUM_KEYS; k++) {
+            if (!wants_voice(vb->key_state[k]))
+                vb->key_state[k] = SILENCE;
+            vb->key_pedalled[k] = 0;
+        }
+        for (k = 0; k < VB_VOICES; k++) {
+            if (usable(vb, k) && !vb_voice_done(&vb->voice[k])) {
+                vt_cut(&vb->voice[k].vt);
+                vb_voice_null(&vb->voice[k]);
+            }
+        }
+        vb->formants_fade_pending = 0;
+    }
+    if (i >= 0) {
+        scan_part(vb, i);
+    } else {
+        switch (vb->mode) {
+        case VB_MODE_WORDS:    scan_words(vb, vb->pot); break;
+        case VB_MODE_TSR:      scan_tsr(vb, vb->pot); break;
+        case VB_MODE_FORMANTS: scan_formants(vb); break;
+        }
     }
     for (k = 0; k < VB_NUM_KEYS; k++) {
         switch (vb->key_state[k]) {
@@ -544,6 +638,7 @@ VB_COLD_CODE void vb_init(verbalizer *vb)
     vb->arr.singer = &vb->voice[0];
     vb->arr.tsr_pot = vb->pot;
     arr_init(&vb->arr);
+    vb->key_part = vb->keys_sung = -1;
 }
 
 VB_COLD_CODE void vb_set_crackle(verbalizer *vb, bool on)

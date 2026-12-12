@@ -34,7 +34,7 @@ static uint8_t started;
  * firmware's own: set a knob to a full 0..255 value, set the mode, start
  * the singing monks (1 the hymn, 2 Seven) or stop them (0), set the
  * arrangement's tempo (high and low byte) or the clock's sync. */
-enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3, SET_SYNC = 5, CUE = 6, REC = 7 };
+enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3, SET_SYNC = 5, CUE = 6, REC = 7, KEYS = 8 };
 enum { DEMO_ARRANGEMENT = 3 };   /* DEMO's argument: play the engine's arrangement */
 
 /* The demo as last rendered, for the screen: 0 silent, 1 the hymn, 2 Seven,
@@ -132,8 +132,9 @@ static void songs_init(void)
 
     if (songs_ready)
         return;
+    /* nothing saved: ARR 1 the hymn as written, ARR 2-6 examples */
     for (i = 0; i < FM1_VERBALIZER_SONGS; i++)
-        arr_default(&songs[i], MONKS_HYMN);
+        arr_example(&songs[i], i);
     songs_ready = 1;
 }
 
@@ -166,6 +167,20 @@ int fm1_verbalizer_record(int part)
 
     queue_unlock(flags);
     return result;
+}
+
+int fm1_verbalizer_set_key_part(int part)
+{
+    uint32_t flags = queue_lock();
+    int result = put(KEYS, part < 0 || part >= ARR_PARTS ? 0U : (unsigned)part + 1U, 0);
+
+    queue_unlock(flags);
+    return result;
+}
+
+int fm1_verbalizer_keys_part(void)
+{
+    return vb_keys_part(&instrument);
 }
 
 unsigned fm1_verbalizer_recording(unsigned *part, unsigned *phrase)
@@ -245,13 +260,15 @@ void fm1_verbalizer_view(fm1_arranger_view *out)
     out->running = (uint8_t)(vb_arrange_playing(&instrument) ? 1 : 0);
     out->paused = (uint8_t)(pl->paused || pl->wait);
     out->external = (uint8_t)(arr_external(pl) ? 1 : 0);
-    out->rec_state = pl->rec_state;
+    out->rec_state = pl->rec_state;   /* REC */
     out->rec_part = pl->rec_part;
     out->rec_phrase = pl->rec.phrase;
-    out->lent = 0;
+    out->lent = out->takes_on = 0;
     for (i = 0; i < ARR_PARTS; i++) {
         if (pl->v[i].lent)
             out->lent |= (uint8_t)(1U << i);
+        if (pl->v[i].take)
+            out->takes_on |= (uint8_t)(1U << i);
         out->slot[i] = pl->v[i].slot;
         out->trail_next[i] = pl->v[i].trail_next;
         vb_copy(out->trail[i], pl->v[i].trail, sizeof out->trail[i]);
@@ -611,6 +628,8 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
             arr_cue(&instrument.arr, b);
         else if (a == REC)
             arr_record(&instrument.arr, (int)b - 1);
+        else if (a == KEYS)
+            vb_set_key_part(&instrument, (int)b - 1);
         else if (a == SET_SYNC)
             vb_set_sync(&instrument, (arr_sync)b);
         else

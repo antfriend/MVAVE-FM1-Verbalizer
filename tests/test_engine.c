@@ -2202,6 +2202,108 @@ static void test_arrange_record(void)
     }
 }
 
+/* The example arrangements: each sings, every unmuted part is heard, and
+ * the loops keep going past what a single pass of the chain would take. */
+static void test_arrange_examples(void)
+{
+    static arrangement a;
+    static arr_rig r;
+    unsigned n;
+    int i;
+
+    printf("example arrangements\n");
+    for (n = 0; n < ARR_EXAMPLES; n++) {
+        uint32_t until;
+        bool heard = true;
+
+        arr_example(&a, n);
+        arr_clamp(&a);
+        rig_start(&r, &a);
+        /* past twice the chain at its tempo, or to its end for the one that ends */
+        until = n == 0 ? 2000u : 2u * a.chain_length * 400u + 8u * 24u;
+        while (r.pl.clock < until && !r.ended)
+            rig_scan(&r);
+        for (i = 0; i < ARR_PARTS; i++)
+            if (!a.part[i].mute)
+                heard = heard && r.peak[i] > 0 && r.pl.notes[i] > 0;
+        CHECK(heard);
+        CHECK(n == 0 ? r.ended != 0 : !r.ended && r.pl.clock >= until);
+        printf("  ARR %u: %u bpm, chain %u, notes %u/%u/%u/%u%s\n", n + 1, a.tempo, a.chain_length,
+               r.pl.notes[0], r.pl.notes[1], r.pl.notes[2], r.pl.notes[3], r.ended ? ", ends" : ", loops");
+    }
+}
+
+/* Keys that sing a part (vb_set_key_part, and REC): each SINGS sounds and
+ * falls silent after the key; the mode is back after -1; REC switches the
+ * keys to the part it records. */
+static void test_keys_part(void)
+{
+    static verbalizer vb;
+    static int32_t left[VB_SAMPLE_RATE / 5], right[VB_SAMPLE_RATE / 5];
+    static const uint8_t sings[4] = {ARR_VOWEL, ARR_SEVEN, ARR_WORD, ARR_TSR};
+    unsigned s;
+
+    printf("keys that sing a part\n");
+    for (s = 0; s < 4; s++) {
+        int32_t held, after;
+        int n;
+
+        vb_init(&vb);
+        vb.mode = VB_MODE_FORMANTS;           /* not what the keys sing */
+        vb.arr.a.part[3].sings = sings[s];
+        vb.arr.a.part[3].word = 3;
+        vb.arr.a.part[3].transpose = 12;       /* a key sings untransposed */
+        /* the keystroke's knobs: "a" held, then "oh" */
+        vb.pot[VB_POT_TRIG_PHONEME] = vb.pot[VB_POT_SUS_PHONEME] = 87;
+        vb.pot[VB_POT_REL_PHONEME] = 101;
+        vb.pot[VB_POT_TRIG_TIME] = vb.pot[VB_POT_SUS_TIME] = vb.pot[VB_POT_REL_TIME] = 20;
+        vb.pot[VB_POT_TRIG_VOLUME] = vb.pot[VB_POT_SUS_VOLUME] = 200;
+        vb.pot[VB_POT_REL_VOLUME] = 0;
+        vb_set_key_part(&vb, 3);
+        CHECK(vb_keys_part(&vb) == 3);
+        vb_key_down(&vb, 14);
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 5);
+        held = peak(left, VB_SAMPLE_RATE / 5);
+        CHECK(held > 1000);
+        if (sings[s] == ARR_VOWEL)
+            CHECK(vb.voice[0].vt.attenuation == MONKS_ATTENUATION);
+        if (sings[s] == ARR_WORD)
+            CHECK(vb.voice[0].pot == vb.word_pot && vb.word_pot[VB_POT_WORD] == 45);
+        /* held on: the vowel keeps sounding while the key is down */
+        if (sings[s] <= ARR_SEVEN) {
+            for (n = 0; n < 10; n++)
+                vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 5);
+            CHECK(peak(left, VB_SAMPLE_RATE / 5) > 1000);
+            CHECK(vb.voice[0].p.gp == (14 + 12) * 4);
+        }
+        vb_key_up(&vb, 14);
+        for (n = 0; n < 25; n++)
+            vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 5);
+        after = peak(left, VB_SAMPLE_RATE / 5);
+        CHECK(after < 50);
+        printf("  %s: %ld held, %ld after\n",
+               s == 0 ? "vowel" : s == 1 ? "seven" : s == 2 ? "word" : "t/s/r", (long)held, (long)after);
+    }
+    /* back to the mode */
+    vb_set_key_part(&vb, -1);
+    vb_key_down(&vb, 14);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 5);
+    CHECK(vb_keys_part(&vb) == -1 && vb.voice[0].pot == vb.pot);
+    vb_key_up(&vb, 14);
+    /* REC armed: the keys sing the part it records, and a key held when
+     * that changes is let go */
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 5);
+    vb_key_down(&vb, 20);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 5);
+    CHECK(vb.key_state[20 - VB_KEY_MIN] != 0);
+    arr_record(&vb.arr, 1);
+    CHECK(vb_keys_part(&vb) == 1);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 20);
+    CHECK(vb.key_state[20 - VB_KEY_MIN] == 0);
+    arr_record(&vb.arr, -1);
+    CHECK(vb_keys_part(&vb) == -1);
+}
+
 /* Parts that sing words and keystrokes (step 5 of docs/arranger-plan.md). */
 static void test_arrange_singers(void)
 {
@@ -2587,6 +2689,8 @@ int main(int argc, char **argv)
     test_arrange_singers();
     test_arrange_trail();
     test_arrange_record();
+    test_keys_part();
+    test_arrange_examples();
     test_instrument_arrange();
     test_arrange_clock();
     test_instrument_clock();
