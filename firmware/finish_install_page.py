@@ -15,11 +15,13 @@ The page's source, sdk/Update.html.in, is one of the SDK files Build.ps1
 checks by hash, so the change is made here, after the build, and not in the
 patch. The script refuses to write anything unless the code it replaces is
 found exactly once, so a new SDK cannot be changed by accident. Running it
-twice is harmless.
+twice is harmless, and on a page finished by an earlier version it updates
+the quick start.
 
 The page is M-VAVE's (GPL-3.0); so is the page this writes. This script is
 MIT, like the rest of firmware/ outside the patch.
 """
+import re
 import sys
 
 SAMPLES_STEP = (
@@ -30,17 +32,18 @@ SAMPLES_STEP = (
 )
 
 QUICK_START = (
-    "Verbalizer installed. Quick start: SEQ opens PARTS and SONG; PLAY plays "
-    "the song chosen there (ARR 2-6 start as examples). SEL makes the keys sing "
-    "the part shown on PARTS. REC on PARTS records that part a phrase from the "
-    "keys (stagger OFF or CANON). SAVE keeps it all. The Verbalizer has no "
+    "Verbalizer installed. Quick start: ALGORITHM picks the word and PRESETS "
+    "the song PLAY plays (ARR 2-6 start as examples). SELECT turns the pages of "
+    "the four knobs; turning any knob shows what it does. SEQ opens PARTS, MIX "
+    "and SONG. SEL makes the keys sing the part shown on PARTS, and REC there "
+    "records it a phrase from the keys. SAVE keeps it all. The Verbalizer has no "
     "sampler: it needs no sample bank, and writing one can erase its SAVE."
 )
 
-VERBALIZER_STEP = (
-    "try {/* Verbalizer: no sample bank to check (firmware/finish_install_page.py) */"
-    "updateResult='ready';status('" + QUICK_START + "',100);}"
-)
+STEP_HEAD = "try {/* Verbalizer: no sample bank to check (firmware/finish_install_page.py) */"
+VERBALIZER_STEP = STEP_HEAD + "updateResult='ready';status('" + QUICK_START + "',100);}"
+# A page finished by an earlier version of this script, with an older quick start.
+OLD_STEP = re.compile(re.escape(STEP_HEAD + "updateResult='ready';status('") + r"[^'\n]*',100\);\}")
 
 
 def main(argv):
@@ -52,6 +55,13 @@ def main(argv):
         page = f.read()
     if VERBALIZER_STEP in page and SAMPLES_STEP not in page:
         print("already finished:", path)
+        return 0
+    old = OLD_STEP.findall(page)
+    if len(old) == 1 and SAMPLES_STEP not in page:
+        page = page.replace(old[0], VERBALIZER_STEP)
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(page)
+        print("quick start updated:", path)
         return 0
     # the built page may use CRLF; match either
     found = [s for s in (SAMPLES_STEP, SAMPLES_STEP.replace("\n", "\r\n")) if page.count(s) == 1]
