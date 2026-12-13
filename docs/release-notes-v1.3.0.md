@@ -1,6 +1,6 @@
 # Verbalizer 1.3.0 for the M-VAVE FM-1
 
-<!-- Draft, 2026-12-13. To be published as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.3.0 once the TODOs below are done. -->
+<!-- Ready to publish, 2026-12-13, as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.3.0 -->
 
 **New controls, and a knob popup.** ALGORITHM is now WORD and PRESETS is now SONG, on every page. SELECT turns through fourteen banks of the four KNOB encoders, and each page gives the screen to its knobs. Turning any knob opens a popup: the eye, three times its size, looks along a dial at the value, a window rolls through the values either side, and the knob is named and explained.
 
@@ -75,7 +75,7 @@ Attached to this release:
   - the popup opening on a turn, rolling to the new value and settling, closing on a button and after two seconds;
   - SELECT turning the bank, with the popup.
 - **On one FM-1:** development builds with the popup and with the knob panels, played from the install page.
-- TODO(Dan): this release installed from its own install page over 1.2.0 with a saved sound and takes, which came back; *Restore original V15* and back to 1.3.0.
+- This release installed on the FM-1 from its own install page, over 1.2.0 with a saved sound and takes, which came back. WORD opened the Words page from another page, and Clock named the song. From it, *Restore original V15* went back to M-VAVE's firmware, and the page installed 1.3.0 again.
 
 ## Source and licences
 
