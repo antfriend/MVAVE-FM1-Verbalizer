@@ -6,13 +6,16 @@
  * Every other stock page is gone. What is left:
  *
  *   - the Verbalizer's page, which is where the device starts;
- *   - PLAY, which plays the song chosen on the Song page: the singing monks
- *     or Seven as the Propeller sang them, shown in place of that page while
- *     they sing, or an arrangement; REC records a part's phrase on the
- *     Parts and Song pages, and sings Seven elsewhere;
+ *   - PLAY, which plays the song chosen with PRESETS (SONG): the singing
+ *     monks or Seven as the Propeller sang them, shown in place of the page
+ *     while they sing, or an arrangement; REC records a part's phrase on
+ *     the Parts, Mix and Song pages, and sings Seven elsewhere;
+ *   - ALGORITHM, the word of Words mode, and PRESETS, the song, on every
+ *     page; SELECT turns through the banks of KNOB 1-4;
+ *   - the knob popup, while any encoder or MASTER turns;
  *   - the page buttons: HOME opens Words, ENV steps through Trigger, Sustain
- *     and Release, LFO opens Vibrato, EDIT steps through Formant 1-3, FX
- *     opens Space, GLO Clock, and a tap on SEQ steps through Parts and Song
+ *     and Release, LFO opens Vibrato, EDIT steps through Formant 1-4, FX
+ *     opens Space, GLO Clock, and a tap on SEQ steps through Parts, Mix and Song
  *     (SCL, labelled SEL on the panel, has no page: it switches the keys
  *     between the mode's sound and the Parts page's part);
  *   - SEQ held: the keys launch the arrangement instead of playing, F3 to
@@ -107,6 +110,11 @@ static const uint8_t punctuation[][6] = {
     {95,0x40,0x40,0x40,0x40,0x40}, {96,0,1,2,4,0}, {123,0,8,0x36,0x41,0},
     {124,0,0,0x7f,0,0}, {125,0,0x41,0x36,8,0}, {126,8,4,8,0x10,8}
 };
+/* Text rows outside clip_top..clip_bottom are left alone (the knob popup's
+ * scrolling list), and a background of KEEP_BG leaves the pixels behind the
+ * glyphs as they are. */
+enum { KEEP_BG = 0x0821 };
+static unsigned clip_top, clip_bottom = FM1_SCREEN_HEIGHT;
 static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t color,
                  uint16_t background)
 {
@@ -138,6 +146,8 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
                 }
         unsigned first_row = y < paint_top ? paint_top : y;
         unsigned end_row = y + h < paint_top + PAINT_ROWS ? y + h : paint_top + PAINT_ROWS;
+        if (first_row < clip_top) first_row = clip_top;
+        if (end_row > clip_bottom) end_row = clip_bottom;
         unsigned first_col = x < paint_x ? paint_x : x;
         unsigned end_col = x + w < paint_end ? x + w : paint_end;
         unsigned stride = paint_end - paint_x;
@@ -146,7 +156,9 @@ static void text(unsigned x, unsigned y, const char *s, unsigned scale, uint16_t
             uint16_t *pixel = paint_pixels + (row - paint_top) * stride + first_col - paint_x;
             for (unsigned col = first_col; col < end_col; ++col) {
                 unsigned column = (col - x) / scale;
-                *pixel++ = column < 5U && (shape[column] & mask) ? color : background;
+                if (column < 5U && (shape[column] & mask)) *pixel = color;
+                else if (background != KEEP_BG) *pixel = background;
+                ++pixel;
             }
         }
     }
@@ -156,7 +168,7 @@ enum { BLE = 7, VERBALIZER = 19 };
 enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLAY, REC };
 /* The buttons that open the Verbalizer's pages, each with a run of pages:
  * HOME Words, ENV Trigger / Sustain / Release, LFO Vibrato, EDIT Formant
- * 1-3, FX Space, GLO Clock, SEQ Parts and Song. From elsewhere a button
+ * 1-4, FX Space, GLO Clock, SEQ Parts, Mix and Song. From elsewhere a button
  * opens the page last used in its run; pressed again it steps to the next,
  * round to the first. SEQ does so when it is let go, unless the keys were
  * used as launch pads while it was held. SCL has no page yet
@@ -164,7 +176,7 @@ enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLA
 enum { PAGE_GROUPS = 7 };
 static const struct { uint8_t button, first, last; } page_group[PAGE_GROUPS] = {
     {HOME, FM1_VB_WORDS, FM1_VB_WORDS}, {ENV, FM1_VB_TRIGGER, FM1_VB_RELEASE},
-    {LFO, FM1_VB_VIBRATO, FM1_VB_VIBRATO}, {EDIT, FM1_VB_FORMANT1, FM1_VB_FORMANT3},
+    {LFO, FM1_VB_VIBRATO, FM1_VB_VIBRATO}, {EDIT, FM1_VB_FORMANT1, FM1_VB_FORMANT4},
     {FX, FM1_VB_SPACE, FM1_VB_SPACE}, {GLO, FM1_VB_CLOCK, FM1_VB_CLOCK},
     {SEQ, FM1_VB_PARTS, FM1_VB_SONG}};
 static uint8_t group_page[PAGE_GROUPS] = {FM1_VB_WORDS, FM1_VB_TRIGGER, FM1_VB_VIBRATO, FM1_VB_FORMANT1,
@@ -212,6 +224,7 @@ static uint32_t health_at, health_dropped, health_dma;
 struct draw_cache {
     unsigned shown_page;
     uint32_t title_cache, hint_cache, eye_cache, battery_cache, tempo_cache, lane_cache;
+    uint32_t pop_dial, pop_list, pop_text;
     uint32_t foot_cache[4], row_cache[8], tile_cache[8];
 };
 static struct draw_cache saved_cache, band_cache, *cache = &saved_cache;
@@ -295,7 +308,8 @@ static uint32_t signature(uint32_t seed, const void *bytes, unsigned n)
 #ifdef FM1_HOST_TEST
 static char web_knobs[4][2][16];
 #endif
-static void knob(unsigned col, const char *label, const char *value, uint16_t color)
+/* What the browser page shows beside its four knobs. */
+static void web_knob(unsigned col, const char *label, const char *value)
 {
 #ifdef FM1_HOST_TEST
     if (col < 4) {
@@ -305,7 +319,14 @@ static void knob(unsigned col, const char *label, const char *value, uint16_t co
         n = (unsigned)strlen(value); if (n > 15) n = 15;
         memcpy(web_knobs[col][1], value, n);
     }
+#else
+    (void)col; (void)label; (void)value;
 #endif
+}
+/* A knob in the strip along the foot (the Words page). */
+static void knob(unsigned col, const char *label, const char *value, uint16_t color)
+{
+    web_knob(col, label, value);
     if (paint_rendering && (paint_top >= 227 || paint_top + PAINT_ROWS <= 195)) return;
     uint32_t sig =
         signature(signature(color, label, (unsigned)strlen(label)), value, (unsigned)strlen(value));
@@ -350,6 +371,35 @@ static void eye_update(uint32_t now)
     int x = (int)(eye_random % 9U) - 4, y = (int)((eye_random >> 8) % 9U) - 4;
     eye_look(x, y, now + 1500U + (eye_random >> 16) % 1500U);
 }
+/* The eyeball's pixels in the band being rendered: centred on (cx, cy),
+ * `s` times the header eye's size, the iris (ix, iy) pixels off centre. */
+static __attribute__((noinline)) void eye_pixels(int cx, int cy, int s, int ix0, int iy0)
+{
+    int r = EYE_R * s, s2 = s * s;
+    /* r squared plus r: a scaled-up circle without a lone pixel at each
+     * compass point; the header eye keeps its own pixels */
+    int iris = 49 * s2 + (s > 1 ? 7 * s : 0), pupil = 9 * s2 + (s > 1 ? 3 * s : 0);
+    unsigned top = (unsigned)(cy - r), bottom = (unsigned)(cy + r + 1);
+    unsigned left = (unsigned)(cx - r), right = (unsigned)(cx + r + 1);
+    unsigned row = top < paint_top ? paint_top : top;
+    unsigned row_end = bottom < paint_top + PAINT_ROWS ? bottom : paint_top + PAINT_ROWS;
+    unsigned col_start = left < paint_x ? paint_x : left;
+    unsigned col_end = right < paint_end ? right : paint_end;
+    unsigned stride = paint_end - paint_x;
+    for (; row < row_end; ++row)
+        for (unsigned col = col_start; col < col_end; ++col) {
+            int dx = (int)col - cx, dy = (int)row - cy, d2 = dx * dx + dy * dy;
+            if (d2 > 160 * s2) continue; /* r 12.6: no spurs at the compass points */
+            int ix = dx - ix0, iy = dy - iy0, i2 = ix * ix + iy * iy;
+            int hx = dx + 3 * s, hy = dy + 3 * s;
+            uint16_t color = d2 > 130 * s2 ? TEXT /* outline */
+                : hx * hx + hy * hy <= 6 * s2 ? EYE_WHITE /* highlight */
+                : i2 <= pupil ? BACK /* pupil */
+                : i2 <= iris ? EYE_RED /* iris */
+                : EYE_WHITE;
+            paint_pixels[(row - paint_top) * stride + col - paint_x] = color;
+        }
+}
 static __attribute__((noinline)) void eye_draw(void)
 {
     if (!paint_rendering) {
@@ -359,26 +409,7 @@ static __attribute__((noinline)) void eye_draw(void)
         paint_mark(EYE_X - EYE_R, EYE_Y - EYE_R, 2 * EYE_R + 1, 2 * EYE_R + 1);
         return;
     }
-    unsigned top = EYE_Y - EYE_R, bottom = EYE_Y + EYE_R + 1;
-    unsigned left = EYE_X - EYE_R, right = EYE_X + EYE_R + 1;
-    unsigned row = top < paint_top ? paint_top : top;
-    unsigned row_end = bottom < paint_top + PAINT_ROWS ? bottom : paint_top + PAINT_ROWS;
-    unsigned col_start = left < paint_x ? paint_x : left;
-    unsigned col_end = right < paint_end ? right : paint_end;
-    unsigned stride = paint_end - paint_x;
-    for (; row < row_end; ++row)
-        for (unsigned col = col_start; col < col_end; ++col) {
-            int dx = (int)col - EYE_X, dy = (int)row - EYE_Y, d2 = dx * dx + dy * dy;
-            if (d2 > 160) continue; /* r 12.6: no spurs at the compass points */
-            int ix = dx - eye_dx, iy = dy - eye_dy, i2 = ix * ix + iy * iy;
-            int hx = dx + 3, hy = dy + 3;
-            uint16_t color = d2 > 130 ? TEXT /* outline */
-                : hx * hx + hy * hy <= 6 ? EYE_WHITE /* highlight */
-                : i2 <= 9 ? BACK /* pupil */
-                : i2 <= 49 ? EYE_RED /* iris */
-                : EYE_WHITE;
-            paint_pixels[(row - paint_top) * stride + col - paint_x] = color;
-        }
+    eye_pixels(EYE_X, EYE_Y, 1, eye_dx, eye_dy);
 }
 /* Battery: a small horizontal cell left of the eye, its right end tucked
  * behind the eyeball (drawn first, so the eye covers it). Four bars.
@@ -609,20 +640,50 @@ static void chain_draw(void)
     }
     text(8, 63, line, 1, DIM, BACK);
 }
+/* A KNOB 1-4 control as a panel of its own, one of four rows down the page
+ * (every page but Words): its colour at the left edge, the encoder's name,
+ * the control's name, and its value large at the right. An unused knob
+ * leaves its row empty. */
+static void knob_row(unsigned col, const char *label, const char *value, uint16_t color)
+{
+    static const char names[4][7] = {"KNOB 1", "KNOB 2", "KNOB 3", "KNOB 4"};
+    unsigned y = 76 + col * 38, n = (unsigned)strlen(value);
+    web_knob(col, label ? label : "", value);
+    uint32_t sig = label ? signature(signature(col + 1, label, (unsigned)strlen(label)), value, n) : col;
+    if (cache->row_cache[col] == sig) return;
+    cache->row_cache[col] = sig;
+    if (!label) { paint_fill(8, y, 224, 34, BACK); return; }
+    paint_fill(8, y, 224, 34, PANEL);
+    paint_fill(8, y, 3, 34, color);
+    text(16, y + 4, names[col], 1, DIM, PANEL);
+    text(16, y + 15, label, 2, TEXT, PANEL);
+    text(n > 7 ? 100 : 226 - 18 * n, y + 7, value, 3, color, PANEL);
+}
 /* The header's title: the tempo on the arranger's pages and while an
- * arrangement plays, with INT or EXT for whose clock moves it. */
+ * arrangement plays, with INT or EXT for whose clock moves it. On Clock,
+ * Parts, Mix and Song the song they edit comes first ("ARR 2"), the tempo
+ * small beside it. */
 static void title_draw(void)
 {
-    int tempo = vb_page == FM1_VB_CLOCK || vb_page == FM1_VB_PARTS || vb_page == FM1_VB_SONG ||
-                frame_view.running;
-    char line[12];
+    int tempo = vb_page >= FM1_VB_CLOCK || frame_view.running, seq = vb_page >= FM1_VB_CLOCK;
+    char line[12], song[FM1_VB_TEXT];
+    song[0] = 0;
+    if (seq) fm1_vb_value(vb_page, FM1_VB_SLOT_SONG, song);
     uint32_t sig = tempo ? 0x54000000U + frame_view.bpm + (frame_view.external << 16) : 0;
+    sig = signature(sig, song, (unsigned)strlen(song));
     if (cache->tempo_cache == sig) return;
     cache->tempo_cache = sig;
     paint_fill(0, 0, 135, 29, BACK);
     if (!tempo) { text(8, 8, "VERBALIZER", 2, ACCENT, BACK); return; }
     decimal(line, frame_view.bpm, 1);
     strcat(line, " BPM");
+    if (seq) {
+        unsigned x = 8 + 12 * (unsigned)strlen(song) + 8;
+        text(8, 8, song, 2, ACCENT, BACK);
+        text(x, 8, line, 1, TEXT, BACK);
+        text(x, 17, frame_view.external ? "EXT" : "INT", 1, DIM, BACK);
+        return;
+    }
     text(8, 8, line, 2, ACCENT, BACK);
     text(8 + 12 * (unsigned)strlen(line) + 6, 15, frame_view.external ? "EXT" : "INT", 1, DIM, BACK);
 }
@@ -633,21 +694,29 @@ static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
     if (cache->title_cache != vb_page) {
         cache->title_cache = vb_page;
         paint_fill(0, 0, 240, 29, BACK);
-        paint_fill(0, 30, 240, 164, BACK);
+        paint_fill(0, 30, 240, 200, BACK);
         cache->tempo_cache = cache->lane_cache = ~0U;
+        memset(cache->foot_cache, 0xff, sizeof cache->foot_cache);
         number(vb_page >= 9 ? 186 : 198, 8, (int)vb_page + 1, 1, 2, TEXT, BACK);
         static const char of_pages[] = {'/', (char)('0' + FM1_VB_PAGES / 10), (char)('0' + FM1_VB_PAGES % 10), 0};
         text(210, 15, of_pages, 1, DIM, BACK);
-        if (vb_page != FM1_VB_PARTS && vb_page != FM1_VB_SONG)
+        if (vb_page < FM1_VB_PARTS)
             text(8, 40, fm1_vb_page_name(vb_page), 3, TEXT, BACK);
         memset(cache->row_cache, 0xff, sizeof cache->row_cache);
     }
     title_draw();
-    if (vb_page == FM1_VB_PARTS) lanes_draw();
+    if (vb_page == FM1_VB_PARTS || vb_page == FM1_VB_MIX) lanes_draw();
     else if (vb_page == FM1_VB_SONG) chain_draw();
+    /* Words shows WORD and SONG as panels, its knob in the strip at the
+     * foot; every other page its four knobs as panels (WORD and SONG still
+     * turn there, and show in the knob popup). */
     for (unsigned i = 0; i < FM1_VB_SLOTS; ++i) {
         const char *label = fm1_vb_label(vb_page, i);
         fm1_vb_value(vb_page, i, value);
+        if (vb_page != FM1_VB_WORDS) {
+            if (i >= 1 && i <= 4) knob_row(i - 1, label, value, colors[i]);
+            continue;
+        }
         if (i >= 1 && i <= 4) { knob(i - 1, label ? label : "", value, colors[i]); continue; }
         if (!label) continue;
         unsigned row = i ? 1 : 0, y = 76 + row * 58;
@@ -719,6 +788,282 @@ static __attribute__((noinline, cold, minsize)) void monks_draw(void)
     paint_fill(6, 231, 228, 7, BACK);
     text(6, 231, hint, 1, DIM, BACK);
 }
+/*
+ * The knob popup. While an encoder (or MASTER) turns, a window covers the
+ * page: the eye, three times the header's, looks where the knob would point
+ * on a dial drawn around it (lower left is the bottom of the scale, lower
+ * right the top); right of it a rounded, inset window lists the value
+ * before, the value and the value after, rolling up or down as the knob
+ * turns; below, the knob's name and what it does. It goes 2 s after the
+ * last turn, or at once when a button is pressed or the page changes.
+ *
+ * The popup's state is gathered in popup_update(), once a frame, so that
+ * every band of a frame draws the same thing.
+ */
+enum { POP_SELECT = 0, POP_MASTER = 7, POP_MS = 2000U, POP_STEP_MS = 33U };
+enum { BIG_X = 58, BIG_Y = 66, BIG_S = 3, IRIS_REACH = 12, DIAL_R = 46, DIAL_BOX = 50,
+       WIN_X = 116, WIN_Y = 8, WIN_S = 116, WIN_R = 10, ROW_PITCH = 30,
+       WIN_FILL = 0x0240, WIN_BAND = 0x0340, NO_ANGLE = 999 };
+static unsigned pop_open, pop_encoder, pop_shown, pop_have_at;
+static uint32_t pop_until, pop_tick;
+/* the list's roll and the iris, in sixteenths of a pixel */
+static int pop_at, pop_roll, pop_iris_x, pop_iris_y, pop_angle = NO_ANGLE;
+static char pop_rows[5][12], pop_where[32], pop_knobs[40];
+static const char *pop_name, *pop_help;
+static const char *const pop_encoders[7] = {"SELECT", "ALGORITHM", "KNOB 1", "KNOB 2", "KNOB 3",
+                                            "KNOB 4", "PRESETS"};
+/* sin(5 k degrees) x 256 */
+static const uint16_t sine_5[19] = {0, 22, 44, 66, 88, 108, 128, 147, 165, 181,
+                                    196, 210, 222, 232, 241, 247, 252, 255, 256};
+static int isin(int degrees)
+{
+    int sign = 1;
+    degrees %= 360;
+    if (degrees < 0) degrees += 360;
+    if (degrees >= 180) { degrees -= 180; sign = -1; }
+    if (degrees > 90) degrees = 180 - degrees;
+    int i = degrees / 5, v = sine_5[i];
+    if (i < 18) v += (sine_5[i + 1] - sine_5[i]) * (degrees % 5) / 5;
+    return sign * v;
+}
+/* What SELECT, MASTER or a slot shows at position `at`. */
+static void pop_text_at(int at, char out[12])
+{
+    out[0] = 0;
+    if (pop_encoder == POP_SELECT) {
+        const char *name = fm1_vb_page_name((unsigned)at);
+        memcpy(out, name, strlen(name) + 1);
+    } else if (pop_encoder == POP_MASTER) {
+        if (at) decimal(out, at, 1);
+        else memcpy(out, "MUTED", 6);
+    } else {
+        fm1_vb_scale_text(vb_page, pop_encoder - 1, at, out);
+    }
+}
+/* The scale of the control the popup is for, and its words. */
+static void pop_scale(fm1_vb_scale *scale)
+{
+    fm1_vb_scale sc = {0, 0, 0, 1};
+    pop_knobs[0] = 0;
+    if (pop_encoder == POP_SELECT) {
+        sc.at = (int)vb_page;
+        sc.hi = FM1_VB_PAGES - 1;
+        pop_name = fm1_vb_page_name(vb_page);
+        pop_help = fm1_vb_page_help(vb_page);
+        strcpy(pop_where, "SELECT  BANK ");
+        decimal(pop_where + strlen(pop_where), (int)vb_page + 1, 1);
+        strcat(pop_where, " OF ");
+        decimal(pop_where + strlen(pop_where), FM1_VB_PAGES, 1);
+        /* the four knobs of the bank */
+        for (unsigned i = 1; i <= 4; ++i) {
+            const char *label = fm1_vb_label(vb_page, i);
+            if (!label) continue;
+            if (pop_knobs[0]) strcat(pop_knobs, "  ");
+            strcat(pop_knobs, label);
+        }
+    } else if (pop_encoder == POP_MASTER) {
+        sc.at = (int)((fm1_engine_output_level() * 100U + 63U) / 127U);
+        sc.hi = 100;
+        pop_name = "MASTER";
+        pop_help = "THE OUTPUT LEVEL, 0 TO 100: THE PANEL'S ONE ANALOGUE KNOB.";
+        strcpy(pop_where, "MASTER");
+    } else {
+        unsigned slot = pop_encoder - 1;
+        (void)fm1_vb_scale_of(vb_page, slot, &sc);
+        pop_name = fm1_vb_long_name(vb_page, slot);
+        pop_help = fm1_vb_help(vb_page, slot);
+        strcpy(pop_where, pop_encoders[pop_encoder]);
+        if (slot != FM1_VB_SLOT_WORD && slot != FM1_VB_SLOT_SONG) {
+            strcat(pop_where, "  ");
+            strcat(pop_where, fm1_vb_page_name(vb_page));
+        }
+    }
+    if (sc.step < 1) sc.step = 1;
+    *scale = sc;
+}
+/* Called before the control changes, so that its first detent rolls too. */
+static void popup_open(unsigned encoder, uint32_t now)
+{
+    if (!pop_open || pop_encoder != encoder) {
+        fm1_vb_scale sc;
+        pop_encoder = encoder;
+        pop_scale(&sc);
+        pop_at = sc.at;
+        pop_have_at = 1;
+        pop_roll = 0;
+    }
+    if (!pop_open) pop_iris_x = pop_iris_y = 0, pop_tick = now;
+    pop_open = 1;
+    pop_until = now + POP_MS;
+}
+static void popup_update(uint32_t now)
+{
+    if (pop_open && ((int32_t)(now - pop_until) >= 0 || page != VERBALIZER)) pop_open = 0;
+    if (pop_open != pop_shown) {
+        pop_shown = pop_open;
+        saved_cache.shown_page = ~0U; /* the popup, or the page again, whole */
+    }
+    if (!pop_shown) return;
+    fm1_vb_scale sc;
+    pop_scale(&sc);
+    /* the value and two each side, blank past the ends of the scale */
+    pop_text_at(sc.at, pop_rows[2]);
+    for (int side = -1; side <= 1; side += 2) {
+        int at = sc.at;
+        for (int k = 1; k <= 2; ++k) {
+            int next = clamp(at + side * sc.step, sc.lo, sc.hi);
+            if (next == at) { pop_rows[2 + side * k][0] = 0; at = next; continue; }
+            at = next;
+            pop_text_at(at, pop_rows[2 + side * k]);
+        }
+    }
+    /* a new value rolls in from the side it lies on: up when it rose */
+    if (pop_have_at && sc.at != pop_at)
+        pop_roll = clamp(pop_roll + (sc.at > pop_at ? 1 : -1) * ROW_PITCH * 16,
+                         -2 * ROW_PITCH * 16, 2 * ROW_PITCH * 16);
+    pop_at = sc.at;
+    pop_have_at = 1;
+    pop_angle = sc.hi > sc.lo ? -135 + (sc.at - sc.lo) * 270 / (sc.hi - sc.lo) : NO_ANGLE;
+    int tx = 0, ty = 0;
+    if (pop_angle != NO_ANGLE) {
+        tx = IRIS_REACH * 16 * isin(pop_angle) / 256;
+        ty = -IRIS_REACH * 16 * isin(pop_angle + 90) / 256;
+    }
+    /* ease the roll and the iris, a step every 33 ms */
+    for (unsigned n = 0; now - pop_tick >= POP_STEP_MS && n < 4; ++n) {
+        pop_tick += POP_STEP_MS;
+        pop_roll = pop_roll * 5 / 8;
+        if (pop_roll > -16 && pop_roll < 16) pop_roll = 0;
+        pop_iris_x += (tx - pop_iris_x) / 2;
+        pop_iris_y += (ty - pop_iris_y) / 2;
+    }
+    if (now - pop_tick >= POP_STEP_MS) pop_tick = now;
+}
+/* A rectangle's outline with its corners cut round, as on the popup. */
+static void rounded_outline(unsigned x, unsigned y, unsigned w, unsigned h, uint16_t color)
+{
+    paint_fill(x + 4, y, w - 8, 1, color);
+    paint_fill(x + 4, y + h - 1, w - 8, 1, color);
+    paint_fill(x, y + 4, 1, h - 8, color);
+    paint_fill(x + w - 1, y + 4, 1, h - 8, color);
+    paint_fill(x + 1, y + 2, 1, 2, color);         paint_fill(x + 2, y + 1, 2, 1, color);
+    paint_fill(x + w - 2, y + 2, 1, 2, color);     paint_fill(x + w - 4, y + 1, 2, 1, color);
+    paint_fill(x + 1, y + h - 4, 1, 2, color);     paint_fill(x + 2, y + h - 2, 2, 1, color);
+    paint_fill(x + w - 2, y + h - 4, 1, 2, color); paint_fill(x + w - 4, y + h - 2, 2, 1, color);
+}
+/* The dial: 28 ticks every 10 degrees, lit up to the value, a red pointer
+ * at it; and the big eye looking at the pointer. */
+static void dial_draw(void)
+{
+    paint_fill(BIG_X - DIAL_BOX, BIG_Y - DIAL_BOX, 2 * DIAL_BOX + 1, 2 * DIAL_BOX + 1, BACK);
+    for (int a = -135; a <= 135; a += 10) {
+        int x = BIG_X + DIAL_R * isin(a) / 256, y = BIG_Y - DIAL_R * isin(a + 90) / 256;
+        uint16_t color = pop_angle != NO_ANGLE && a <= pop_angle ? GREEN : DIM;
+        paint_fill((unsigned)(x - 1), (unsigned)(y - 1), 3, 3, color);
+    }
+    if (pop_angle != NO_ANGLE) {
+        int x = BIG_X + DIAL_R * isin(pop_angle) / 256, y = BIG_Y - DIAL_R * isin(pop_angle + 90) / 256;
+        paint_fill((unsigned)(x - 2), (unsigned)(y - 2), 5, 5, EYE_RED);
+    }
+    if (paint_rendering) eye_pixels(BIG_X, BIG_Y, BIG_S, pop_iris_x / 16, pop_iris_y / 16);
+}
+/* RGB565 at three quarters, half and a quarter of its brightness. */
+static uint16_t shade(uint16_t c, unsigned level)
+{
+    uint16_t quarter = (uint16_t)((c >> 2) & 0x39e7);
+    return level == 1 ? (uint16_t)(c - quarter) : level == 2 ? (uint16_t)((c >> 1) & 0x7bef) : quarter;
+}
+/* The value window: a rounded square, lit band across the middle, the
+ * three values rolling through it, and an inner shadow along the top and
+ * left (and a fade at the foot) as if it were set into the panel. */
+static void window_draw(void)
+{
+    unsigned middle = WIN_Y + WIN_S / 2;
+    paint_fill(WIN_X, WIN_Y, WIN_S, WIN_S, WIN_FILL);
+    paint_fill(WIN_X + 3, middle - 13, WIN_S - 6, 26, WIN_BAND);
+    /* three rows show: values roll in and out at the slot's edges */
+    clip_top = middle - 3 * ROW_PITCH / 2;
+    clip_bottom = middle + 3 * ROW_PITCH / 2;
+    for (int k = 0; k < 5; ++k) {
+        int y = (int)middle + (k - 2) * ROW_PITCH + pop_roll / 16 - 7;
+        unsigned n = (unsigned)strlen(pop_rows[k]);
+        if (!n || y + 14 <= (int)clip_top || y >= (int)clip_bottom) continue;
+        int off = y + 7 - (int)middle;
+        uint16_t color = off > -ROW_PITCH / 2 && off < ROW_PITCH / 2 ? ACCENT : TEXT;
+        text(WIN_X + (WIN_S - n * 12U) / 2U, (unsigned)y, pop_rows[k], 2, color, KEEP_BG);
+    }
+    clip_top = 0;
+    clip_bottom = FM1_SCREEN_HEIGHT;
+    if (!paint_rendering) return;
+    unsigned row = WIN_Y < paint_top ? paint_top : WIN_Y;
+    unsigned row_end = WIN_Y + WIN_S < paint_top + PAINT_ROWS ? WIN_Y + WIN_S : paint_top + PAINT_ROWS;
+    unsigned col_start = WIN_X < paint_x ? paint_x : WIN_X;
+    unsigned col_end = WIN_X + WIN_S < paint_end ? WIN_X + WIN_S : paint_end;
+    unsigned stride = paint_end - paint_x;
+    for (; row < row_end; ++row)
+        for (unsigned col = col_start; col < col_end; ++col) {
+            int lx = (int)(col - WIN_X), ly = (int)(row - WIN_Y), far = WIN_S - 1 - WIN_R;
+            int cx = lx < WIN_R ? WIN_R : lx > far ? far : lx;
+            int cy = ly < WIN_R ? WIN_R : ly > far ? far : ly;
+            int d2 = (lx - cx) * (lx - cx) + (ly - cy) * (ly - cy);
+            uint16_t *pixel = paint_pixels + (row - paint_top) * stride + col - paint_x;
+            if (d2 > WIN_R * WIN_R + WIN_R) { *pixel = BACK; continue; }
+            if (d2 > (WIN_R - 1) * (WIN_R - 1) + WIN_R - 1) { *pixel = TEXT; continue; }
+            int edge = lx < ly ? lx : ly, foot = WIN_S - 1 - ly, right = WIN_S - 1 - lx;
+            unsigned level = edge <= 2 ? 3 : edge <= 4 ? 2 : edge <= 7 ? 1 : 0;
+            if (foot <= 3 && level < 2) level = 2;
+            else if ((foot <= 6 || right <= 2) && level < 1) level = 1;
+            if (level) *pixel = shade(*pixel, level);
+        }
+}
+/* Words wrapped at `width` characters, at most `lines` lines; returns the
+ * row below the last. */
+static unsigned wrapped(unsigned x, unsigned y, const char *s, unsigned width, unsigned lines, uint16_t color)
+{
+    char line[40];
+    if (width >= sizeof line) width = sizeof line - 1;
+    while (*s && lines--) {
+        while (*s == ' ') ++s;
+        unsigned n = (unsigned)strlen(s);
+        if (n > width) {
+            n = width;
+            while (n && s[n] != ' ') --n;
+            if (!n) n = width;
+        }
+        memcpy(line, s, n);
+        line[n] = 0;
+        text(x, y, line, 1, color, BACK);
+        s += n;
+        y += 10;
+    }
+    return y;
+}
+static __attribute__((noinline, cold, minsize)) void popup_draw(void)
+{
+    uint32_t sig = (uint32_t)(pop_angle + 1000) << 16 ^ (uint32_t)(pop_iris_x / 16 + 64) << 8 ^
+                   (uint32_t)(pop_iris_y / 16 + 64);
+    if (cache->pop_dial != sig) {
+        cache->pop_dial = sig;
+        dial_draw();
+    }
+    sig = signature((uint32_t)(pop_roll / 16), pop_rows, sizeof pop_rows);
+    if (cache->pop_list != sig) {
+        cache->pop_list = sig;
+        window_draw();
+    }
+    sig = signature(signature((uint32_t)(uintptr_t)pop_help, pop_where, (unsigned)strlen(pop_where)),
+                    pop_knobs, (unsigned)strlen(pop_knobs));
+    if (cache->pop_text != sig) {
+        cache->pop_text = sig;
+        rounded_outline(2, 2, 236, 236, TEXT);
+        paint_fill(6, 127, 228, 108, BACK);
+        paint_fill(12, 128, 216, 1, DIM);
+        text(12, 133, pop_where, 1, DIM, BACK);
+        text(12, 144, pop_name, 2, ACCENT, BACK);
+        unsigned y = wrapped(12, 163, pop_help, 36, pop_knobs[0] ? 6 : 7, TEXT);
+        if (pop_knobs[0]) text(12, y > 213 ? y : 213, pop_knobs, 1, GREEN, BACK);
+    }
+}
 /* the REC light: on while a take records, blinking while armed */
 static unsigned rec_lit(void)
 {
@@ -748,13 +1093,15 @@ static void draw_page(void)
     if (page != cache->shown_page) {
         cache->shown_page = page;
         paint_fill(0, 0, 240, 240, BACK);
-        paint_fill(0, 29, 240, 1, PANEL);
+        if (!pop_shown) paint_fill(0, 29, 240, 1, PANEL);
         cache->title_cache = cache->hint_cache = cache->eye_cache = cache->battery_cache = ~0U;
+        cache->pop_dial = cache->pop_list = cache->pop_text = ~0U;
         memset(cache->foot_cache, 0xff, sizeof cache->foot_cache);
         memset(cache->row_cache, 0xff, sizeof cache->row_cache);
         memset(cache->tile_cache, 0xff, sizeof cache->tile_cache);
     }
     if (!paint_rendering) leds();
+    if (pop_shown) { popup_draw(); return; }
     if (page == BLE) draw_ble(&frame_ble);
     else if (demo_shown) monks_draw();
     else verbalizer_draw();
@@ -771,6 +1118,7 @@ static void draw(const struct fm1_ble_status *ble)
         saved_cache.shown_page = ~0U; /* repaint the whole page */
     }
     eye_update(frame_time);
+    popup_update(frame_time);
     frame_ble = *ble;
     if (page == VERBALIZER) fm1_verbalizer_view(&frame_view);
     if (page == BLE) {
@@ -1011,7 +1359,7 @@ static void rec_pressed(uint32_t now, int seq_held)
     }
     if (a->stagger == ARR_STAGGER_ORIGINAL) {
         /* Seven's drift is a fixed score, with no phrases to record into */
-        notice = "SET STAGGER OFF OR CANON TO RECORD";
+        notice = "CLOCK: SET STAGGER OFF OR CANON";
         notice_until = now + 2500U;
         return;
     }
@@ -1106,10 +1454,18 @@ static void verbalizer_controls(const struct fm1_controls *controls, uint32_t pr
             replace_until = notice_until = (now + 3000U) | 1U;
         } else notice = "SAVE FAILED";
     }
-    if (controls->encoders[0])
+    if (controls->encoders[0]) {
+        popup_open(POP_SELECT, now);
         vb_page_go((unsigned)clamp((int)vb_page + (controls->encoders[0] > 0 ? 1 : -1), 0, FM1_VB_PAGES - 1));
-    for (unsigned i = 1; i < 7; ++i)
+    }
+    for (unsigned i = 1; i < 7; ++i) {
+        if (!controls->encoders[i]) continue;
+        /* WORD plays the Words mode's word, so turning it goes to Words. */
+        if (i - 1 == FM1_VB_SLOT_WORD && vb_page != FM1_VB_WORDS && fm1_vb_label(vb_page, i - 1))
+            vb_page_go(FM1_VB_WORDS);
+        if (fm1_vb_label(vb_page, i - 1)) popup_open(i, now);
         fm1_vb_turn(vb_page, i - 1, fm_encoder_delta(i, controls->encoders[i]));
+    }
 }
 void groove_screen_control(void)
 {
@@ -1130,6 +1486,8 @@ void groove_screen_control(void)
         notice = master_notice;
         notice_until = now + 1200U;
     }
+    if (master_changed && page == VERBALIZER) popup_open(POP_MASTER, now);
+    if (pressed) pop_open = 0; /* a button closes the knob popup */
     if (now - health_at >= 500U) {
         struct fm1_audio_stats dma;
         fm1_audio_stats_read(&dma);
@@ -1216,8 +1574,7 @@ void groove_screen_control(void)
         /* the transport: stops whatever plays, or starts the Song page's
          * choice (the hymn as sung, at first). On the Verbalizer's page. */
         if (!fm1_verbalizer_play()) page = VERBALIZER;
-    } else if ((pressed & BUTTON(REC)) && page == VERBALIZER &&
-               (vb_page == FM1_VB_PARTS || vb_page == FM1_VB_SONG)) {
+    } else if ((pressed & BUTTON(REC)) && page == VERBALIZER && vb_page >= FM1_VB_PARTS) {
         rec_pressed(now, (controls.buttons & BUTTON(SEQ)) != 0);
         if (controls.buttons & BUTTON(SEQ)) seq_used = 1;
     } else if (pressed & BUTTON(REC)) {

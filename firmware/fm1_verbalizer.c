@@ -370,6 +370,21 @@ int fm1_verbalizer_set_knob(unsigned knob, unsigned value)
     return result;
 }
 
+unsigned fm1_verbalizer_mode_knob(unsigned in_mode, unsigned knob)
+{
+    return in_mode > VB_MODE_FORMANTS ? 0U : patch[in_mode][knob & (VB_NUM_POTS - 1U)];
+}
+
+int fm1_verbalizer_set_mode_knob(unsigned in_mode, unsigned knob, unsigned value)
+{
+    if (in_mode > VB_MODE_FORMANTS || knob >= VB_NUM_POTS || value > 255)
+        return -1;
+    if (in_mode == mode)
+        return fm1_verbalizer_set_knob(knob, value);
+    patch[in_mode][knob] = (uint8_t)value;  /* sent when the mode is entered */
+    return 0;
+}
+
 /* Give the engine a mode and that mode's sixteen knobs: all or nothing. */
 static int enter(unsigned next)
 {

@@ -55,7 +55,7 @@ function check(name, ok, detail) {
 
 const SILENT = 1e-4, AUDIBLE = 0.01;
 const OCT_UP = 1, GLO = 7, HOME = 8, SAVE = 9, ARP = 10; // buttons
-const SELECT = 0, ALGORITHM = 1, KNOB1 = 2, KNOB2 = 3;   // encoders
+const SELECT = 0, ALGORITHM = 1, KNOB1 = 2, KNOB2 = 3, KNOB4 = 5, PRESETS = 6;   // encoders
 const VERBALIZER_PAGE = 19, BLUETOOTH_PAGE = 7;
 const state = () => new Uint8Array(c.memory.buffer, c.sim_state(), 225);
 const shownPage = () => state()[1];
@@ -155,28 +155,29 @@ const tap = (button) => { press(button); peak(0.05); return vbPage(); };
 check('it starts on Trigger, with ENV lit', vbPage() === 1 && led(ENV) === 1, `page ${vbPage()}`);
 check('ENV steps to Sustain and Release, then round to Trigger',
   [tap(ENV), tap(ENV), tap(ENV), tap(ENV)].join() === '2,3,1,2', 'pages');
-check('EDIT steps through Formant 1-3', [tap(EDIT), tap(EDIT), tap(EDIT)].join() === '5,6,7' && led(EDIT) === 1 && led(ENV) === 0, 'pages');
+check('EDIT steps through Formant 1-4', [tap(EDIT), tap(EDIT), tap(EDIT), tap(EDIT), tap(EDIT)].join() === '5,6,7,8,5' && led(EDIT) === 1 && led(ENV) === 0, 'pages');
+tap(EDIT); tap(EDIT);                        // on to Formant 3
 check('ENV comes back to Sustain, where it was left', tap(ENV) === 2 && led(ENV) === 1, `page ${vbPage()}`);
 check('LFO opens Vibrato', tap(LFO) === 4 && led(LFO) === 1, `page ${vbPage()}`);
-check('FX opens Space', tap(FX) === 8 && led(FX) === 1 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
+check('FX opens Space', tap(FX) === 9 && led(FX) === 1 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
 check('and is no longer a colour switch', green() > 1000, `${green()} green pixels`);
 check('HOME opens Words', tap(HOME) === 0 && led(HOME) === 1 && led(FX) === 0, `page ${vbPage()}`);
 check('SCL leaves the page alone', tap(SCL) === 0 && led(SCL) === 1, `page ${vbPage()}`);
 tap(SCL);                                    // the keys back to the mode
-check('GLO opens Clock', tap(GLO) === 9 && led(GLO) === 1 && led(HOME) === 0, `page ${vbPage()}`);
+check('GLO opens Clock', tap(GLO) === 10 && led(GLO) === 1 && led(HOME) === 0, `page ${vbPage()}`);
 check('EDIT comes back to Formant 3', tap(EDIT) === 7, `page ${vbPage()}`);
 tap(ENV); tap(ENV);  // back to Sustain, where ENV was left, then Release
 check('SELECT turns from Release to Vibrato', (turn(SELECT, 1), vbPage()) === 4 && led(LFO) === 1, `page ${vbPage()}`);
 // Space leaves the mode alone: the Trigger / Sustain / Release echo is shown
-// and changed there. KNOB 1 turns stereo off: the lowest key then sounds in
+// and changed there. KNOB 2 turns stereo off: the lowest key then sounds in
 // the middle; on again, on the left.
 tap(FX);
-check('Space keeps the mode, and shows its echo', vbPage() === 8, `page ${vbPage()}`);
-turn(KNOB1, -1);
+check('Space keeps the mode, and shows its echo', vbPage() === 9, `page ${vbPage()}`);
+turn(KNOB2, -1);
 peak(0.1);
 level = balance(53);
 check('STEREO off: the lowest key sounds in the middle', level > 0.9 && level < 1.1, `left/right ${level.toFixed(2)}`);
-turn(KNOB1, 1);
+turn(KNOB2, 1);
 peak(0.1);
 level = balance(53);
 check('STEREO on: back on the left', level > 2, `left/right ${level.toFixed(2)}`);
@@ -189,7 +190,7 @@ check('the settings sector is still blank', word(flashCopy(), SETTINGS) === 0xff
 check('a stock editor shortcut is refused', c.sim_open(2) === -1, 'sim_open(2)');
 check('and the page stays', shownPage() === VERBALIZER_PAGE, `page ${shownPage()}`);
 
-// One page back from Trigger is Words, where ALGORITHM picks the word. The
+// One page back from Trigger is Words; ALGORITHM picks its word. The
 // fourteenth is "yes": it ends in a hiss, which "blah" has none of, so its
 // signal changes sign far more often. Samples below -60 dB are not counted:
 // the faint echo of the original's spatializer (42 dB down even with the echo
@@ -222,11 +223,12 @@ midi(0x80, 60, 0);
 turn(SELECT, 1);
 
 // From Trigger, four pages on is Formant 1: Formants mode, a voiced vowel.
-turn(SELECT, 4);
+// VOICE is KNOB 1 of the next, Formant 2.
+turn(SELECT, 5);
 midi(0x90, 60, 127);
 level = peak(0.5);
 check('Formant pages play the Formants patch', level > AUDIBLE, level.toFixed(4));
-turn(ALGORITHM, -40);  // VOICE down to nothing
+turn(KNOB1, -40);  // VOICE down to nothing
 peak(0.3);
 level = peak(0.2);
 check('turning VOICE down silences it', level < SILENT, level.toExponential(2));
@@ -361,14 +363,14 @@ check('the DX7 banks after them are untouched',
   check('and the keys still play after them', level > AUDIBLE, level.toFixed(4));
   c.sim_midi_capture(0);
 
-  // The Clock page: KNOB 1 (SYNC) clockwise from AUTO is INT, which ignores
+  // The Clock page: KNOB 2 (SYNC) clockwise from AUTO is INT, which ignores
   // MIDI start and clock; back to AUTO they play again. (The key above went
   // through the stopped arrangement's echo: let it die away.)
   peak(4.0);
   press(GLO);
   peak(0.05);
-  check('GLO shows the Clock page', vbPage() === 9, `page ${vbPage()}`);
-  turn(KNOB1, 1);
+  check('GLO shows the Clock page', vbPage() === 10, `page ${vbPage()}`);
+  turn(KNOB2, 1);
   peak(0.1);
   const clocked = () => {
     let most = 0;
@@ -386,7 +388,7 @@ check('the DX7 banks after them are untouched',
   };
   level = clocked();
   check('SYNC INT ignores MIDI start and clock', level < SILENT, level.toExponential(2));
-  turn(KNOB1, -1);
+  turn(KNOB2, -1);
   peak(0.1);
   level = clocked();
   check('SYNC AUTO follows them again', level > AUDIBLE, level.toFixed(4));
@@ -456,13 +458,14 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
   start();
   peak(0.3);
-  check('SEQ opens Parts, then Song', tapSeq() === 10 && led(SEQ) === 1 && tapSeq() === 11, `page ${vbPage()}`);
-  turn(ALGORITHM, 2);                        // HYMN -> SEVEN -> ARR 1
+  check('SEQ opens Parts, then Mix and Song', tapSeq() === 11 && led(SEQ) === 1 && tapSeq() === 12 && tapSeq() === 13,
+    `page ${vbPage()}`);
+  turn(PRESETS, 2);                          // SONG: HYMN -> SEVEN -> ARR 1
   peak(0.1);
   press(PLAY);
   level = peak(3.0);
   check('PLAY plays arrangement 1', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
-  check('with the Song page still shown', vbPage() === 11 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
+  check('with the Song page still shown', vbPage() === 13 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
   c.sim_control(1, 20, 1);
   level = peak(0.5);
   c.sim_control(1, 20, 0);
@@ -474,7 +477,7 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   c.sim_control(1, 0, 0);
   c.sim_control(0, SEQ, 0);
   peak(0.1);
-  check('SEQ held: a key is a launch pad, and the page stays', vbPage() === 11 && led(PLAY) === 1, `page ${vbPage()}`);
+  check('SEQ held: a key is a launch pad, and the page stays', vbPage() === 13 && led(PLAY) === 1, `page ${vbPage()}`);
   press(PLAY);
   peak(3.0);
   level = peak(0.3);
@@ -531,14 +534,13 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
   start();
   peak(0.3);
-  tapSeq();
-  tapSeq();                                  // Song
-  turn(ALGORITHM, 2);                        // ARR 1
+  check('SEQ opens Parts', tapSeq() === 11, `page ${vbPage()}`);
+  turn(PRESETS, 2);                          // SONG: ARR 1, from any page
   peak(0.1);
-  check('back to Parts', tapSeq() === 10, `page ${vbPage()}`);
-  turn(KNOB1, 3);                            // bass: VOWEL -> SEVEN -> BLAH -> YEAH
-  turn(ALGORITHM, 1);                        // tenor
-  turn(KNOB1, 40);                           // to the end: T/S/R
+  check('PRESETS chooses the song and the page stays', vbPage() === 11, `page ${vbPage()}`);
+  turn(KNOB2, 3);                            // bass: VOWEL -> SEVEN -> BLAH -> YEAH
+  turn(KNOB1, 1);                            // PART: the tenor
+  turn(KNOB2, 40);                           // to the end: T/S/R
   peak(0.1);
   press(PLAY);
   level = peak(3.0);
@@ -603,9 +605,7 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   press(REC);
   peak(0.1);
   check('REC on Parts over the hymn asks for an arrangement', led(REC) === 0 && led(PLAY) === 0, `rec ${led(REC)}`);
-  tapSeq();
-  turn(ALGORITHM, 2);                        // ARR 1
-  tapSeq();                                  // Parts: the bass
+  turn(PRESETS, 2);                          // ARR 1; still Parts, the bass
   press(REC);
   peak(0.1);
   check('REC arms the bass and starts the arrangement, recording its first phrase at once',
@@ -651,10 +651,11 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   press(SAVE);
   peak(0.2);
   record = flashCopy();
-  check('SEQ held + REC clears it, and the page stays', record[take] === 0 && vbPage() === 10,
+  check('SEQ held + REC clears it, and the page stays', record[take] === 0 && vbPage() === 11,
     `phrase ${record[take]} page ${vbPage()}`);
-  tapSeq();                                  // Song
-  turn(6, 1);                                // PRESETS: stagger OFF -> ORIG
+  press(GLO);                                // Clock
+  turn(KNOB4, 1);                            // STAGGER: OFF -> ORIG
+  tapSeq();                                  // back to Parts
   peak(0.1);
   press(REC);
   check('with the stagger ORIG, REC neither arms nor plays', recLight() === 0 && led(PLAY) === 0,
@@ -667,9 +668,7 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
   start();
   peak(0.3);
-  tapSeq();
-  tapSeq();
-  turn(ALGORITHM, 7);                        // HYMN, SEVEN, ARR 1 ... ARR 6
+  turn(PRESETS, 7);                          // HYMN, SEVEN, ARR 1 ... ARR 6
   press(PLAY);
   peak(20.0);
   level = peak(1.0);
@@ -698,10 +697,8 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   press(SCL);
   peak(0.1);
   check('SEL again: the mode, unlit', led(SCL) === 0, `light ${led(SCL)}`);
-  tapSeq();
-  tapSeq();
-  turn(ALGORITHM, 2);                        // ARR 1
   tapSeq();                                  // Parts
+  turn(PRESETS, 2);                          // ARR 1
   press(REC);
   peak(0.2);
   check('REC lights SEL: the keys sing the part recorded', led(SCL) === 1, `light ${led(SCL)}`);
@@ -728,9 +725,7 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   tapSeq();
   check('Parts shows the tempo in the header', !same(title, area(0, 0, 135, 29)), 'header compared');
   const empty = area(16, 33, 216, 40);
-  tapSeq();
-  turn(ALGORITHM, 2);                        // ARR 1
-  tapSeq();                                  // Parts
+  turn(PRESETS, 2);                          // ARR 1 (PLAY closes its popup)
   press(PLAY);
   peak(3.0);
   const lanes = area(16, 33, 216, 40);
@@ -738,6 +733,7 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   check('Parts draws note blocks while it plays', blocks > 300, `${blocks} pixels`);
   peak(1.0);
   check('and they scroll', !same(lanes, area(16, 33, 216, 40)), 'lanes compared');
+  tapSeq();                                  // Mix
   tapSeq();                                  // Song
   peak(0.3);
   const litSlots = area(8, 34, 224, 17).filter((p) => p === ACCENT).length;
@@ -747,6 +743,55 @@ check('REC again stops it', level < SILENT && led(REC) === 0, level.toExponentia
   press(8);                                  // HOME: Words
   peak(0.3);
   check('stopped, Words shows the title again', same(title, area(0, 0, 135, 29)), 'header compared');
+}
+
+// ALGORITHM is WORD and PRESETS is SONG on every page; SELECT turns the
+// banks of KNOB 1-4. On Trigger, WORD changes the Words mode's word (knob 0
+// of the first knob set), leaves the trigger phoneme (knob 0 of the
+// second) alone and goes to Words. Turning any of them opens the knob popup: the big eye's
+// red iris, and a list that rolls to the new value and settles. A button
+// closes it; so does 2 s without a turn.
+{
+  const RED = 0xf800;
+  const area = (x, y, w, h) => {
+    const px = new Uint16Array(c.memory.buffer, c.sim_pixels(), 57600), out = [];
+    for (let r = y; r < y + h; r++) for (let q = x; q < x + w; q++) out.push(px[r * 240 + q]);
+    return out;
+  };
+  const same = (a, b) => a.every((p, i) => p === b[i]);
+  const red = () => area(8, 16, 101, 101).filter((p) => p === RED).length;
+  start();
+  peak(0.3);
+  press(SAVE);
+  peak(0.2);
+  const before = flashCopy();
+  check('it starts on Trigger, with no popup', vbPage() === 1 && red() < 100, `page ${vbPage()} red ${red()}`);
+  turn(ALGORITHM, 1);
+  peak(0.05);
+  check('WORD opens the popup with the big eye', red() > 800, `${red()} red pixels`);
+  peak(0.5);
+  press(SAVE);
+  peak(0.2);
+  check('SAVE closes it', red() < 100, `${red()} red pixels`);
+  const after = flashCopy();
+  check('WORD on Trigger sets the Words mode\'s next word', after[KNOBS + 8] === ((before[KNOBS + 8] / 15 | 0) + 1) * 15 + 7,
+    `${before[KNOBS + 8]} -> ${after[KNOBS + 8]}`);
+  check('and leaves the trigger phoneme alone', after[KNOBS + 8 + 16] === before[KNOBS + 8 + 16],
+    `${before[KNOBS + 8 + 16]} -> ${after[KNOBS + 8 + 16]}`);
+  check('and goes to the Words page', vbPage() === 0, `page ${vbPage()}`);
+  turn(KNOB1, 1);                            // LENGTH
+  peak(0.04);
+  const rolling = area(116, 8, 116, 116);
+  peak(0.6);
+  const settled = area(116, 8, 116, 116);
+  peak(0.3);
+  check('the list rolls to the new value', !same(rolling, settled), 'window compared');
+  check('and settles there', same(settled, area(116, 8, 116, 116)), 'window compared');
+  peak(2.5);
+  check('the popup goes 2 s after the last turn', red() < 100 && vbPage() === 0, `${red()} red pixels`);
+  turn(SELECT, 1);
+  peak(0.3);
+  check('SELECT turns the bank, with the popup', vbPage() === 1 && red() > 800, `page ${vbPage()} red ${red()}`);
 }
 
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');

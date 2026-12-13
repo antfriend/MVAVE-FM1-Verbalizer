@@ -163,6 +163,11 @@ int fm1_verbalizer_set_sync(unsigned sync);
 unsigned fm1_verbalizer_clock_bpm(void);
 unsigned fm1_verbalizer_knob(unsigned knob);                 /* 0..255 */
 int fm1_verbalizer_set_knob(unsigned knob, unsigned value);  /* 0..255 */
+/* The same for one mode's knob set, whichever mode plays: the engine hears
+ * it only if that mode is the current one. (The WORD encoder edits the
+ * Words mode's word from every page.) */
+unsigned fm1_verbalizer_mode_knob(unsigned mode, unsigned knob);
+int fm1_verbalizer_set_mode_knob(unsigned mode, unsigned knob, unsigned value);
 
 /*
  * Keeping the knobs across a restart. Control task only, as for all of the

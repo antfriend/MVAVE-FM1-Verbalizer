@@ -75,7 +75,7 @@ The engine first added 18.9 KB. What brought it down:
 | Compile everything that does not run per sample for size (`VB_COLD_CODE`). | 2.2 KB |
 | Cut the stock DX7 factory bank from 128 voices to 16. | 9.1 KB |
 
-That was for the first build, which kept the stock instrument; cutting its factory bank was only acceptable in a test build. The current firmware replaces the stock screens (`app/screen.c`) and the other stock sources instead, which leaves 63 KB free.
+That was for the first build, which kept the stock instrument; cutting its factory bank was only acceptable in a test build. The current firmware replaces the stock screens (`app/screen.c`) and the other stock sources instead, which left 63 KB free then; the pages, arranger and knob popup added since leave about 21 KB (431,976 bytes, 2026-12-13).
 
 RAM is not tight: the engine needs about 4 KB of working memory, 8 KB for the two tables and 9 KB of RAM-resident code and filter table, against 276 KB the stock firmware already uses.
 
