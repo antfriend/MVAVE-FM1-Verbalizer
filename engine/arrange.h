@@ -288,6 +288,25 @@ void arr_key_release(const arr_player *pl, int part, vt_params *p, vocal_tract *
 void arr_record(arr_player *pl, int part);   /* ignored under ORIGINAL */
 void arr_record_key(arr_player *pl, unsigned gp, bool down);
 
+/*
+ * The part's line in `phrase` (0..ARR_PHRASES-1) as ARR_TAKE_STEPS
+ * sixteenths, as arr_take holds them: its take if it has one for that
+ * phrase, otherwise the score's notes (pitch as written, a beat or half a
+ * beat long; the held note at the phrase's end counts as a beat).
+ */
+void arr_phrase_steps(const arrangement *a, int part, unsigned phrase, uint8_t step[ARR_TAKE_STEPS]);
+
+/*
+ * Step entry (the Parts page with REC on): the note at `position` (phrase x
+ * ARR_TAKE_STEPS + step) of the part's line becomes `gp`. The part's take
+ * moves to that phrase first if it is elsewhere, starting from the line as
+ * it sings now. A note keeps its length; on a rest a note a beat long starts
+ * there, as far as the next note. Returns the position of the part's next
+ * note in the phrase, or `position` if there is none.
+ */
+#define ARR_POSITIONS (ARR_PHRASES * ARR_TAKE_STEPS)
+unsigned arr_edit_note(arrangement *a, int part, unsigned position, unsigned gp);
+
 /* Play `phrase` (0..ARR_PHRASES-1) once from the next bar (ARR_BAR_TICKS,
  * counted from the start), cutting off what plays; then the chain carries
  * on with the slot after the one that was cut off. Each part counts bars in

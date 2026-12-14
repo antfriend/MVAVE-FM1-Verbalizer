@@ -44,27 +44,28 @@ enum { SET_STEREO = 240, SET_CRACKLE = 241, SET_TEMPO = 242, SET_SYNC = 243, SET
 
 /* The arrangement's controls, in the knob field of an ARRANGER slot. */
 enum { A_PART, A_SINGS, A_TRANSPOSE, A_LEVEL, A_PAN, A_PLAYS,
-       A_SONG, A_CHAIN, A_PHRASE, A_HOLD, A_REST, A_STAGGER };
+       A_SONG, A_CHAIN, A_PHRASE, A_HOLD, A_REST, A_STAGGER, A_POSITION };
 
 enum { L_PHONE, L_TIME, L_VOLUME, L_VIB, L_RATE, L_VOICE, L_F1, L_F2, L_F3, L_F4, L_GLIDE,
        L_BREATH, L_NASAL, L_NFREQ, L_FRIC, L_FFREQ, L_PITCH, L_LENGTH, L_WORD, L_ECHO,
        L_T_RATE, L_S_RATE, L_R_RATE, L_STEREO, L_CRACKLE,
        L_TEMPO, L_SYNC, L_CLOCK_IN, L_PART, L_SINGS, L_TRANSPOSE, L_LEVEL, L_PAN, L_PLAYS,
-       L_SONG, L_CHAIN, L_PHRASE, L_HOLD, L_REST, L_STAGGER, LABELS };
+       L_SONG, L_CHAIN, L_PHRASE, L_HOLD, L_REST, L_STAGGER, L_POSITION, LABELS };
 
-static const char labels[LABELS][7] = {
-    "PHONE", "TIME", "VOLUME", "VIB", "RATE", "VOICE", "F1", "F2", "F3", "F4", "GLIDE",
+static const char labels[LABELS][9] = {
+    "PHONEME", "TIME", "VOLUME", "VIB", "RATE", "VOICE", "F1", "F2", "F3", "F4", "GLIDE",
     "BREATH", "NASAL", "N FREQ", "FRIC", "F FREQ", "PITCH", "LENGTH", "WORD", "ECHO",
     "T RATE", "S RATE", "R RATE", "STEREO", "CRACK",
     "TEMPO", "SYNC", "MIDI", "PART", "SINGS", "TRANSP", "LEVEL", "PAN", "PLAYS",
-    "SONG", "SLOT", "PHRASE", "HOLD", "REST", "STAGGR"
+    "SONG", "SLOT", "PHRASE", "HOLD", "REST", "STAGGR", "POSITION"
 };
 
 /* The popup's long names and descriptions, in the order of the labels. The
  * screen wraps them at 36 characters a line, seven lines at most. */
 static const char *const help[LABELS][2] = {
-    [L_PHONE]  = {"PHONEME", "THE SOUND THIS PHASE GLIDES TO: A VOWEL, A CONSONANT, A WORD, OR OFF. "
-                  "TRIGGER SOUNDS AT KEY DOWN, SUSTAIN AGAIN AND AGAIN WHILE A KEY IS HELD, RELEASE AT KEY UP."},
+    [L_PHONE]  = {"PHONEME", "THE SOUND THIS PHASE GLIDES TO: A VOWEL, A CONSONANT, A WORD, OFF, OR "
+                  "FORMANT, THE TRACT AS THE FORMANT PAGES SET IT. TRIGGER AT KEY DOWN, SUSTAIN WHILE HELD, "
+                  "RELEASE AT KEY UP."},
     [L_TIME]   = {"GLIDE TIME", "HOW LONG THIS PHASE TAKES TO GLIDE TO ITS PHONEME, 0 TO 357 MS. "
                   "SHORT GIVES A HARD EDGE, LONG A SLOW MORPH FROM ONE SOUND TO THE NEXT."},
     [L_VOLUME] = {"VOLUME", "HOW LOUD THE VOICE IS IN THIS PHASE: THE GLOTTAL AMPLITUDE. HIGH KEYS ARE "
@@ -94,8 +95,9 @@ static const char *const help[LABELS][2] = {
     [L_PITCH]  = {"PITCH OFFSET", "MOVES EVERY KEY UP OR DOWN, -6 TO +6 SEMITONES."},
     [L_LENGTH] = {"WORD LENGTH", "HOW LONG EACH WORD TAKES. IT STRETCHES THE VOWELS AND GLIDES AND "
                   "LEAVES THE CONSONANTS AS THEY ARE."},
-    [L_WORD]   = {"WORD", "THE WORD THE KEYS SAY IN WORDS MODE (HOME), ONE OF EIGHTEEN, EACH AT THE "
-                  "KEY'S PITCH. TURNING IT OPENS THE WORDS PAGE. ARRANGEMENT PARTS CHOOSE THEIR OWN WITH SINGS."},
+    [L_WORD]   = {"WORD", "WHAT THE KEYS SAY: T/S/R, FIRST, OPENS THE TRIGGER, SUSTAIN AND RELEASE "
+                  "PAGES; THE EIGHTEEN WORDS OPEN WORDS (HOME), EACH SAID AT THE KEY'S PITCH. ON PARTS "
+                  "THIS KNOB IS SINGS."},
     [L_ECHO]   = {"ECHO", "ONE OF THE ORIGINAL'S EIGHT ECHO SETTINGS. EACH REPEAT COMES 204 MS AFTER "
                   "THE LAST, LOUDER AS THE SETTING RISES, SOME OF IT CROSSING TO THE OTHER SIDE. "
                   "EACH MODE KEEPS ITS OWN."},
@@ -118,7 +120,8 @@ static const char *const help[LABELS][2] = {
     [L_PART]   = {"PART", "WHICH OF THE FOUR VOICES THIS PAGE EDITS: BASS, TENOR, ALTO OR SOPRANO. "
                   "A STAR AND A NUMBER MEAN IT HAS A TAKE RECORDED WITH REC FOR THAT PHRASE."},
     [L_SINGS]  = {"SINGS", "WHAT THE PART SINGS: THE HYMN'S VOWEL, SEVEN, ONE OF THE WORDS, OR T/S/R, "
-                  "THE TRIGGER, SUSTAIN AND RELEASE KNOBS. SEL MAKES THE KEYS SING IT TOO."},
+                  "THE TRIGGER, SUSTAIN AND RELEASE KNOBS. ON THIS PAGE THE KEYS SING IT TOO. "
+                  "ALGORITHM TURNS IT HERE AS WELL."},
     [L_TRANSPOSE] = {"TRANSPOSE", "MOVES THE PART UP OR DOWN, -24 TO +24 SEMITONES."},
     [L_LEVEL]  = {"LEVEL", "THE PART'S VOLUME, 0 TO 100."},
     [L_PAN]    = {"PAN", "WHERE THE PART SITS, FROM -50 AT THE LEFT TO +50 AT THE RIGHT."},
@@ -134,6 +137,9 @@ static const char *const help[LABELS][2] = {
                   "1 TO 8."},
     [L_REST]   = {"FERMATA REST", "HOW MANY BEATS OF SILENCE FOLLOW THE HELD NOTE AT THE END OF EACH "
                   "PHRASE, 0 TO 4."},
+    [L_POSITION] = {"POSITION", "WITH REC ON: WHERE IN THE SCORE THE KEYS WRITE, PHRASE:BEAT.SIXTEENTH. "
+                  "A KEY GIVES THE PART'S NOTE THERE ITS PITCH AND MOVES ON TO THE NEXT; ON A REST "
+                  "IT STARTS A NOTE. THE PART'S TAKE MOVES TO THAT PHRASE."},
     [L_STAGGER] = {"STAGGER", "HOW THE PARTS ENTER: OFF ALL TOGETHER; ORIG EVERY NOTE WHERE THE "
                   "PROPELLER SANG IT (NO CHAIN, NO REC); CANON N EACH PART N BEATS AFTER THE ONE BELOW."}
 };
@@ -213,8 +219,9 @@ static const struct {
      * the arrangement chosen with SONG. */
     {"PARTS", KEEP_MODE,
         {{A_PART, ARRANGER, L_PART}, {A_SINGS, ARRANGER, L_SINGS},
-         {A_TRANSPOSE, ARRANGER, L_TRANSPOSE}, NONE},
-        "ONE PART OF THE ARRANGEMENT: WHAT IT SINGS AND IN WHAT KEY. THE LANES SHOW ITS NOTES."},
+         {A_TRANSPOSE, ARRANGER, L_TRANSPOSE}, {A_POSITION, ARRANGER, L_POSITION}},
+        "ONE PART OF THE ARRANGEMENT: WHAT IT SINGS AND IN WHAT KEY; THE KEYS SING IT. REC "
+        "WRITES ITS NOTES FROM THE KEYS AT POSITION (KNOB 4)."},
     {"MIX", KEEP_MODE,
         {{A_PART, ARRANGER, L_PART}, {A_LEVEL, ARRANGER, L_LEVEL},
          {A_PAN, ARRANGER, L_PAN}, {A_PLAYS, ARRANGER, L_PLAYS}},
@@ -236,6 +243,9 @@ enum { FIRST_NAMED = 3, LAST_PHONEME = 36, OFF = 2 };
 #else
 enum { FIRST_NAMED = 3, NOISE = 20, WORD = 34, LAST_PHONEME = 35, OFF = 2 };
 #endif
+/* FORMANT is phoneme 1 (a spare silence in the original), offered at the
+ * end of the list: this position. */
+enum { FORMANT_AT = LAST_PHONEME + 1 };
 static const char phonemes[] =
     "SOAP\0BEET\0HAT\0\0HOT\0\0RR\0\0\0BALL\0EE\0\0\0I\0\0\0\0E\0\0\0\0A\0\0\0\0"
     "O\0\0\0\0OH\0\0\0FOOT\0BOOT\0R\0\0\0\0L\0\0\0\0UH\0\0\0"
@@ -261,10 +271,28 @@ UI_CODE static void copy(char *out, const char *from, unsigned most)
     *out = 0;
 }
 
+static uint8_t editing;   /* REC on the Parts page: KNOB 4 is POSITION */
+
+UI_CODE void fm1_vb_set_editing(int on)
+{
+    editing = on != 0;
+}
+
+UI_CODE int fm1_vb_editing(void)
+{
+    return editing;
+}
+
 UI_CODE static const struct ctl *ctl_of(unsigned page, unsigned slot)
 {
     if (page >= FM1_VB_PAGES || slot >= FM1_VB_SLOTS)
         return &no_ctl;
+    if (page == FM1_VB_PARTS) {
+        if (slot == FM1_VB_SLOT_WORD)
+            slot = 2;           /* ALGORITHM is SINGS here, as KNOB 2 */
+        else if (slot == 4 && !editing)
+            return &no_ctl;
+    }
     if (slot == FM1_VB_SLOT_WORD)
         return &word_ctl;
     if (slot == FM1_VB_SLOT_SONG)
@@ -318,10 +346,22 @@ UI_CODE static unsigned setting(unsigned knob)
 /* ---- the arranger's pages ------------------------------------------- */
 
 static uint8_t part_shown, chain_shown;   /* PART and SLOT: which one is edited */
+static uint8_t position;                   /* POSITION: where the keys write */
 
 UI_CODE unsigned fm1_vb_cursor(unsigned page)
 {
     return page == FM1_VB_SONG ? chain_shown : part_shown;
+}
+
+UI_CODE unsigned fm1_vb_position(void)
+{
+    return position;
+}
+
+UI_CODE void fm1_vb_edit_key(unsigned gp)
+{
+    position = (uint8_t)arr_edit_note(fm1_verbalizer_edit(), (int)part_shown, position, gp);
+    (void)fm1_verbalizer_commit();
 }
 
 static const char part_names[ARR_PARTS][6] = {"BASS", "TENOR", "ALTO", "SOPR"};
@@ -465,6 +505,7 @@ UI_CODE static void arranger_scale(unsigned control, fm1_vb_scale *s)
         s->at = a->stagger == ARR_STAGGER_CANON ? 1 + a->canon_beats : a->stagger == ARR_STAGGER_ORIGINAL;
         s->hi = 9;
         return;
+    case A_POSITION:  s->at = position; s->hi = ARR_POSITIONS - 1; return;
     default:
         s->at = s->hi = 0;
     }
@@ -523,6 +564,16 @@ UI_CODE static void arranger_text(unsigned control, int v, char *out)
             copy(out, v ? "ORIG" : "OFF", 4);
         }
         return;
+    case A_POSITION:
+        /* phrase:beat.sixteenth, "2:3.1" */
+        v = clampi(v, 0, ARR_POSITIONS - 1);
+        out[0] = (char)('1' + v / ARR_TAKE_STEPS);
+        out[1] = ':';
+        out[2] = (char)('1' + v % ARR_TAKE_STEPS / 4);
+        out[3] = '.';
+        out[4] = (char)('1' + v % 4);
+        out[5] = 0;
+        return;
     default:
         out[0] = 0;
     }
@@ -535,6 +586,9 @@ UI_CODE static void arranger_turn(unsigned control, int detents)
     int step = detents > 0 ? 1 : -1, v;
 
     switch (control) {
+    case A_POSITION:  /* a sixteenth a detent; a fast turn goes further */
+        position = (uint8_t)clampi(position + detents, 0, ARR_POSITIONS - 1);
+        return;
     case A_PART:
         part_shown = (uint8_t)clampi(part_shown + step, 0, ARR_PARTS - 1);
         return;   /* nothing to hand over */
@@ -624,6 +678,8 @@ UI_CODE static unsigned knob_of(unsigned kind, int at)
 
     if (kind == ECHO)
         return vb_echo_pot(at);
+    if (kind == PHONEME && at == FORMANT_AT)
+        at = VB_PH_FORMANT;
     v = step == 1 ? at : at * (int)step + (int)step / 2;
     return (unsigned)clampi(v, 0, 255);
 }
@@ -661,11 +717,20 @@ UI_CODE int fm1_vb_scale_of(unsigned page, unsigned slot, fm1_vb_scale *s)
     s->hi = 255 / (int)step;
     if (kind == PHONEME) {
         s->lo = OFF;
-        s->hi = LAST_PHONEME;
+        s->hi = FORMANT_AT;
+        s->at = v / (int)step == VB_PH_FORMANT ? FORMANT_AT : clampi(v / (int)step, OFF, LAST_PHONEME);
+        return 1;
     }
 #ifndef VB_NO_EXTRAS
-    if (kind == WORD_NAME)
+    if (kind == WORD_NAME) {
+        /* T/S/R first, then the words: T/S/R while that mode plays */
+        s->lo = -1;
         s->hi = VB_WORDS - 1;
+        if (fm1_verbalizer_mode() == VB_MODE_TSR) {
+            s->at = -1;
+            return 1;
+        }
+    }
 #endif
     s->at = clampi(v / (int)step, s->lo, s->hi);
     return 1;
@@ -698,7 +763,9 @@ UI_CODE void fm1_vb_scale_text(unsigned page, unsigned slot, int at, char out[FM
         value = (int)(knob_of(kind, at) * kinds[kind].mul / kinds[kind].div) + kinds[kind].offset;
     }
     if (kind == PHONEME) {
-        if (value < FIRST_NAMED)
+        if (value == VB_PH_FORMANT)
+            copy(out, "FORMANT", 7);
+        else if (value < FIRST_NAMED)
             copy(out, "OFF", 3);
         else {
 #ifdef VB_NO_EXTRAS
@@ -711,7 +778,10 @@ UI_CODE void fm1_vb_scale_text(unsigned page, unsigned slot, int at, char out[FM
     }
 #ifndef VB_NO_EXTRAS
     if (kind == WORD_NAME) {
-        copy(out, words[value < VB_WORDS ? value : VB_WORDS - 1], 7);
+        if (at < 0)
+            copy(out, "T/S/R", 5);
+        else
+            copy(out, words[value < VB_WORDS ? value : VB_WORDS - 1], 7);
         return;
     }
 #endif
@@ -780,6 +850,26 @@ UI_CODE void fm1_vb_turn(unsigned page, unsigned slot, int detents)
             (void)fm1_verbalizer_set_crackle(on);
         return;
     }
+    if (kind == PHONEME || kind == WORD_NAME) {
+        /* one position a detent, along the list as the popup shows it */
+        fm1_vb_scale s;
+        (void)fm1_vb_scale_of(page, slot, &s);
+        value = clampi(s.at + (detents > 0 ? 1 : -1), s.lo, s.hi);
+#ifdef VB_NO_EXTRAS
+        /* skip the run of identical noise phonemes */
+        if (value > NOISE && value < WORD)
+            value = detents > 0 ? WORD : NOISE;
+#endif
+        if (kind == WORD_NAME) {
+            /* T/S/R plays that mode; a word plays Words */
+            if (value >= 0)
+                knob_set(c, knob_of(kind, value));
+            (void)fm1_verbalizer_set_mode(value < 0 ? VB_MODE_TSR : VB_MODE_WORDS);
+            return;
+        }
+        knob_set(c, knob_of(kind, value));
+        return;
+    }
     step = kinds[kind].step;
     value = (int)knob_get(c);
     if (kind == ECHO) {
@@ -798,20 +888,6 @@ UI_CODE void fm1_vb_turn(unsigned page, unsigned slot, int detents)
          * that the engine's division lands on the step meant */
         value = value / step + (detents > 0 ? 1 : -1);
         most = 255 / step;
-        if (kind == PHONEME) {
-#ifdef VB_NO_EXTRAS
-            /* skip the run of identical noise phonemes */
-            if (value > NOISE && value < WORD)
-                value = detents > 0 ? WORD : NOISE;
-#endif
-            if (value < OFF)
-                value = OFF;
-            most = LAST_PHONEME;
-        }
-#ifndef VB_NO_EXTRAS
-        if (kind == WORD_NAME)
-            most = VB_WORDS - 1;
-#endif
         if (value > most)
             value = most;
         value = value < 0 ? 0 : value * step + step / 2;

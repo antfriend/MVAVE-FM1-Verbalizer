@@ -77,7 +77,8 @@ enum {
  * the noise phoneme; 21..33 and 36 are now consonants unless the extras are
  * left out. */
 enum {
-    VB_PH_SILENCE    = 0,  /* 0, 1 and 2 */
+    VB_PH_SILENCE    = 0,  /* 0 and 2; 1 was silence too in the original */
+    VB_PH_FORMANT    = 1,  /* the Formants mode's knobs (vb_voice.fm_pot), not the original's */
     VB_PH_SOAP       = 3,
     VB_PH_BEET       = 4,
     VB_PH_HAT        = 5,
@@ -118,6 +119,7 @@ typedef struct {
     vocal_tract    vt;
     vt_params      p;        /* staged parameters; go() queues a copy */
     const uint8_t *pot;      /* the instrument's VB_NUM_POTS knobs */
+    const uint8_t *fm_pot;   /* the Formants mode's knobs, for VB_PH_FORMANT; 0: none */
     uint8_t        velocity; /* 1..127 scales ga, aa and fa; 127 = as set */
     int8_t         bend;     /* pitch offset in gp units (1/48 octave) */
     uint8_t        mod;      /* mod wheel: least vibrato depth (vp units); 0 = off */

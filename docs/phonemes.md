@@ -4,7 +4,8 @@ A phoneme knob's value divided by 7 selects one of these. The formant columns ar
 
 | No. | Knob value | Phoneme | f1 / f2 / f3 / f4 (bytes) | f1 / f2 / f3 / f4 (Hz) |
 |---|---|---|---|---|
-| 0–2 | 0–20 | silence | unchanged | |
+| 0, 2 | 0–6, 14–20 | silence | unchanged | |
+| 1 | 7–13 | FORMANT: the Formants mode's knobs | as the Formant pages set them | |
 | 3 | 21–27 | s**oa**p | 27 / 48 / 122 / 163 | 527 / 937 / 2383 / 3183 |
 | 4 | 28–34 | b**ee**t (breathy) | 15 / 102 / 158 / 189 | 293 / 1992 / 3086 / 3691 |
 | 5 | 35–41 | h**a**t | 37 / 87 / 128 / 174 | 723 / 1699 / 2500 / 3398 |
@@ -70,5 +71,6 @@ The port corrects this: the table is converted with the same formula as phonemes
 - Phonemes 3–19 set the glottal amplitude to 30 (before the key back-off); the phase's volume knob then replaces it.
 - Every phoneme starts with frication and the nasal branch off. Of the original's phonemes only noise turns frication on, and only the word and "ah" turn the nasal branch on.
 - Silence, including the fade at the end of every release, turns frication off as well as the voice and breath.
+- FORMANT (phoneme 1, a second silence in the original) takes `f1`–`f4`, breath, the nasal branch and frication from the Formants mode's knobs (the Formant 1–4 pages, Formants mode's own set of sixteen), so a keystroke phase can glide to a sound made by hand. Its pitch, vibrato and volume are the phase's own, as for any phoneme; the Formant pages' pitch offset, glide time, voice and vibrato are not used. The FM-1 lists it last, after G. On the desktop (`verbalize`), and in any build that gives the instrument no Formants knobs (`vb_set_formant_pot`), it is a plain vowel.
 
 The original did not reset these. A voice that had played the noise phoneme went on hissing after its key was released, through every later note, until the mode switch was moved; and the nasal setting of "ah" or the word stayed with the voice in the same way.

@@ -6,8 +6,10 @@
  *
  * Two encoders do the same thing on every page:
  *
- *   slot 0      ALGORITHM   WORD: the word of Words mode
  *   slot 5      PRESETS     SONG: what PLAY plays
+ *   slot 0      ALGORITHM   WORD: T/S/R (the Trigger / Sustain / Release
+ *                           mode), then the words of Words mode; on the
+ *                           Parts page it is SINGS, as KNOB 2
  *
  * and the four KNOB encoders (slots 1..4) are a bank that the SELECT
  * encoder turns through. There are fourteen banks ("pages" in the code):
@@ -46,7 +48,7 @@ const char *fm1_vb_page_help(unsigned page);
  * has one. */
 void fm1_vb_page_open(unsigned page);
 
-/* The control's name, at most 6 characters, or 0 if the slot is unused. */
+/* The control's name, at most 8 characters, or 0 if the slot is unused. */
 const char *fm1_vb_label(unsigned page, unsigned slot);
 
 /* The control's name in full (at most 18 characters) and what it does, a
@@ -77,5 +79,14 @@ unsigned fm1_vb_cursor(unsigned page);
 
 /* What a part of the arrangement edited sings, as SINGS shows it ("YEAH"). */
 void fm1_vb_part_sings(unsigned part, char out[FM1_VB_TEXT]);
+
+/* REC on the Parts page: KNOB 4 is POSITION, a sixteenth of the score
+ * (0..ARR_POSITIONS-1), and fm1_vb_edit_key() writes a key's pitch (gp, as
+ * the tract has it) into the part shown there and moves POSITION on to its
+ * next note (arr_edit_note). */
+void fm1_vb_set_editing(int on);
+int fm1_vb_editing(void);
+unsigned fm1_vb_position(void);
+void fm1_vb_edit_key(unsigned gp);
 
 #endif

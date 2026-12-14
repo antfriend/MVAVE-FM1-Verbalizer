@@ -2652,6 +2652,146 @@ static void test_spatializer(void)
     CHECK(SP_RIGHT(out) == -32768);
 }
 
+/* The FORMANT phoneme: a keystroke phase glides to the Formants mode's
+ * knobs, at the phase's own pitch and volume; without them, a vowel. */
+static void test_formant_phoneme(void)
+{
+    static verbalizer vb;
+    static uint8_t fm[VB_NUM_POTS];
+    samples s = { 0 };
+
+    vb_init(&vb);
+    load_patch(&vb, tsr_patch);
+    vb.pot[VB_POT_SUS_PHONEME] = VB_PH_FORMANT * 7 + 3;
+    vb.pot[VB_POT_SUS_VOLUME] = 150;
+    fm[VB_POT_FM_F1] = 37;
+    fm[VB_POT_FM_F2] = 54;
+    fm[VB_POT_FM_F3] = 128;
+    fm[VB_POT_FM_F4] = 179;
+    fm[VB_POT_FM_NA] = 0;
+    fm[VB_POT_FM_FA] = 0;
+    vb_set_formant_pot(&vb, fm);
+    vb_note_on(&vb, 45);
+    render(&vb, &s, 12000, 256);
+    CHECK(vb.voice[0].p.f1 == 37 && vb.voice[0].p.f2 == 54 && vb.voice[0].p.f4 == 179);
+    CHECK(vb.voice[0].p.gp == 100 && vb.voice[0].p.ga > 0);
+    CHECK(peak(s.data + 8000, 4000) > (1 << 24));
+    /* the knobs are read again as the sustain repeats */
+    fm[VB_POT_FM_F1] = 20;
+    render(&vb, &s, 12000, 256);
+    CHECK(vb.voice[0].p.f1 == 20);
+    vb_note_off(&vb, 45);
+    render(&vb, &s, 8000, 256);
+    CHECK(vb_idle(&vb));
+
+    /* with no Formants knobs it still sounds */
+    vb_set_formant_pot(&vb, 0);
+    vb_note_on(&vb, 45);
+    render(&vb, &s, 12000, 256);
+    CHECK(peak(s.data + s.count - 4000, 4000) > (1 << 20));
+    vb_note_off(&vb, 45);
+    render(&vb, &s, 8000, 256);
+    CHECK(total_dropped(&vb) == 0);
+    samples_free(&s);
+}
+
+/* A part's phrase as sixteenths, and step entry into its take. */
+static void test_arrange_steps(void)
+{
+    static arrangement a;
+    uint8_t step[ARR_TAKE_STEPS];
+    unsigned part, phrase, k, notes, next, at;
+
+    arr_default(&a, MONKS_HYMN);
+    for (part = 0; part < ARR_PARTS; part++) {
+        for (phrase = 0; phrase < ARR_PHRASES; phrase++) {
+            arr_phrase_steps(&a, (int)part, phrase, step);
+            CHECK(step[0] != ARR_TAKE_REST && step[0] != ARR_TAKE_TIE);
+            for (k = 0, notes = 0; k < ARR_TAKE_STEPS; k++)
+                notes += step[k] != ARR_TAKE_REST && step[k] != ARR_TAKE_TIE;
+            CHECK(notes >= 4 && notes <= 16);
+        }
+    }
+    /* re-pitch the soprano's second note of phrase 2: the take moves there,
+     * the note keeps its length, and the next note's position comes back */
+    arr_phrase_steps(&a, 3, 1, step);
+    for (at = 1; step[at] == ARR_TAKE_TIE; at++)
+        ;
+    next = arr_edit_note(&a, 3, ARR_TAKE_STEPS + at + 1u, 160);
+    CHECK(a.take[3].phrase == 2);
+    CHECK(a.take[3].step[at] == 160);
+    CHECK(a.take[3].step[at + 1] == step[at + 1]);
+    CHECK(next > ARR_TAKE_STEPS + at && next < 2u * ARR_TAKE_STEPS);
+    CHECK(a.take[3].step[next - ARR_TAKE_STEPS] == step[next - ARR_TAKE_STEPS]);
+    arr_phrase_steps(&a, 3, 1, step);
+    CHECK(step[at] == 160);
+    /* the other phrases still sing the score */
+    arr_phrase_steps(&a, 3, 0, step);
+    CHECK(step[0] != 160 || a.take[3].phrase != 1);
+    /* on a rest: a new note, a beat long at most */
+    vb_fill(a.take[2].step, ARR_TAKE_REST, ARR_TAKE_STEPS);
+    a.take[2].phrase = 4;
+    a.take[2].step[6] = 120;
+    next = arr_edit_note(&a, 2, 3u * ARR_TAKE_STEPS + 4u, 401);
+    CHECK(a.take[2].step[4] == 228 && a.take[2].step[5] == ARR_TAKE_TIE && a.take[2].step[6] == 120);
+    CHECK(next == 3u * ARR_TAKE_STEPS + 6u);
+    next = arr_edit_note(&a, 2, 3u * ARR_TAKE_STEPS + 10u, 100);
+    CHECK(a.take[2].step[10] == 100 && a.take[2].step[13] == ARR_TAKE_TIE &&
+          a.take[2].step[14] == ARR_TAKE_REST);
+    CHECK(next == 3u * ARR_TAKE_STEPS + 10u);
+    arr_clamp(&a);
+    CHECK(a.take[2].phrase == 4);
+}
+
+/* Changing the song while one plays: over an arrangement on its next bar,
+ * over a demo after a short wait, without a stop between. */
+static void test_instrument_switch(void)
+{
+    static verbalizer vb;
+    static int32_t left[VB_SAMPLE_RATE / 10], right[VB_SAMPLE_RATE / 10];
+    static arrangement a;
+    uint32_t bar;
+    int i;
+
+    vb_init(&vb);
+    vb_switch(&vb, VB_PLAY_HYMN);           /* nothing plays: nothing happens */
+    CHECK(!vb_demo_playing(&vb) && !vb.switch_to);
+    arr_default(&a, MONKS_HYMN);
+    a.tempo = 200;
+    vb_arrange_start(&vb, &a);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    vb_switch(&vb, VB_PLAY_SEVEN);
+    bar = vb.switch_bar;
+    CHECK(bar % ARR_BAR_TICKS == 0 && bar > arr_clock(&vb.arr));
+    for (i = 0; i < 4000 && vb_arrange_playing(&vb); i++) {
+        CHECK(arr_clock(&vb.arr) < bar + 2u);
+        vb_render_stereo(&vb, left, right, VB_SCAN_SAMPLES);
+    }
+    /* on the bar it fades out, and Seven starts from silence */
+    CHECK(vb.demo_state == VB_DEMO_FADING && vb.switch_to == VB_PLAY_SEVEN);
+    for (i = 0; i < 100 && vb.demo_state == VB_DEMO_FADING; i++)
+        vb_render_stereo(&vb, left, right, VB_SCAN_SAMPLES);
+    CHECK(i > 2 && i < 30);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb_demo_playing(&vb) && vb.demo.piece == MONKS_SEVEN && !vb.switch_to);
+    /* over a demo: a turn through two songs lands on the last */
+    vb_switch(&vb, VB_PLAY_HYMN);
+    vb_switch(&vb, VB_PLAY_ARRANGEMENT);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb_demo_playing(&vb));
+    for (i = 0; i < 10; i++)
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb_arrange_playing(&vb) && arr_clock(&vb.arr) > 0);
+    CHECK(channel_energy(left, VB_SAMPLE_RATE / 10) > 0);
+    /* stopping calls a switch off */
+    vb_switch(&vb, VB_PLAY_HYMN);
+    vb_arrange_stop(&vb);
+    CHECK(!vb.switch_to);
+    for (i = 0; i < 20; i++)
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(!vb_demo_playing(&vb) && !vb_arrange_playing(&vb));
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
@@ -2673,6 +2813,7 @@ int main(int argc, char **argv)
     test_instrument_extras();
 #endif
     test_instrument_formants();
+    test_formant_phoneme();
     test_instrument_first_note();
     test_instrument_rest();
     test_instrument_midi();
@@ -2692,6 +2833,8 @@ int main(int argc, char **argv)
     test_keys_part();
     test_arrange_examples();
     test_instrument_arrange();
+    test_instrument_switch();
+    test_arrange_steps();
     test_arrange_clock();
     test_instrument_clock();
 

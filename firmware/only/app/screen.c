@@ -6,18 +6,24 @@
  * Every other stock page is gone. What is left:
  *
  *   - the Verbalizer's page, which is where the device starts;
+ *   - SEL (SCL in the code): a title page, the eye and THE VERBALIZER over
+ *     a few paragraphs about it that KNOB 1 scrolls; SEL again goes back;
  *   - PLAY, which plays the song chosen with PRESETS (SONG): the singing
  *     monks or Seven as the Propeller sang them, shown in place of the page
- *     while they sing, or an arrangement; REC records a part's phrase on
- *     the Parts, Mix and Song pages, and sings Seven elsewhere;
- *   - ALGORITHM, the word of Words mode, and PRESETS, the song, on every
- *     page; SELECT turns through the banks of KNOB 1-4;
+ *     while they sing, or an arrangement; another SONG while one plays
+ *     takes over on the next bar;
+ *   - REC, which opens the Parts page and switches on writing notes: KNOB 4
+ *     is POSITION, which scrolls the score along the top, and a key gives
+ *     the part's note there its pitch; again, off. While an arrangement
+ *     plays it records the part's next phrase from the keys instead;
+ *   - PRESETS, the song, and ALGORITHM, the word (T/S/R first, which opens
+ *     the Trigger page; on Parts it is SINGS), on every page; SELECT turns
+ *     through the banks of KNOB 1-4;
  *   - the knob popup, while any encoder or MASTER turns;
  *   - the page buttons: HOME opens Words, ENV steps through Trigger, Sustain
  *     and Release, LFO opens Vibrato, EDIT steps through Formant 1-4, FX
- *     opens Space, GLO Clock, and a tap on SEQ steps through Parts, Mix and Song
- *     (SCL, labelled SEL on the panel, has no page: it switches the keys
- *     between the mode's sound and the Parts page's part);
+ *     opens Space, GLO Clock, and a tap on SEQ steps through Parts, Mix and
+ *     Song; on Parts the keys sing the part shown, in its SINGS voice;
  *   - SEQ held: the keys launch the arrangement instead of playing, F3 to
  *     G#3 muting the four parts and A3 to C4 cueing phrases 1 to 4;
  *   - the Bluetooth page, on ARP (ARP again goes back);
@@ -171,8 +177,7 @@ enum { OCT_DOWN, OCT_UP, FX, SCL, ENV, LFO, EDIT, GLO, HOME, SAVE, ARP, SEQ, PLA
  * 1-4, FX Space, GLO Clock, SEQ Parts, Mix and Song. From elsewhere a button
  * opens the page last used in its run; pressed again it steps to the next,
  * round to the first. SEQ does so when it is let go, unless the keys were
- * used as launch pads while it was held. SCL has no page yet
- * (docs/arranger-plan.md). */
+ * used as launch pads while it was held. SCL opens the title page. */
 enum { PAGE_GROUPS = 7 };
 static const struct { uint8_t button, first, last; } page_group[PAGE_GROUPS] = {
     {HOME, FM1_VB_WORDS, FM1_VB_WORDS}, {ENV, FM1_VB_TRIGGER, FM1_VB_RELEASE},
@@ -189,6 +194,8 @@ static uint32_t pad_keys;
 static unsigned seq_used;
 #define BUTTON(b) (1U << (b))
 static unsigned page = VERBALIZER, vb_page = FM1_VB_TRIGGER, vb_loaded;
+/* SEL's title page: shown, and the first line of its text in view */
+static unsigned title_on, title_scroll;
 static unsigned group_of(unsigned p)
 {
     unsigned g = 0;
@@ -198,6 +205,8 @@ static unsigned group_of(unsigned p)
 /* Every page change goes through here, so each button remembers its page. */
 static void vb_page_go(unsigned p)
 {
+    /* writing notes (REC) belongs to the Parts page */
+    if (p != FM1_VB_PARTS) fm1_vb_set_editing(0);
     vb_page = p;
     group_page[group_of(p)] = (uint8_t)p;
     fm1_vb_page_open(p);
@@ -546,35 +555,94 @@ static __attribute__((noinline)) void draw_ble(const struct fm1_ble_status *stat
 }
 /* The arranger (docs/arranger-plan.md, section 6), from one snapshot a frame. */
 static fm1_arranger_view frame_view;
-enum { LANE_X = 16, LANE_W = 216, LANE_Y = 33, LANE_PITCH = 10, PLAYHEAD = LANE_X + 160 };
+enum { LANE_X = 16, LANE_W = 216, LANE_Y = 33, LANE_PITCH = 10, PLAYHEAD = LANE_X + LANE_W / 2,
+       STEP_PX = 6 };
 /* Parts: a lane a part, soprano at the top, its last notes as blocks
  * scrolling left past the playhead, one pixel a tick (a beat is 24), each
  * set higher or lower in its lane by its pitch among the notes shown. A
  * muted or soloed-away lane is dim, the part edited has its letter lit, and
  * a part whose voice a key has taken has its letter boxed. A part singing
  * its take (REC) has a lit bar at the start of its lane; the part being
- * recorded has its lane framed in amber. */
+ * recorded has its lane framed in amber, and its notes red while the keys
+ * write them. The playhead is the red line in the middle while REC is on.
+ *
+ * With REC on and nothing playing, the lanes are the score instead, a
+ * sixteenth STEP_PX pixels, around POSITION at the playhead: each part's
+ * line as it sings (arr_phrase_steps), the part edited in red. */
+static uint8_t score_steps[ARR_PARTS][ARR_POSITIONS];
+static void lane_letter(unsigned part, unsigned y, unsigned cursor, int audible, unsigned lent)
+{
+    char letter[2] = {"BTAS"[part], 0};
+    if (lent) {
+        paint_fill(6, y, 9, 9, TEXT);
+        text(8, y + 1, letter, 1, BACK, TEXT);
+    } else {
+        text(8, y + 1, letter, 1, part == cursor ? ACCENT : audible ? TEXT : DIM, BACK);
+    }
+    paint_fill(LANE_X, y, LANE_W, 9, PANEL);
+}
+static int lane_audible(const arrangement *a, unsigned part)
+{
+    unsigned solo = 0;
+    for (unsigned i = 0; i < ARR_PARTS; ++i) solo |= a->part[i].solo;
+    return !a->part[part].mute && (!solo || a->part[part].solo);
+}
+static void score_draw(void)
+{
+    const arrangement *a = fm1_verbalizer_edit();
+    unsigned cursor = fm1_vb_cursor(FM1_VB_PARTS), pos = fm1_vb_position();
+    uint32_t sig = signature(signature(0x5c000000U | cursor << 8 | pos, a->part, sizeof a->part),
+                             a->take, sizeof a->take);
+    if (cache->lane_cache == sig) return;
+    cache->lane_cache = sig;
+    paint_fill(0, 31, 240, 44, BACK);
+    for (unsigned row = 0; row < ARR_PARTS; ++row) {
+        unsigned part = ARR_PARTS - 1 - row, y = LANE_Y + row * LANE_PITCH, low = 255, high = 0;
+        uint8_t *st = score_steps[part];
+        int audible = lane_audible(a, part);
+        for (unsigned ph = 0; ph < ARR_PHRASES; ++ph) arr_phrase_steps(a, (int)part, ph, st + ph * ARR_TAKE_STEPS);
+        lane_letter(part, y, cursor, audible, 0);
+        for (unsigned k = 0; k < ARR_POSITIONS; ++k) {
+            if (st[k] == ARR_TAKE_REST || st[k] == ARR_TAKE_TIE) continue;
+            if (st[k] < low) low = st[k];
+            if (st[k] > high) high = st[k];
+        }
+        for (unsigned k = 0; k < ARR_POSITIONS; ++k) {
+            if (st[k] == ARR_TAKE_REST || st[k] == ARR_TAKE_TIE) continue;
+            unsigned n = 1;
+            while ((k + n) % ARR_TAKE_STEPS && st[k + n] == ARR_TAKE_TIE) ++n;
+            int x0 = PLAYHEAD + ((int)k - (int)pos) * STEP_PX, x1 = x0 + (int)n * STEP_PX;
+            if (x0 < LANE_X) x0 = LANE_X;
+            if (x1 > LANE_X + LANE_W) x1 = LANE_X + LANE_W;
+            if (x1 - x0 < 3) continue;
+            unsigned rise = high > low ? (st[k] - low) * 3U / (high - low) : 1U;
+            paint_fill((unsigned)x0 + 1, y + 4 - rise, (unsigned)(x1 - x0 - 2), 4,
+                       part == cursor ? EYE_RED : audible ? colors[part] : DIM);
+        }
+    }
+    /* where each phrase starts, and the playhead */
+    for (unsigned ph = 0; ph <= ARR_PHRASES; ++ph) {
+        int x = PLAYHEAD + ((int)(ph * ARR_TAKE_STEPS) - (int)pos) * STEP_PX;
+        if (x >= LANE_X && x < LANE_X + LANE_W) paint_fill((unsigned)x, LANE_Y - 2, 1, ARR_PARTS * LANE_PITCH + 2, DIM);
+    }
+    paint_fill(PLAYHEAD, LANE_Y - 1, 1, ARR_PARTS * LANE_PITCH, EYE_RED);
+}
 static void lanes_draw(void)
 {
     const arrangement *a = fm1_verbalizer_edit();
     const fm1_arranger_view *w = &frame_view;
-    unsigned cursor = fm1_vb_cursor(FM1_VB_PARTS), solo = 0;
-    uint32_t sig = signature(signature(cursor, w, sizeof *w), a->part, sizeof a->part);
+    unsigned cursor = fm1_vb_cursor(FM1_VB_PARTS), editing = fm1_vb_editing();
+    if (editing && !w->running) { score_draw(); return; }
+    /* the keys write the part's notes: REC armed or recording */
+    unsigned writing = editing && w->rec_state != ARR_REC_OFF;
+    uint32_t sig = signature(signature(cursor | editing << 8 | writing << 9, w, sizeof *w), a->part, sizeof a->part);
     if (cache->lane_cache == sig) return;
     cache->lane_cache = sig;
     paint_fill(0, 31, 240, 44, BACK);
-    for (unsigned i = 0; i < ARR_PARTS; ++i) solo |= a->part[i].solo;
     for (unsigned row = 0; row < ARR_PARTS; ++row) {
         unsigned part = ARR_PARTS - 1 - row, y = LANE_Y + row * LANE_PITCH;
-        int audible = !a->part[part].mute && (!solo || a->part[part].solo);
-        char letter[2] = {"BTAS"[part], 0};
-        if (w->lent & (1U << part)) {
-            paint_fill(6, y, 9, 9, TEXT);
-            text(8, y + 1, letter, 1, BACK, TEXT);
-        } else {
-            text(8, y + 1, letter, 1, part == cursor ? ACCENT : audible ? TEXT : DIM, BACK);
-        }
-        paint_fill(LANE_X, y, LANE_W, 9, PANEL);
+        int audible = lane_audible(a, part);
+        lane_letter(part, y, cursor, audible, w->lent & (1U << part));
         if (w->rec_state == ARR_REC_ON && w->rec_part == part) {
             paint_fill(LANE_X, y, LANE_W, 1, AMBER);
             paint_fill(LANE_X, y + 8, LANE_W, 1, AMBER);
@@ -598,10 +666,10 @@ static void lanes_draw(void)
             if (x1 - x0 < 3) continue;
             unsigned rise = high > low ? (m->gp - low) * 3U / (high - low) : 1U;
             paint_fill((unsigned)x0 + 1, y + 4 - rise, (unsigned)(x1 - x0 - 2), 4,
-                       m->sung && audible ? colors[part] : DIM);
+                       writing && part == w->rec_part ? EYE_RED : m->sung && audible ? colors[part] : DIM);
         }
     }
-    paint_fill(PLAYHEAD, LANE_Y - 1, 1, ARR_PARTS * LANE_PITCH, TEXT);
+    paint_fill(PLAYHEAD, LANE_Y - 1, 1, ARR_PARTS * LANE_PITCH, editing ? EYE_RED : TEXT);
 }
 /* Song: the chain as numbered slots, the ones playing lit, the slot edited
  * underlined, the loop between two marks. */
@@ -657,7 +725,7 @@ static void knob_row(unsigned col, const char *label, const char *value, uint16_
     paint_fill(8, y, 3, 34, color);
     text(16, y + 4, names[col], 1, DIM, PANEL);
     text(16, y + 15, label, 2, TEXT, PANEL);
-    text(n > 7 ? 100 : 226 - 18 * n, y + 7, value, 3, color, PANEL);
+    text(n > 6 ? 118 : 226 - 18 * n, y + 7, value, n > 6 ? 2 : 3, color, PANEL);
 }
 /* The header's title: the tempo on the arranger's pages and while an
  * arrangement plays, with INT or EXT for whose clock moves it. On Clock,
@@ -689,7 +757,7 @@ static void title_draw(void)
 }
 static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
 {
-    static const char *const encoder[2] = {"ALGORITHM", "PRESETS"};
+    static const char *const encoder[2] = {"PRESETS", "ALGORITHM"};
     char value[12];
     if (cache->title_cache != vb_page) {
         cache->title_cache = vb_page;
@@ -707,9 +775,9 @@ static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
     title_draw();
     if (vb_page == FM1_VB_PARTS || vb_page == FM1_VB_MIX) lanes_draw();
     else if (vb_page == FM1_VB_SONG) chain_draw();
-    /* Words shows WORD and SONG as panels, its knob in the strip at the
-     * foot; every other page its four knobs as panels (WORD and SONG still
-     * turn there, and show in the knob popup). */
+    /* Words shows SONG and WORD as panels, SONG first, its knob in the
+     * strip at the foot; every other page its four knobs as panels (SONG and
+     * WORD still turn there, and show in the knob popup). */
     for (unsigned i = 0; i < FM1_VB_SLOTS; ++i) {
         const char *label = fm1_vb_label(vb_page, i);
         fm1_vb_value(vb_page, i, value);
@@ -719,16 +787,16 @@ static __attribute__((noinline, cold, minsize)) void verbalizer_draw(void)
         }
         if (i >= 1 && i <= 4) { knob(i - 1, label ? label : "", value, colors[i]); continue; }
         if (!label) continue;
-        unsigned row = i ? 1 : 0, y = 76 + row * 58;
+        unsigned row = i ? 0 : 1, y = 76 + row * 58;
         uint32_t sig = signature(i, value, (unsigned)strlen(value));
         if (cache->row_cache[row] == sig) continue;
         cache->row_cache[row] = sig;
         paint_fill(8, y, 224, 50, PANEL);
         text(14, y + 6, encoder[row], 1, DIM, PANEL);
         text(14, y + 22, label, 2, TEXT, PANEL);
-        text(110, y + 16, value, 3, colors[row ? 5 : 0], PANEL);
+        text(110, y + 16, value, 3, colors[i], PANEL);
     }
-    const char *hint = notice ? notice : "SAVE KEEP  ARP RADIO  PLAY REC SING";
+    const char *hint = notice ? notice : "SAVE KEEP  ARP RADIO  SEL ABOUT";
     uint32_t sig = signature(0, hint, (unsigned)strlen(hint));
     if (cache->hint_cache == sig) return;
     cache->hint_cache = sig;
@@ -781,7 +849,7 @@ static __attribute__((noinline, cold, minsize)) void monks_draw(void)
         }
     }
     const char *hint = notice ? notice
-                     : demo_shown == 2 ? "CHIP GRACEY 2006  REC STOPS" : "CHIP GRACEY 2006  PLAY STOPS";
+                     : "CHIP GRACEY 2006  PLAY STOPS";
     uint32_t sig = signature(1, hint, (unsigned)strlen(hint));
     if (cache->hint_cache == sig) return;
     cache->hint_cache = sig;
@@ -873,7 +941,7 @@ static void pop_scale(fm1_vb_scale *scale)
         pop_name = fm1_vb_long_name(vb_page, slot);
         pop_help = fm1_vb_help(vb_page, slot);
         strcpy(pop_where, pop_encoders[pop_encoder]);
-        if (slot != FM1_VB_SLOT_WORD && slot != FM1_VB_SLOT_SONG) {
+        if ((slot != FM1_VB_SLOT_WORD || vb_page == FM1_VB_PARTS) && slot != FM1_VB_SLOT_SONG) {
             strcat(pop_where, "  ");
             strcat(pop_where, fm1_vb_page_name(vb_page));
         }
@@ -1016,27 +1084,97 @@ static void window_draw(void)
             if (level) *pixel = shade(*pixel, level);
         }
 }
+/* The next line of `*s` wrapped at `width` (under 40) characters, into
+ * `line`: a newline ends a line, so two make a blank one. Returns 0 at the
+ * end of the text. */
+static int next_line(const char **sp, char line[40], unsigned width)
+{
+    const char *s = *sp;
+    unsigned n = 0;
+    if (!*s) return 0;
+    while (s[n] && s[n] != '\n' && n < width) ++n;
+    if (n == width && s[n] && s[n] != '\n') {
+        unsigned m = n;
+        while (m && s[m] != ' ') --m;
+        if (m) n = m;
+    }
+    memcpy(line, s, n);
+    line[n] = 0;
+    s += n;
+    if (*s == '\n') ++s;
+    else while (*s == ' ') ++s;
+    *sp = s;
+    return 1;
+}
 /* Words wrapped at `width` characters, at most `lines` lines; returns the
  * row below the last. */
 static unsigned wrapped(unsigned x, unsigned y, const char *s, unsigned width, unsigned lines, uint16_t color)
 {
     char line[40];
-    if (width >= sizeof line) width = sizeof line - 1;
-    while (*s && lines--) {
-        while (*s == ' ') ++s;
-        unsigned n = (unsigned)strlen(s);
-        if (n > width) {
-            n = width;
-            while (n && s[n] != ' ') --n;
-            if (!n) n = width;
-        }
-        memcpy(line, s, n);
-        line[n] = 0;
+    while (lines-- && next_line(&s, line, width)) {
         text(x, y, line, 1, color, BACK);
-        s += n;
         y += 10;
     }
     return y;
+}
+/* SEL's title page: the eye, three times the header's, glancing about as it
+ * does there; THE VERBALIZER in green; and below, what the README begins
+ * with, TITLE_ROWS lines at a time, KNOB 1 scrolling it. */
+static const char title_text[] =
+    "A VOCAL-TRACT SYNTHESIZER FOR THE M-VAVE FM-1: A PORT OF THE VERBALIZER, A ONE-OF-A-KIND "
+    "FORMANT INSTRUMENT FIRST BUILT ON THE PARALLAX PROPELLER.\n\n"
+    "PLAY PHONEMES, FORMANTS AND WORD FRAGMENTS FROM THE KEYS INSTEAD OF FM PATCHES.\n\n"
+    "FOUR COPIES OF CHIP GRACEY'S VOCAL TRACT, A REAL-TIME MODEL OF A HUMAN THROAT AND MOUTH, "
+    "SING THROUGH HIS STEREO SPATIALIZER, SAMPLE FOR SAMPLE AS ON THE PROPELLER.\n\n"
+    "EACH KEYSTROKE MOVES THROUGH THREE PHASES, TRIGGER, SUSTAIN AND RELEASE, EACH WITH ITS OWN "
+    "PHONEME AND TIME: THAT IS WHAT MAKES IT SPEAK RATHER THAN JUST SING A VOWEL.\n\n"
+    "PLAY SINGS CHIP GRACEY'S 2006 HYMN FOR FOUR MONKS, OR YOUR OWN ARRANGEMENTS OF IT: SEQ "
+    "OPENS THEM, REC WRITES NOTES.\n\n"
+    "UNOFFICIAL: NOT AFFILIATED WITH M-VAVE. INSTALLED AT YOUR OWN RISK.\n\n"
+    "A TOOT TOOT ENGINEERING PROJECT.\n"
+    "GITHUB.COM/ANTFRIEND/FM1-VERBALIZER";
+enum { TITLE_EYE_X = 120, TITLE_EYE_Y = 50, TITLE_TOP = 122, TITLE_ROWS = 10, TITLE_WIDTH = 36 };
+static unsigned title_lines(void)
+{
+    const char *s = title_text;
+    char line[40];
+    unsigned n = 0;
+    while (next_line(&s, line, TITLE_WIDTH)) ++n;
+    return n;
+}
+static __attribute__((noinline, cold, minsize)) void title_draw_page(void)
+{
+    if (cache->title_cache != 0x7171E000U) {
+        cache->title_cache = 0x7171E000U;
+        cache->lane_cache = cache->hint_cache = ~0U;
+        paint_fill(0, 0, 240, 240, BACK);
+        text(36, 98, "THE VERBALIZER", 2, GREEN, BACK);
+        paint_fill(12, 117, 216, 1, DIM);
+    }
+    if (!paint_rendering) {
+        uint32_t sig = 0x30000U | (uint32_t)(eye_dx + 8) << 8 | (uint32_t)(eye_dy + 8);
+        if (cache->eye_cache != sig) {
+            cache->eye_cache = sig;
+            paint_mark(TITLE_EYE_X - 3 * EYE_R, TITLE_EYE_Y - 3 * EYE_R, 6 * EYE_R + 1, 6 * EYE_R + 1);
+        }
+    } else {
+        eye_pixels(TITLE_EYE_X, TITLE_EYE_Y, 3, eye_dx * 3, eye_dy * 3);
+    }
+    if (cache->lane_cache != title_scroll) {
+        cache->lane_cache = title_scroll;
+        const char *s = title_text;
+        char line[40];
+        unsigned n = 0, y = TITLE_TOP;
+        paint_fill(6, TITLE_TOP - 2, 228, TITLE_ROWS * 10 + 1, BACK);
+        while (y < TITLE_TOP + TITLE_ROWS * 10 && next_line(&s, line, TITLE_WIDTH))
+            if (n++ >= title_scroll) { text(12, y, line, 1, TEXT, BACK); y += 10; }
+    }
+    const char *hint = notice ? notice : "KNOB 1 SCROLLS   SEL GOES BACK";
+    uint32_t sig = signature(2, hint, (unsigned)strlen(hint));
+    if (cache->hint_cache == sig) return;
+    cache->hint_cache = sig;
+    paint_fill(6, 231, 228, 7, BACK);
+    text(6, 231, hint, 1, DIM, BACK);
 }
 static __attribute__((noinline, cold, minsize)) void popup_draw(void)
 {
@@ -1064,11 +1202,12 @@ static __attribute__((noinline, cold, minsize)) void popup_draw(void)
         if (pop_knobs[0]) text(12, y > 213 ? y : 213, pop_knobs, 1, GREEN, BACK);
     }
 }
-/* the REC light: on while a take records, blinking while armed */
+/* the REC light: on while a take records or the keys write notes,
+ * blinking while a take is armed */
 static unsigned rec_lit(void)
 {
     unsigned part, phrase, state = fm1_verbalizer_recording(&part, &phrase);
-    return state == ARR_REC_ON || (state == ARR_REC_ARMED && (fm1_millis() & 256U));
+    return state == ARR_REC_ON || (state == ARR_REC_ARMED ? (fm1_millis() & 256U) != 0 : fm1_vb_editing() != 0);
 }
 static void leds(void)
 {
@@ -1080,9 +1219,9 @@ static void leds(void)
         if (changed & (1U << key)) fm1_led_set(key + 14, (bits >> key) & 1U);
     led_cache = bits;
     bits = ((octave < 0) << OCT_DOWN) | ((octave > 0) << OCT_UP) |
-           ((page == BLE) << ARP) | ((demo_shown == 1 || fm1_verbalizer_playing() == 3) << PLAY) |
-           ((demo_shown == 2 || rec_lit()) << REC) | ((fm1_verbalizer_keys_part() >= 0) << SCL);
-    if (page == VERBALIZER && !demo_shown) bits |= 1U << page_group[group_of(vb_page)].button;
+           ((page == BLE) << ARP) | ((demo_shown || fm1_verbalizer_playing() == 3) << PLAY) |
+           (rec_lit() << REC) | (title_on << SCL);
+    if (page == VERBALIZER && !demo_shown && !title_on) bits |= 1U << page_group[group_of(vb_page)].button;
     changed = bits ^ button_led_cache;
     for (unsigned key = 0; key < 14; ++key)
         if (changed & (1U << key)) fm1_led_set(key, (bits >> key) & 1U);
@@ -1102,6 +1241,7 @@ static void draw_page(void)
     }
     if (!paint_rendering) leds();
     if (pop_shown) { popup_draw(); return; }
+    if (title_on) { title_draw_page(); return; }
     if (page == BLE) draw_ble(&frame_ble);
     else if (demo_shown) monks_draw();
     else verbalizer_draw();
@@ -1310,11 +1450,10 @@ static unsigned clock_notice_update(void)
     }
     return shown;
 }
-/* REC on the Parts and Song pages records the part Parts shows: its next
- * phrase, from the keys, into the arrangement playing (starting it if
- * nothing plays, so that its first phrase records at once), over any take
- * the part had. Pressed again it stops. With SEQ held, REC clears the
- * part's take instead. */
+/* REC while an arrangement plays records the part Parts shows: its next
+ * phrase, from the keys, over any take the part had (rec_pressed); PLAY
+ * with REC on records from the start. With SEQ held, REC clears the part's
+ * take instead. */
 static const char rec_names[ARR_PARTS][8] = {"BASS", "TENOR", "ALTO", "SOPRANO"};
 static char rec_notice[32];
 static unsigned rec_state_seen, takes_seen;
@@ -1363,15 +1502,7 @@ static void rec_pressed(uint32_t now, int seq_held)
         notice_until = now + 2500U;
         return;
     }
-    if (fm1_verbalizer_playing() != 3) {
-        /* the arrangement chosen, from its start (over a demo, too); its
-         * first phrase records at once and says so (rec_notices) */
-        if (fm1_verbalizer_record((int)part)) return;
-        fm1_verbalizer_poll();
-        (void)fm1_verbalizer_demo(3);
-        return;
-    }
-    /* playing: the part's next phrase in the chain, as the arranger goes */
+    /* the part's next phrase in the chain, as the arranger goes */
     fm1_verbalizer_view(&frame_view);
     unsigned slot = frame_view.slot[part], next = slot + 1U;
     if (a->loop_end != ARR_NO_LOOP && slot == a->loop_end) next = a->loop_start;
@@ -1389,9 +1520,9 @@ static void rec_pressed(uint32_t now, int seq_held)
     }
     notice_until = now + 3000U;
 }
-/* SEL (SCL in the code): the keys sing the part Parts shows, in its SINGS
- * voice, instead of the mode's sound; again, the mode. While on, it follows
- * the part shown. REC switches the keys to its part by itself. */
+/* On the Parts page the keys sing the part shown, in its SINGS voice,
+ * instead of the mode's sound; elsewhere the mode. REC switches the keys
+ * to its part by itself. */
 static int keys_part = -1;
 static void keys_say(int part, uint32_t now)
 {
@@ -1408,16 +1539,38 @@ static void keys_say(int part, uint32_t now)
     notice = rec_notice;
     notice_until = now + 2000U;
 }
-static void keys_control(uint32_t pressed, uint32_t now)
+static void keys_control(uint32_t now)
 {
-    int shown = (int)fm1_vb_cursor(FM1_VB_PARTS);
-    if (pressed & BUTTON(SCL)) {
-        keys_part = keys_part < 0 ? shown : -1;
-        if (!fm1_verbalizer_set_key_part(keys_part)) keys_say(keys_part, now);
-    } else if (keys_part >= 0 && keys_part != shown) {
-        keys_part = shown;
-        (void)fm1_verbalizer_set_key_part(keys_part);
+    int want = page == VERBALIZER && vb_page == FM1_VB_PARTS && !title_on ? (int)fm1_vb_cursor(FM1_VB_PARTS) : -1;
+    if (want == keys_part || fm1_verbalizer_set_key_part(want)) return; /* a full queue: next time */
+    if (keys_part < 0 && !fm1_vb_editing()) keys_say(want, now);
+    keys_part = want;
+}
+/* REC: writing notes on the Parts page (KNOB 4 POSITION), on or off. On
+ * while an arrangement plays, it records the part's next phrase instead. */
+static void edit_set(unsigned on, uint32_t now)
+{
+    unsigned part, phrase;
+    fm1_vb_set_editing((int)on);
+    pop_open = 0;
+    notice_until = now + 2000U;
+    if (!on) {
+        if (fm1_verbalizer_recording(&part, &phrase) != ARR_REC_OFF) (void)fm1_verbalizer_record(-1);
+        notice = "REC OFF";
+    } else if (fm1_verbalizer_playing() == 3) {
+        rec_pressed(now, 0);
+    } else {
+        notice = "REC: KEYS WRITE AT POSITION";
     }
+}
+/* WORD has turned: T/S/R opens the Trigger / Sustain / Release pages (where
+ * the run was left), a word the Words page. */
+static void word_page(void)
+{
+    unsigned first = fm1_vb_mode_page(fm1_verbalizer_mode());
+    if (first == FM1_VB_WORDS && vb_page != FM1_VB_WORDS) vb_page_go(FM1_VB_WORDS);
+    else if (first == FM1_VB_TRIGGER && (vb_page < FM1_VB_TRIGGER || vb_page > FM1_VB_RELEASE))
+        vb_page_go(group_page[group_of(FM1_VB_TRIGGER)]);
 }
 static void rec_notices(uint32_t now)
 {
@@ -1454,17 +1607,23 @@ static void verbalizer_controls(const struct fm1_controls *controls, uint32_t pr
             replace_until = notice_until = (now + 3000U) | 1U;
         } else notice = "SAVE FAILED";
     }
+    if (title_on) {
+        /* the title page: KNOB 1 scrolls its text, a line a detent */
+        int lines = (int)title_lines() - TITLE_ROWS;
+        if (controls->encoders[2])
+            title_scroll = (unsigned)clamp((int)title_scroll + controls->encoders[2], 0, lines > 0 ? lines : 0);
+        return;
+    }
     if (controls->encoders[0]) {
         popup_open(POP_SELECT, now);
         vb_page_go((unsigned)clamp((int)vb_page + (controls->encoders[0] > 0 ? 1 : -1), 0, FM1_VB_PAGES - 1));
     }
     for (unsigned i = 1; i < 7; ++i) {
         if (!controls->encoders[i]) continue;
-        /* WORD plays the Words mode's word, so turning it goes to Words. */
-        if (i - 1 == FM1_VB_SLOT_WORD && vb_page != FM1_VB_WORDS && fm1_vb_label(vb_page, i - 1))
-            vb_page_go(FM1_VB_WORDS);
         if (fm1_vb_label(vb_page, i - 1)) popup_open(i, now);
         fm1_vb_turn(vb_page, i - 1, fm_encoder_delta(i, controls->encoders[i]));
+        /* WORD plays T/S/R or a word: it opens that mode's pages (on Parts it is SINGS) */
+        if (i - 1 == FM1_VB_SLOT_WORD && vb_page != FM1_VB_PARTS && fm1_vb_label(vb_page, i - 1)) word_page();
     }
 }
 void groove_screen_control(void)
@@ -1558,7 +1717,31 @@ void groove_screen_control(void)
         pad_keys |= keys_down;
     }
     pad_keys &= controls.keys;
+    if (page == VERBALIZER && vb_page == FM1_VB_PARTS && fm1_vb_editing() && !title_on &&
+        !(controls.buttons & BUTTON(SEQ)) && fm1_verbalizer_playing() != 3)
+        /* REC on, nothing playing: a key writes the part's note at POSITION
+         * (as the tract pitches it: gp = (MIDI note - 20) x 4) */
+        for (unsigned key = 0; key < 27; ++key)
+            if (keys_down & (1U << key)) {
+                unsigned part = fm1_vb_cursor(FM1_VB_PARTS), had = fm1_verbalizer_edit()->take[part].phrase;
+                fm1_vb_edit_key((unsigned)clamp(53 + (int)key + octave * 12 - 20, 1, 63) * 4U);
+                /* a part keeps one take: say when it moves to another phrase */
+                if (had && had != fm1_verbalizer_edit()->take[part].phrase)
+                    rec_say("", part, " TAKE NOW PHRASE ", fm1_verbalizer_edit()->take[part].phrase, now);
+            }
     fm1_verbalizer_poll();
+    if (pressed & BUTTON(SCL)) {
+        /* the title page, over whatever shows; SEL again goes back */
+        title_on = !title_on;
+        title_scroll = 0;
+        pop_open = 0;
+        saved_cache.shown_page = ~0U;
+        if (title_on) page = VERBALIZER;
+    } else if (pressed & ~(BUTTON(PLAY) | BUTTON(SAVE) | BUTTON(OCT_UP) | BUTTON(OCT_DOWN)) && title_on) {
+        /* a page button, ARP or REC: the title page gives way */
+        title_on = 0;
+        saved_cache.shown_page = ~0U;
+    }
     if (pressed & BUTTON(ARP)) page = page == BLE ? VERBALIZER : BLE;
     for (unsigned g = 0; g < PAGE_GROUPS; ++g)
         if (turns & BUTTON(page_group[g].button)) {
@@ -1572,18 +1755,27 @@ void groove_screen_control(void)
         }
     if (pressed & BUTTON(PLAY)) {
         /* the transport: stops whatever plays, or starts the Song page's
-         * choice (the hymn as sung, at first). On the Verbalizer's page. */
+         * choice (the hymn as sung, at first). On the Verbalizer's page.
+         * With REC on, an arrangement records the part's first phrase. */
+        if (!fm1_verbalizer_playing() && fm1_vb_editing() && fm1_verbalizer_song() >= FM1_SONG_ARRANGEMENT &&
+            fm1_verbalizer_edit()->stagger != ARR_STAGGER_ORIGINAL)
+            (void)fm1_verbalizer_record((int)fm1_vb_cursor(FM1_VB_PARTS));
         if (!fm1_verbalizer_play()) page = VERBALIZER;
-    } else if ((pressed & BUTTON(REC)) && page == VERBALIZER && vb_page >= FM1_VB_PARTS) {
-        rec_pressed(now, (controls.buttons & BUTTON(SEQ)) != 0);
-        if (controls.buttons & BUTTON(SEQ)) seq_used = 1;
     } else if (pressed & BUTTON(REC)) {
-        /* elsewhere, Seven as sung; or stops whatever plays */
-        unsigned start = fm1_verbalizer_playing() ? 0U : 2U;
-        if (!fm1_verbalizer_demo(start)) page = VERBALIZER;
+        /* REC always opens Parts: there it switches writing notes on and
+         * off; with SEQ held it clears the part's take */
+        int on_parts = page == VERBALIZER && vb_page == FM1_VB_PARTS;
+        page = VERBALIZER;
+        if (!on_parts) vb_page_go(FM1_VB_PARTS);
+        if (controls.buttons & BUTTON(SEQ)) {
+            rec_pressed(now, 1);
+            seq_used = 1;
+        } else {
+            edit_set(!(on_parts && fm1_vb_editing()), now);
+        }
     }
     rec_notices(now);
-    keys_control(pressed, now);
+    keys_control(now);
     if (page != old_page) { ble_view = ble_forget = ble_action = 0; ble_result = 0; }
     octave = clamp(octave + !!(pressed & BUTTON(OCT_UP)) - !!(pressed & BUTTON(OCT_DOWN)), -2, 2);
     if (page == BLE) ble_controls(&controls, pressed, &ble);

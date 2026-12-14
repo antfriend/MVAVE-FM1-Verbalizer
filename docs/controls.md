@@ -16,7 +16,7 @@ Each phase of a keystroke has five knobs.
 
 | Knob | Trigger | Sustain | Release | Scaling |
 |---|---|---|---|---|
-| Phoneme | 0 | 5 | 10 | value / 7 picks a phoneme, see [phonemes.md](phonemes.md) |
+| Phoneme | 0 | 5 | 10 | value / 7 picks a phoneme, see [phonemes.md](phonemes.md); 1 (7–13) is FORMANT, the Formants mode's knobs |
 | Time | 1 | 6 | 11 | value × 2 glide steps of 700 µs (0 to 357 ms) |
 | Volume | 2 | 7 | 13 | value / 3 becomes the glottal amplitude |
 | Vibrato depth | 3 | 8 | 14 | value / 3, in 1/48 octave |

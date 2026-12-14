@@ -102,12 +102,12 @@ The original's three-position mode switch becomes three modes:
 
 The original has about sixteen dedicated knobs. The FM-1 has seven endless encoders and one analogue knob, plus 27 note keys (F3 to G5), 14 buttons and a 240 × 240 screen, so parameters are paged across the encoders.
 
-Two encoders do the same thing everywhere: **ALGORITHM picks the word** of Words mode (and opens the Words page) and **PRESETS picks the song** PLAY plays. The four KNOB encoders are a bank, and the SELECT encoder turns the banks (pages); the buttons open them too: HOME opens Words; **ENV** steps through Trigger, Sustain and Release; LFO opens Vibrato; **EDIT** steps through Formant 1–4; FX opens Space (echo, stereo, crackle); GLO opens Clock (the arranger's tempo, how it follows MIDI clock, and the stagger); SEQ steps through Parts, Mix and Song, where the hymn's four parts are re-voiced (on its vowels, "seven", any word of Words mode or a Trigger/Sustain/Release keystroke), muted, re-ordered and saved as one of six arrangements; there REC records a phrase of a part from the keys, and with SEQ held the keys mute parts and launch phrases on the next bar. A button with several pages goes back to the one last used there, and steps on when pressed again. SEL (SCL in the code) has no page: it makes the keys sing the part shown on Parts, in that part's SINGS voice, and lights while they do; again, the keys sing the mode. While REC is armed or recording the keys sing the part recorded, and SEL lights. The page's button lights up. The page also sets the mode, except Space, Clock, Parts, Mix and Song, which work on the mode you were in. Turning any encoder or MASTER opens a **knob popup** for two seconds: the eye, three times its usual size, looks where the knob would point on a dial drawn round it, a window beside it rolls through the value before, the value and the value after, and below it the knob is named and explained.
+Two encoders do the same thing everywhere: **PRESETS picks the song** PLAY plays (another song while one plays takes over on the next bar) and **ALGORITHM picks the word**: T/S/R first, which opens the Trigger / Sustain / Release pages, then the words of Words mode, which open the Words page. On Parts, ALGORITHM is SINGS. The four KNOB encoders are a bank, and the SELECT encoder turns the banks (pages); the buttons open them too: HOME opens Words; **ENV** steps through Trigger, Sustain and Release; LFO opens Vibrato; **EDIT** steps through Formant 1–4; FX opens Space (echo, stereo, crackle); GLO opens Clock (the arranger's tempo, how it follows MIDI clock, and the stagger); SEQ steps through Parts, Mix and Song, where the hymn's four parts are re-voiced (on its vowels, "seven", any word of Words mode or a Trigger/Sustain/Release keystroke), muted, re-ordered and saved as one of six arrangements; there the keys sing the part shown, REC (from any page) lets them write its notes at POSITION on KNOB 4 or record a phrase live, and with SEQ held the keys mute parts and launch phrases on the next bar. A button with several pages goes back to the one last used there, and steps on when pressed again. SEL (SCL in the code) opens a title page: the eye, THE VERBALIZER in green, and the start of this README, which KNOB 1 scrolls; SEL again goes back. The page's button lights up. The page also sets the mode, except Space, Clock, Parts, Mix and Song, which work on the mode you were in. Turning any encoder or MASTER opens a **knob popup** for two seconds: the eye, three times its usual size, looks where the knob would point on a dial drawn round it, a window beside it rolls through the value before, the value and the value after, and below it the knob is named and explained.
 
 | Page | KNOB 1 | KNOB 2 | KNOB 3 | KNOB 4 |
 |---|---|---|---|---|
 | Words | length | | | |
-| Trigger | phoneme | time | volume | vibrato depth |
+| Trigger | phoneme (FORMANT last) | time | volume | vibrato depth |
 | Sustain | phoneme | time | volume | vibrato depth |
 | Release | phoneme | time | volume | vibrato depth |
 | Vibrato | trigger rate | sustain rate | release rate | |
@@ -117,11 +117,11 @@ Two encoders do the same thing everywhere: **ALGORITHM picks the word** of Words
 | Formant 4 | `vp` | `vr` | | |
 | Space | echo | stereo | crackle | |
 | Clock | tempo | sync | MIDI clock in (shown) | stagger |
-| Parts | part | sings | transpose | |
+| Parts | part | sings | transpose | position (REC on) |
 | Mix | part | level | pan | plays |
 | Song | chain slot | phrase | fermata hold | fermata rest |
 
-Each phase of a keystroke has a page to itself, with the same four controls in the same places, and the three vibrato rates share the Vibrato page. Every control the engine has is on a page. The echo picks one of the original's eight echo settings, and each voice is placed in the stereo field by its key, low keys to the left. In Formants mode the pitch `gp` comes from the key plus the pitch offset. The analogue knob stays the master volume. **PLAY** plays the song PRESETS has chosen: at first Chip Gracey's 2006 "singing monks" demo, a 16th-century hymn in four parts, live on the four voices, or an arrangement, which the keys play over. **REC** sings his "Seven", the same hymn on the word "seven". Either button again stops them, and any key stops the demos. Holding SEQ turns the lowest keys into launch pads that mute parts and cue phrases. [docs/controls.md](docs/controls.md) says what each control does.
+Each phase of a keystroke has a page to itself, with the same four controls in the same places, and the three vibrato rates share the Vibrato page. Every control the engine has is on a page. The echo picks one of the original's eight echo settings, and each voice is placed in the stereo field by its key, low keys to the left. In Formants mode the pitch `gp` comes from the key plus the pitch offset. The analogue knob stays the master volume. **PLAY** plays the song PRESETS has chosen: at first Chip Gracey's 2006 "singing monks" demo, a 16th-century hymn in four parts, live on the four voices, or an arrangement, which the keys play over. PRESETS also chooses his "Seven", the same hymn on the word "seven". PLAY again stops them, and any key stops the demos. A phoneme control's last choice, FORMANT, glides to the sound the Formant pages make. Holding SEQ turns the lowest keys into launch pads that mute parts and cue phrases. [docs/controls.md](docs/controls.md) says what each control does.
 
 This is built and plays on a device: the firmware opens on it, and it can be played in a browser ([firmware/README.md](firmware/README.md)). The layout has only had a first try and will change with use.
 
@@ -192,7 +192,7 @@ With a multi-configuration generator such as Visual Studio the program is in `bu
 ## Credits
 
 - **Dan Ray** — The Verbalizer, original instrument and firmware.
-- **Chip Gracey / Parallax, Inc.** — `VocalTract`, `StereoSpatializer` and the singing demos heard on PLAY and REC ("Singing 16th century 4-part harmony" and "Singing (Seven)", 2006; MIT License).
+- **Chip Gracey / Parallax, Inc.** — `VocalTract`, `StereoSpatializer` and the singing demos heard on PLAY ("Singing 16th century 4-part harmony" and "Singing (Seven)", 2006; MIT License).
 - The FM-1 custom-firmware community, whose reverse engineering and open hardware layers make this possible.
 
 ## License

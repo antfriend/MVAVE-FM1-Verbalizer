@@ -88,6 +88,9 @@ int fm1_verbalizer_set_crackle(unsigned on);
  * as arr_scan() describes). _poll() retries a hand-over the engine had no
  * room for yet: call it often.
  *
+ * Choosing another song while one plays changes over to it without a stop:
+ * on the arrangement's next bar, or soon after over a demo (vb_switch).
+ *
  * _play() is PLAY: it stops whatever plays, or starts the song chosen. _cue()
  * launches a phrase (0..3) at the end of the current one. _playing() is
  * what the audio interrupt last played: 0, 1 the hymn, 2 Seven (the demos),

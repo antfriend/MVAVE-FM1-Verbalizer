@@ -33,8 +33,9 @@ static uint8_t started;
 /* Queue entries whose first byte is below 0x80 are not MIDI but the
  * firmware's own: set a knob to a full 0..255 value, set the mode, start
  * the singing monks (1 the hymn, 2 Seven) or stop them (0), set the
- * arrangement's tempo (high and low byte) or the clock's sync. */
-enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3, SET_SYNC = 5, CUE = 6, REC = 7, KEYS = 8 };
+ * arrangement's tempo (high and low byte) or the clock's sync, or change
+ * the song playing (SWITCH, as DEMO counts them). */
+enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3, SET_SYNC = 5, CUE = 6, REC = 7, KEYS = 8, SWITCH = 9 };
 enum { DEMO_ARRANGEMENT = 3 };   /* DEMO's argument: play the engine's arrangement */
 
 /* The demo as last rendered, for the screen: 0 silent, 1 the hymn, 2 Seven,
@@ -230,19 +231,30 @@ int fm1_verbalizer_commit(void)
     return 0;
 }
 
+static volatile uint8_t demo_playing;
+
 int fm1_verbalizer_set_song(unsigned choice)
 {
     if (choice >= FM1_SONG_ARRANGEMENT + FM1_VERBALIZER_SONGS)
         return -1;
+    if (choice == song)
+        return 0;
     song = (uint8_t)choice;
     if (choice >= FM1_SONG_ARRANGEMENT && slot != choice - FM1_SONG_ARRANGEMENT) {
         slot = (uint8_t)(choice - FM1_SONG_ARRANGEMENT);
-        return fm1_verbalizer_commit();
+        (void)fm1_verbalizer_commit();
+    }
+    if (demo_playing) {
+        /* something plays: the new song takes over, on the arrangement's
+         * next bar (vb_switch) */
+        uint32_t flags = queue_lock();
+        int result = put(SWITCH, choice >= FM1_SONG_ARRANGEMENT ? DEMO_ARRANGEMENT : choice + 1U, 0);
+
+        queue_unlock(flags);
+        return result;
     }
     return 0;
 }
-
-static volatile uint8_t demo_playing;
 
 unsigned fm1_verbalizer_playing(void)
 {
@@ -615,6 +627,8 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
          * Release knobs, whatever page is showing; each is a byte the
          * control task writes whole */
         instrument.arr.tsr_pot = patch[VB_MODE_TSR];
+        /* the FORMANT phoneme sings the Formants pages' knobs, likewise */
+        vb_set_formant_pot(&instrument, patch[VB_MODE_FORMANTS]);
         vb_output_init(&output_stage, &instrument);
         started = 1;
     }
@@ -645,6 +659,8 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
             arr_record(&instrument.arr, (int)b - 1);
         else if (a == KEYS)
             vb_set_key_part(&instrument, (int)b - 1);
+        else if (a == SWITCH)
+            vb_switch(&instrument, b);
         else if (a == SET_SYNC)
             vb_set_sync(&instrument, (arr_sync)b);
         else

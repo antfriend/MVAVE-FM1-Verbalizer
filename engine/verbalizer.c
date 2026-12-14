@@ -305,6 +305,14 @@ VB_COLD_CODE void vb_set_key_part(verbalizer *vb, int part)
     vb->key_part = (int8_t)(part >= 0 && part < ARR_PARTS ? part : -1);
 }
 
+VB_COLD_CODE void vb_set_formant_pot(verbalizer *vb, const uint8_t *pot)
+{
+    int i;
+
+    for (i = 0; i < VB_VOICES; i++)
+        vb->voice[i].fm_pot = pot;
+}
+
 VB_COLD_CODE static void scan_formants(verbalizer *vb)
 {
     vb_voice *v = &vb->voice[0];
@@ -361,6 +369,7 @@ VB_COLD_CODE static void show_start(verbalizer *vb, uint8_t show)
     int i;
 
     vb->formants_fade_pending = 0;
+    vb->switch_to = 0;
     vb_fill(vb->key_state, SILENCE, sizeof vb->key_state);
     vb_fill(vb->key_pedalled, 0, sizeof vb->key_pedalled);
     for (i = 0; i < VB_VOICES; i++) {
@@ -475,10 +484,50 @@ VB_COLD_CODE static void demo_resume(verbalizer *vb)
         (void)monks_scan(&vb->demo, tract);
 }
 
+VB_COLD_CODE void vb_switch(verbalizer *vb, unsigned what)
+{
+    if (what < VB_PLAY_HYMN || what > VB_PLAY_ARRANGEMENT)
+        return;
+    if (vb->demo_state == VB_DEMO_FADING && vb->switch_to) {
+        vb->switch_to = (uint8_t)what;    /* fading out for a switch: the newest song */
+        return;
+    }
+    if (vb->demo_state != VB_DEMO_PLAYING)
+        return;
+    if (!vb->switch_to && vb->show == VB_SHOW_ARRANGE)
+        vb->switch_bar = (arr_clock(&vb->arr) / ARR_BAR_TICKS + 1u) * ARR_BAR_TICKS;
+    vb->switch_to = (uint8_t)what;
+    vb->switch_wait = VB_SWITCH_SCANS;
+}
+
+/* The song vb_switch() waited for is due: fade what plays out, and start
+ * it once the voices are silent (scan_demo). Starting it over four
+ * sounding voices cost the FM-1 an audio block; from silence it does not. */
+VB_COLD_CODE static void switch_fade(verbalizer *vb)
+{
+    unsigned what = vb->switch_to;
+
+    vb_demo_stop(vb);         /* calls the switch off, */
+    vb->switch_to = (uint8_t)what;   /* so keep it */
+}
+
+/* The song vb_switch() waited for starts now. */
+VB_COLD_CODE static void switch_now(verbalizer *vb)
+{
+    unsigned what = vb->switch_to;
+
+    vb->switch_to = 0;
+    if (what == VB_PLAY_ARRANGEMENT)
+        vb_arrange_start(vb, &vb->arr.a);
+    else
+        vb_demo_start(vb, what == VB_PLAY_SEVEN ? MONKS_SEVEN : MONKS_HYMN);
+}
+
 VB_COLD_CODE void vb_demo_stop(verbalizer *vb)
 {
     int i;
 
+    vb->switch_to = 0;
     if (vb->demo_state != VB_DEMO_PLAYING)
         return;
     arr_end(&vb->arr);
@@ -506,6 +555,12 @@ VB_COLD_CODE static bool scan_demo(verbalizer *vb)
     vocal_tract *tract[VB_VOICES];
     int i;
 
+    if (vb->demo_state == VB_DEMO_PLAYING && vb->switch_to) {
+        /* a new song, on the arrangement's bar or after the demo's wait */
+        if (vb->show == VB_SHOW_ARRANGE ? arr_clock(&vb->arr) >= vb->switch_bar
+                                        : !vb->switch_wait || !--vb->switch_wait)
+            switch_fade(vb);
+    }
     if (vb->demo_state == VB_DEMO_PLAYING) {
         bool more;
 
@@ -516,7 +571,9 @@ VB_COLD_CODE static bool scan_demo(verbalizer *vb)
         } else {
             more = monks_scan(&vb->demo, tract);
         }
-        if (!more)
+        if (!more && vb->switch_to)
+            switch_fade(vb);      /* it ended before the bar: the next starts now */
+        else if (!more)
             vb_demo_stop(vb);
     }
     if (vb->demo_state == VB_DEMO_FADING) {
@@ -529,6 +586,8 @@ VB_COLD_CODE static bool scan_demo(verbalizer *vb)
                 vt_set_attenuation(&vb->voice[i].vt, 0);
             vb->demo_state = VB_DEMO_OFF;
             vb->lent = 0;     /* the keys have every voice again */
+            if (vb->switch_to)
+                switch_now(vb);   /* faded out for a switch: the new song */
         }
     }
     if (vb->demo_state == VB_DEMO_OFF)

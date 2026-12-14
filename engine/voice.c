@@ -24,6 +24,9 @@
  *  - Velocity, pitch bend and the mod wheel, which the original had no notion of.
  *  - Fourteen consonants take the places of repeats of the noise phoneme,
  *    and Words mode has sixteen more words. See "sounds added" below.
+ *  - Phoneme 1, a second silence in the original, is FORMANT: the tract as
+ *    the Formants mode's knobs set it, so a keystroke can glide to a sound
+ *    made by hand.
  */
 #include "voice.h"
 
@@ -184,6 +187,21 @@ VB_COLD_CODE static void go_sustain_ah(vb_voice *v, int key)
     v->p.nf = 60;
 }
 
+/* The tract shaped as the Formants mode's knobs have it (vb_voice_formants
+ * and the FORMANT phoneme): formants, breath, nose and hiss. */
+VB_COLD_CODE static void formant_shape(vb_voice *v, const uint8_t *pot)
+{
+    v->p.f1 = pot[VB_POT_FM_F1];
+    v->p.f2 = pot[VB_POT_FM_F2];
+    v->p.f3 = pot[VB_POT_FM_F3];
+    v->p.f4 = pot[VB_POT_FM_F4];
+    v->p.aa = pot[VB_POT_FM_AA];
+    v->p.na = pot[VB_POT_FM_NA];
+    v->p.nf = pot[VB_POT_FM_NF];
+    v->p.fa = pot[VB_POT_FM_FA];
+    v->p.ff = pot[VB_POT_FM_FF];
+}
+
 VB_COLD_CODE static void Select_Allophone(vb_voice *v, uint8_t pot_value, int key)
 {
     set_gp_to_pitch(v, key);
@@ -193,8 +211,15 @@ VB_COLD_CODE static void Select_Allophone(vb_voice *v, uint8_t pot_value, int ke
     v->p.na = 0;
 
     switch (pot_value / 7) {
+    case VB_PH_FORMANT:
+        /* the Formants pages' tract at this phase's pitch, vibrato and
+         * volume; with no Formants knobs, the neutral vowel */
+        if (v->fm_pot)
+            formant_shape(v, v->fm_pot);
+        else
+            play_the_key(v);
+        break;
     case 0:
-    case 1:
     case 2:  bEEt_to_silence(v); break;
     case VB_PH_SOAP:   vowel(v, 530,  950, 2400, 3200, 0); break;
     case VB_PH_BEET:   vowel(v, 310, 2000, 3100, 3700, 3); break; /* breathy */
@@ -393,6 +418,7 @@ VB_COLD_CODE void vb_voice_start(vb_voice *v, const uint8_t *pot)
     vt_init(&v->vt);
     vb_fill(&v->p, 0, sizeof v->p);
     v->pot = pot;
+    v->fm_pot = 0;
     v->velocity = 127;
     v->bend = 0;
     v->mod = 0;
@@ -475,21 +501,11 @@ VB_COLD_CODE void vb_voice_formants(vb_voice *v, int key)
     const uint8_t *pot = v->pot;
     int i;
 
-    v->p.f1 = pot[VB_POT_FM_F1];
-    v->p.f2 = pot[VB_POT_FM_F2];
-    v->p.f3 = pot[VB_POT_FM_F3];
-    v->p.f4 = pot[VB_POT_FM_F4];
-    v->p.aa = pot[VB_POT_FM_AA];
-
+    formant_shape(v, pot);
     set_gp_to_pitch(v, key + pot[VB_POT_FM_PITCH] / 21 - 6);
     ga_wrapper(v, pot[VB_POT_FM_GA] / 3);
-
     v->p.vp = pot[VB_POT_FM_VP] / 3;
     v->p.vr = pot[VB_POT_FM_VR] / 3;
-    v->p.na = pot[VB_POT_FM_NA];
-    v->p.nf = pot[VB_POT_FM_NF];
-    v->p.fa = pot[VB_POT_FM_FA];
-    v->p.ff = pot[VB_POT_FM_FF];
 
     go(v, pot[VB_POT_FM_TIME] * 2u);
     for (i = 0; i < 7; i++)

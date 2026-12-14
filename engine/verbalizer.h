@@ -99,6 +99,9 @@ typedef struct {
     int8_t   keys_sung;                   /* vb_keys_part() at the last scan */
     uint8_t  word_pot[VB_NUM_POTS];       /* the knobs a key singing a word part reads */
     uint32_t rendered;                    /* samples rendered: the MIDI clock's timer */
+    uint8_t  switch_to;                   /* vb_switch: VB_PLAY_* waiting, or 0 */
+    uint16_t switch_wait;                 /* scans left before it, over a demo */
+    uint32_t switch_bar;                  /* the arranger tick it waits for */
 } verbalizer;
 
 enum { VB_DEMO_OFF, VB_DEMO_PLAYING, VB_DEMO_FADING };
@@ -119,6 +122,25 @@ void vb_init(verbalizer *vb);
  */
 void vb_set_key_part(verbalizer *vb, int part);
 int vb_keys_part(const verbalizer *vb);
+
+/*
+ * The FORMANT phoneme (VB_PH_FORMANT) shapes the tract as these knobs do in
+ * Formants mode: a set of VB_NUM_POTS laid out as VB_POT_FM_*, kept by the
+ * caller. Until one is given (or with 0) it is a neutral vowel.
+ */
+void vb_set_formant_pot(verbalizer *vb, const uint8_t *pot);
+
+/*
+ * Change what plays without stopping: VB_PLAY_HYMN or _SEVEN (the demos) or
+ * _ARRANGEMENT (vb->arr.a). Over an arrangement the new song starts on its
+ * next bar (ARR_BAR_TICKS); over a demo, VB_SWITCH_SCANS scans later, so
+ * that a knob turned through several songs lands on the last. Then what
+ * plays fades out (about 21 ms) and the new song starts from silence. A later switch before then changes the
+ * song waited for; stopping calls it off. Does nothing if nothing plays.
+ */
+enum { VB_PLAY_HYMN = 1, VB_PLAY_SEVEN = 2, VB_PLAY_ARRANGEMENT = 3 };
+#define VB_SWITCH_SCANS 200   /* 0.4 s */
+void vb_switch(verbalizer *vb, unsigned what);
 
 /*
  * The original's arithmetic wraps when a voice is driven too hard, which is

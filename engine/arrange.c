@@ -513,6 +513,71 @@ VB_COLD_CODE static void original_note(arr_player *pl, int part, unsigned note, 
     pl->v[part].sounding = 1;
 }
 
+VB_COLD_CODE void arr_phrase_steps(const arrangement *a, int part, unsigned phrase,
+                                  uint8_t step[ARR_TAKE_STEPS])
+{
+    const uint8_t *s;
+    unsigned i, half = 0, from, k;
+
+    part &= ARR_PARTS - 1;
+    phrase &= ARR_PHRASES - 1;
+    if (a->take[part].phrase == phrase + 1u) {
+        vb_copy(step, a->take[part].step, ARR_TAKE_STEPS);
+        return;
+    }
+    vb_fill(step, ARR_TAKE_REST, ARR_TAKE_STEPS);
+    s = monks_part[part];
+    from = phrase * 16u;
+    for (i = 0; s[i] && half < from + 16u; i++) {
+        unsigned n = half_beats(s[i]);
+
+        if (half >= from) {
+            unsigned at = (half - from) * 2u;
+
+            step[at] = written_gp(s[i]);
+            for (k = 1; k < n * 2u && at + k < ARR_TAKE_STEPS; k++)
+                step[at + k] = ARR_TAKE_TIE;
+        }
+        half += n;
+    }
+}
+
+VB_COLD_CODE unsigned arr_edit_note(arrangement *a, int part, unsigned position, unsigned gp)
+{
+    unsigned phrase = (position / ARR_TAKE_STEPS) & (ARR_PHRASES - 1u);
+    unsigned s = position % ARR_TAKE_STEPS, start = s, k;
+    arr_take *t;
+
+    part &= ARR_PARTS - 1;
+    t = &a->take[part];
+    /* a whole number of semitones that the take can play back */
+    if (gp > 228u)
+        gp = 228u;
+    gp &= 0xFCu;
+    if (gp < 4u)
+        gp = 4u;
+    if (t->phrase != phrase + 1u) {
+        arr_phrase_steps(a, part, phrase, t->step);
+        t->phrase = (uint8_t)(phrase + 1u);
+    }
+    while (start && t->step[start] == ARR_TAKE_TIE)
+        start--;
+    if (t->step[start] == ARR_TAKE_REST || t->step[start] == ARR_TAKE_TIE) {
+        /* a rest (a tie after one is a rest too): a new note, a beat at most */
+        start = s;
+        t->step[s] = (uint8_t)gp;
+        for (k = s + 1u; k < s + 4u && k < ARR_TAKE_STEPS && t->step[k] == ARR_TAKE_REST; k++)
+            t->step[k] = ARR_TAKE_TIE;
+    } else {
+        t->step[start] = (uint8_t)gp;
+    }
+    for (k = start + 1u; k < ARR_TAKE_STEPS; k++) {
+        if (t->step[k] != ARR_TAKE_TIE && t->step[k] != ARR_TAKE_REST)
+            return phrase * ARR_TAKE_STEPS + k;
+    }
+    return position;
+}
+
 /* The chain slot after `slot`, or ARR_CHAIN at the end. */
 VB_COLD_CODE static unsigned next_slot(const arrangement *a, unsigned slot)
 {
