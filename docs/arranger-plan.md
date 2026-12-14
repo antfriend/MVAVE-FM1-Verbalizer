@@ -209,4 +209,4 @@ Changing ENV and EDIT from one page each to cycling, and moving the echo, change
 ## Still open
 
 - Whether the encoders can be pushed (`TODO(verify)`).
-- Whether M-VAVE's SDK delivers MIDI clock at all (step 0).
+- Whether MIDI clock arrives over DIN and Bluetooth (step 0; over USB it does, 2026-12-11).

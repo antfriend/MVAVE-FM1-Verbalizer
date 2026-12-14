@@ -128,19 +128,21 @@ This is built and plays on a device: the firmware opens on it, and it can be pla
 ### New on the FM-1 (*planned*)
 
 - Save Formants-mode creations as user phonemes, usable in the Trigger / Sustain / Release mode.
-- MIDI CC control of all 13 tract parameters. *Done in the engine:* controllers 102–117 set the sixteen knobs, which in Formants mode are the tract parameters. Velocity, pitch bend and the sustain pedal work too. See [docs/midi.md](docs/midi.md).
 - An on-screen vocal-tract diagram showing the live parameter values.
-- Saturation in place of the original's overflow crackle, with the crackle kept as a setting. *Done in the engine:* overdriven voices clip by default, and `vb_set_crackle` brings the crackle back.
+- An articulatory layer (Tract mode): move a virtual tongue, jaw, lips and velum, and the formants follow the way a mouth moves them.
+- MIDI clock out, from a switch on the Clock page, and MIDI control changes for the arrangement.
+
+Done since this list was written: MIDI controllers 102–117 set the sixteen knobs (in Formants mode, the tract's parameters), with velocity, pitch bend, the mod wheel and the sustain pedal ([docs/midi.md](docs/midi.md)); overdriven voices clip by default, with the original's crackle as a setting; and the FORMANT phoneme lets a keystroke glide to a sound made on the Formant pages.
 
 ## Porting plan
 
 1. **`VocalTract` in C.** *Done.* The Propeller assembly is translated to portable integer C. Its output matches the original assembly sample for sample, checked by running that assembly in an emulator. Comparing against recordings of the original hardware is still to do.
 2. **Sample rate.** *Done.* Everything in the tract depends on its 20 kHz rate, so the engine keeps running at 20 kHz and stays bit-exact. A resampler converts its output to the FM-1's fixed 44.1 kHz and delivers it in the FM-1's block format (128 stereo frames, 24-bit).
 3. **Voice logic.** *Done.* `Voice.spin` and the key handling are ported: the phonemes, the three modes and four-voice allocation. The engine takes MIDI messages (notes with velocity, pitch bend, sustain pedal, controllers for every knob). The desktop build plays it from a text score; it does not read MIDI files or ports.
-4. **FM-1 integration.** *Started.* A test firmware builds on M-VAVE's official firmware and runs on a device. It removes the stock instrument and its screens, leaving the Verbalizer, the Bluetooth page and about 21 KB of free program flash. The Verbalizer plays from the keys and MIDI, has a page of its own for the paged controls and a SAVE that keeps them across restarts, and adds seventeen words and fourteen consonants to the original's sounds. An earlier build that kept the stock instrument alongside has been dropped. See [firmware/README.md](firmware/README.md); [docs/fm1-platform.md](docs/fm1-platform.md) records what the SDK requires. Still to do: tuning the added words and consonants by ear, more than one stored sound, and user phonemes.
-5. **Hardware testing.** *Started.* Four voices play in stereo, through the spatializer, with no dropped audio blocks. Getting there took skipping silent tracts and a branch-free CORDIC: the first build ran all four tracts all the time and dropped every block. M-VAVE's updater still connects to the firmware and offers an update. Still to do: running a full update back from it, and battery behaviour.
+4. **FM-1 integration.** *Done.* The firmware builds on M-VAVE's official firmware (fm1_open V14) and makes the Verbalizer the whole instrument: the stock instrument and its screens are gone, leaving the Verbalizer, the Bluetooth page and about 17 KB of free program flash. It plays from the keys and from USB, DIN and Bluetooth MIDI, has fourteen pages of controls with a popup that explains each knob, keeps its sound and six arrangements with SAVE, and adds seventeen words, fourteen consonants and the FORMANT phoneme to the original's sounds. The arranger plays Chip Gracey's singing demos on a beat grid, to its own clock or MIDI clock.
+5. **Hardware testing.** *Done for each release; ongoing.* Four voices play in stereo through the spatializer with no dropped audio blocks, as do the demos and arrangements. Getting there took skipping silent tracts and a branch-free CORDIC: the first build ran all four tracts all the time and dropped every block. Every release has been installed from its own install page, taken back to M-VAVE's V15 and installed again. SAVE, battery play, and Bluetooth and DIN MIDI work on the device. What is still untested is listed in [firmware/README.md](firmware/README.md) ("Not checked yet").
 
-The stereo spatializer, which also gave the original its echo, is ported to C and checked bit-exact against the original's assembly, and the instrument plays through it. The FM-1 build with it has not yet been on a device.
+The stereo spatializer, which also gave the original its echo, is ported to C, checked bit-exact against the original's assembly, and plays on the device.
 
 [docs/porting-notes.md](docs/porting-notes.md) has the details, including where the C code differs from the original on purpose.
 
