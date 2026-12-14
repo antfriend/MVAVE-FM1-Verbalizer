@@ -2,7 +2,8 @@
 
 <p align="center"><em>A by product of Toot Toot Engineering!</em></p>
 
-# MVAVE FM1 Verbalizer
+# The Verbalizer
+## an M-VAVE FM1 firmware
 
 A vocal-tract synthesizer firmware for the M-VAVE FM-1 pocket synth: a port of [The Verbalizer](https://github.com/antfriend/Verbalizer), a one-of-a-kind formant instrument originally built on the Parallax Propeller.
 
