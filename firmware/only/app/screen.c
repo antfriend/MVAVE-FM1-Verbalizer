@@ -1620,7 +1620,11 @@ static void verbalizer_controls(const struct fm1_controls *controls, uint32_t pr
     }
     for (unsigned i = 1; i < 7; ++i) {
         if (!controls->encoders[i]) continue;
-        if (fm1_vb_label(vb_page, i - 1)) popup_open(i, now);
+        /* POSITION (KNOB 4 on Parts while writing notes) opens no popup: it
+         * scrolls the lanes, which are its display, and closes a popup that
+         * would hide them */
+        if (vb_page == FM1_VB_PARTS && i == 5 && fm1_vb_editing()) pop_open = 0;
+        else if (fm1_vb_label(vb_page, i - 1)) popup_open(i, now);
         fm1_vb_turn(vb_page, i - 1, fm_encoder_delta(i, controls->encoders[i]));
         /* WORD plays T/S/R or a word: it opens that mode's pages (on Parts it is SINGS) */
         if (i - 1 == FM1_VB_SLOT_WORD && vb_page != FM1_VB_PARTS && fm1_vb_label(vb_page, i - 1)) word_page();

@@ -23,7 +23,7 @@ An earlier combined build, with the Verbalizer playing beside the stock instrume
 - **ARP opens the Bluetooth page** (ARP again goes back, and HOME or a page button opens that page). KNOB 1 turns Bluetooth on and off, KNOB 2 Bluetooth audio, KNOB 3 chooses whether the FM-1 is a Bluetooth MIDI device or host. PRESETS picks an action and SAVE confirms it, as on the stock page. These settings are stored a moment after they change.
 - **The screen is in green CRT colours.**
 - **The Toot Toot Engineering eye watches from the header.** A white eyeball with a red iris, the symbol of antfriend.github.io, sits right of the page title on every page. Its iris and pupil glance to a new spot every 1.5 to 3 seconds, and the screen repaints only that small square each time.
-- **Turning a knob opens the knob popup.** Any encoder, or MASTER, covers the page for two seconds after its last turn (a button closes it at once). The eye, three times the header's size, looks where the knob would point on a dial of 28 ticks drawn round it (lowest at the lower left, highest at the lower right; the ticks up to the value are lit and a red pointer marks it). Right of it, a rounded window set into the panel with an inner shadow lists the value before, the value and the value after, blank past either end; a new value rolls in from below as the knob rises and from above as it falls. Below, the encoder and page, the knob's full name and a few lines on what it does. SELECT's popup lists the banks and the four knobs of the one chosen.
+- **Turning a knob opens the knob popup.** Any encoder, or MASTER, covers the page for two seconds after its last turn (a button closes it at once). POSITION is the exception: it only scrolls the lanes, and closes a popup that is open. The eye, three times the header's size, looks where the knob would point on a dial of 28 ticks drawn round it (lowest at the lower left, highest at the lower right; the ticks up to the value are lit and a red pointer marks it). Right of it, a rounded window set into the panel with an inner shadow lists the value before, the value and the value after, blank past either end; a new value rolls in from below as the knob rises and from above as it falls. Below, the encoder and page, the knob's full name and a few lines on what it does. SELECT's popup lists the banks and the four knobs of the one chosen.
 - **It has eighteen words and fourteen more phonemes** than the original instrument. ALGORITHM picks the word, on every page, and the PHONEME controls of the Trigger, Sustain and Release pages go on past NOISE through M, N, NG, W, Y, H, F, S, SH, V, Z, B, D and G, and end with FORMANT: the tract as the Formant 1–4 pages set it, at the phase's pitch and volume. [docs/controls.md](../docs/controls.md) and [docs/phonemes.md](../docs/phonemes.md) list them.
 
 What is gone:
@@ -35,7 +35,7 @@ What is gone:
 What to know:
 
 - **The stock sound code is still in the image, but never runs.** It is inside M-VAVE's closed library, and the SDK's build refuses an image without it. The audio interrupt no longer calls it, so its processor time goes to the Verbalizer. On the device the library runs without complaint.
-- **The image is 437 KB of the 454 KB allowed, so 17 KB are free** (436,744 bytes, 2026-12-14; the knob popup's descriptions take about 7 KB of it).
+- **The image is 437 KB of the 454 KB allowed, so 17 KB are free** (436,776 bytes, 2026-12-14; the knob popup's descriptions take about 7 KB of it).
 - **It plays in stereo, through a port of the original's spatializer.** Each voice is placed by its key, low keys to the left, and the ECHO control picks one of the original's eight echo settings.
 
 ## The Verbalizer page
@@ -224,6 +224,7 @@ Checked on a PC:
 - **The arranger's screen, 2026-12-12:** the Parts lanes, the Song chain and the tempo in the header worked on the FM-1 while it played. Logged every 3 seconds for 5 minutes: no block dropped, `blocks` at real time.
 - **Parts on words and keystrokes, 2026-12-11:** arrangements with parts singing words and T/S/R played on the FM-1, keys over them too. Logged every 3 seconds for 5 minutes: no block dropped (`overruns` stayed at the start-up 1), `blocks` at real time.
 
+- **The mono fallback, 2026-12-14:** every late or dropped block calls it (`app/board/audio.c`), so it ran on each of the blocks the first song-change version dropped; the FM-1 carried on in mono and came back to stereo, with no restart. The one block dropped at start-up, probably the first block building the lookup tables, triggers it too; it is inaudible and not worth chasing.
 - **SONG changes while one plays, 2026-12-14:** the first version started the new song over the four sounding voices, and each change dropped an audio block (`overruns` 1 to 5 over three or four changes; no restart). Now the old song fades out for about 21 ms and the new one starts from silence: three changes (hymn to an arrangement, arrangement to arrangement, back to a demo), logged every 3 seconds, left `overruns` at the start-up 1, and `blocks` kept real time.
 
 Not checked yet:
@@ -231,8 +232,6 @@ Not checked yet:
 - **The rest of the 2026-12-14 controls on the device**: SEL's title page, REC opening Parts and writing notes at POSITION, the keys singing the part on Parts, ALGORITHM as T/S/R and as SINGS, and the FORMANT phoneme. They are installed on Dan's FM-1 but have only been tested in the simulator.
 - **The battery icon's lower steps.** The raw reading (0..1023, from the battery divider) was 632-633 fully charged on battery and 636-637 with USB plugged in; the counters reply carries it (`battery_adc` in `tools/fm1_stats.ps1`). The thresholds for three, two, one and no bars (603, 580, 558, 527) assume the reading is proportional to the cell voltage. Check them by logging the reading until the FM-1 switches itself off, which also gives the battery life.
 
-- **The mono fallback on the device.** It has never been triggered there, because four stereo voices fit.
 - The FM-1 as the Bluetooth MIDI host (central).
 - Whether switching Bluetooth on or pairing always drops one audio block (it did once).
 - Whether masking interrupts in the MIDI queue is the right lock on this processor, and why very dense notes over USB can restart the device (above). Finding out needs a diagnostic that survives a restart, which needs hardware facts not yet known.
-- How long the first audio block, which builds the lookup tables, takes. One block is dropped at start-up, probably this one.

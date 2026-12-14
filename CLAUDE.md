@@ -27,7 +27,7 @@ Status: the Verbalizer plays on a real FM-1. One firmware is kept, the **Verbali
 | FPU | Don't rely on one | Stock engine is fixed-point |
 | Audio | 44,100 Hz (11.2896 MHz = 256 fs). The audio interrupt handles blocks of 128 stereo frames (`FM1_BLOCK_FRAMES`), signed Q23 in 32-bit words, interleaved L/R. A block is about 2.9 ms, or 69,659 ticks of the 24 MHz timer. | From fm1_open source, measured on the device |
 | Output | The block is stereo and the firmware writes both channels: the spatializer's left and right | Two channels reach the output: Dan heard the stereo spread on the device, 2026-12-10 |
-| App image | 453,921 bytes allowed. The Verbalizer-only build uses 436,744 bytes (2026-12-14), so about 17 KB are free; the knob popup's descriptions take about 7 KB. | From the SDK's build checks |
+| App image | 453,921 bytes allowed. The Verbalizer-only build uses 436,776 bytes (2026-12-14), so about 17 KB are free; the knob popup's descriptions take about 7 KB. | From the SDK's build checks |
 | RAM | Everything the audio interrupt runs or reads must be in RAM (`FM1_AUDIO_CODE`, and `VB_CODE`/`VB_DATA` in the engine): it keeps running while flash is written. No C library calls there, and no 64-bit division (a library call). | From fm1_open source |
 | CPU | Four voices fit in the Verbalizer-only build. Data-dependent branches in the per-sample code are costly (mispredicted about half the time); the CORDIC is branch-free and unrolled for that reason. | Measured on the device with `tools/fm1_stats.ps1` |
 | Controls | 27 note keys (F3–G5), 7 endless encoders, 1 analogue knob (MASTER), 14 buttons, 240 × 240 screen | From fm1_open source; see `docs/controls.md` |
@@ -325,7 +325,6 @@ Describe the firmware everywhere as unofficial, not affiliated with M-VAVE, and 
 
 - Final knob pages, and whether Tract mode gets its own page set or replaces Formants on a shift layer.
 - Whether the "save formant creations as phonemes" feature uses fm1_open's flash storage (today one sector holds one saved set of knobs).
-- Licensing of the four-monk demo data (OBEX "Other").
 - For the hub (decided: the fork, antfriend/fm1-verbalizer; the name "Verbalizer"; the drafted one-line description; players get it from antfriend.github.io/verbalizer; update identity `FM-1_8410001`).
 
 ## References

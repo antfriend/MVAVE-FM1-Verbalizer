@@ -633,6 +633,11 @@ const REC = 13;
   c.sim_control(1, 5, 0);
   peak(0.3);
   for (let i = 0; i < 32; i++) { turn(KNOB4, 1); peak(0.05); }   // POSITION 2:1.1, a detent at a time
+  {
+    const px = new Uint16Array(c.memory.buffer, c.sim_pixels(), 57600); let eye = 0;
+    for (let r = 16; r < 117; r++) for (let q = 8; q < 109; q++) eye += px[r * 240 + q] === RED;
+    check('POSITION opens no popup: the lanes stay, scrolled', eye < 400 && lanesRed() > 50, `eye area ${eye} lanes ${lanesRed()}`);
+  }
   c.sim_control(1, 9, 1);                    // D4
   peak(0.3);
   c.sim_control(1, 9, 0);
