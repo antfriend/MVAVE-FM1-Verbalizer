@@ -1,6 +1,6 @@
 # Verbalizer 1.4.0 for the M-VAVE FM-1
 
-<!-- Draft, 2026-12-14. Not tagged or published. Fill in the TODOs under "How it was tested" from the device checks before publishing as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.4.0 -->
+<!-- Tested 2026-12-14. Publish as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.4.0 -->
 
 **Write notes from the keys, change songs while one plays, and a new phoneme.** REC opens the Parts page and lets the keys re-pitch a part's notes, one by one, at a position you scroll to. Choosing another song while one plays takes over on the next bar. FORMANT, the new last phoneme, glides a keystroke to the sound the Formant pages make. SEL shows a title page about the Verbalizer.
 
@@ -96,8 +96,9 @@ Attached to this release:
   - SONG changing from the hymn to ARR 1 and to ARR 2 while playing;
   - FORMANT at the end of the phoneme list, sounding.
 - **On one FM-1:** a development build. Three song changes while playing (hymn to an arrangement, one arrangement to another, back to a demo), with the audio counters logged every 3 seconds for 9½ minutes: no audio block dropped beyond the usual one at start-up, and no restart. A first version, which started the new song without the fade, dropped a block at each change.
-- TODO: on the FM-1, the title page, REC writing notes and recording live, the keys on Parts, T/S/R on WORD, and FORMANT.
-- TODO: this release installed from its own install page over 1.3.0 with a saved sound and takes, which came back; *Restore original V15*, and 1.4.0 installed again.
+- On a development build of the FM-1, KNOB 4 (POSITION) scrolls the score without the knob popup.
+- **This release's features, on the FM-1:** SEL's title page and its scrolling; REC writing notes at POSITION, kept by SAVE through a power cycle; PLAY with REC on recording a phrase, and REC arming the next while an arrangement plays; the keys on Parts singing in the SINGS voice, and ALGORITHM changing it; WORD turning to T/S/R and back to a word; FORMANT gliding to the sound set on the Formant pages.
+- **This release, on one FM-1:** installed from its own install page over 1.3.0 with a saved sound and takes, which came back; then *Restore original V15*, and 1.4.0 installed again.
 
 ## Source and licences
 
