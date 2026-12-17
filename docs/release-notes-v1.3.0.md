@@ -84,5 +84,5 @@ As for 1.0: the complete firmware source is [antfriend/fm1-verbalizer](https://g
 ## Credits
 
 - **Dan Ray**: The Verbalizer and this firmware.
-- **Chip Gracey / Parallax, Inc.**: `VocalTract`, `StereoSpatializer` and the singing demos the arranger is built from (MIT).
+- **Chip Gracey / Parallax, Inc.**: `VocalTract`, `StereoSpatializer` and two singing demos the arranger is built from (MIT).
 - **M-VAVE**: the FM-1 and fm1_open.
