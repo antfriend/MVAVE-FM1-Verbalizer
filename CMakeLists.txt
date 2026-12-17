@@ -80,7 +80,14 @@ set_tests_properties(tract_script PROPERTIES
 
 # The phonemes' and words' values come from engine/phonemes.ttdb.md: it has
 # to be valid, and engine/voice_tables.h has to be the header made from it.
-find_package(Python3 COMPONENTS Interpreter)
+# CI sets VB_REQUIRE_PYTHON, so that a run without Python fails instead of
+# passing with the test left out.
+option(VB_REQUIRE_PYTHON "Fail without Python 3 instead of leaving the phonemes_ttdb test out" OFF)
+if(VB_REQUIRE_PYTHON)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+else()
+  find_package(Python3 COMPONENTS Interpreter)
+endif()
 if(Python3_Interpreter_FOUND)
   add_test(NAME phonemes_ttdb COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/phonemes.py --check)
