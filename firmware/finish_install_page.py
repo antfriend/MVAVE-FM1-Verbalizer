@@ -33,7 +33,9 @@ SAMPLES_STEP = (
 
 QUICK_START = (
     "Verbalizer installed. Quick start: PRESETS picks the song PLAY plays and "
-    "ALGORITHM the word (T/S/R first). To write a song, choose SEQ 1, press REC "
+    "ALGORITHM the word (T/S/R first). It starts on REGGAE: press PLAY, then SEQ "
+    "for the knobs that bend it, and sing over it on the keys. To write a song, "
+    "choose SEQ 1, press REC "
     "and then keys: each writes a note, a tap on SEQ a rest, REC again goes to "
     "the next track, and PLAY loops it. ARR 1-6 are arrangements of a hymn: SEQ "
     "opens PARTS, MIX and SONG to change them. SELECT turns the pages of the four "

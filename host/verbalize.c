@@ -44,6 +44,15 @@
  *   stagger off|original|canon [beats]
  *   echo <knobs>              the spatializer's knobs word (0x1B0 the demos')
  *
+ * Song templates (engine/song_template.h), played by `arrange` as well:
+ *
+ *   template reggae           the template as written, in place of the piece
+ *   template <setting> <n>    key 0..11 (C..B), chords 0..5, groove 0..4,
+ *                             lead 0..4 (off, three lyrics, one word),
+ *                             balance -10..10, echo 0..7,
+ *                             backing or word: Words mode's word n for the
+ *                             backing voices, or for the lead with lead 4
+ *
  * MIDI clock and transport, as if from a DAW:
  *
  *   sync auto|int|ext         follow MIDI clock when it comes (default), never, or only
@@ -62,6 +71,7 @@
 
 #include "hostlib.h"
 #include "resampler.h"
+#include "song_template.h"
 #include "verbalizer.h"
 
 /* set when writing at the FM-1's rate */
@@ -125,6 +135,41 @@ static bool clock_for(verbalizer *vb, samples *out, double bpm, long ms, double 
     return true;
 }
 
+/* `template reggae`, or one of the template's settings. */
+static bool template_line(verbalizer *vb, const char *name, long n, bool have_n)
+{
+    static song_template t;
+    arrangement a = vb->arr.a;
+
+    if (strcmp(name, "reggae") == 0) {
+        tpl_default(&t, &a, TPL_REGGAE);
+    } else if (!have_n || !vb->arr.pat.bars) {
+        return false;
+    } else if (strcmp(name, "key") == 0) {
+        t.key = (uint8_t)n;
+    } else if (strcmp(name, "chords") == 0) {
+        t.chords = (uint8_t)n;
+    } else if (strcmp(name, "groove") == 0) {
+        t.groove = (uint8_t)n;
+    } else if (strcmp(name, "lead") == 0) {
+        t.lead = (uint8_t)n;
+    } else if (strcmp(name, "balance") == 0) {
+        t.balance = (int8_t)n;
+    } else if (strcmp(name, "echo") == 0) {
+        t.echo = (uint8_t)n;
+    } else if (strcmp(name, "backing") == 0) {
+        t.voice[0].word = (uint8_t)n;
+    } else if (strcmp(name, "word") == 0) {
+        t.voice[1].word = (uint8_t)n;
+    } else {
+        return false;
+    }
+    tpl_clamp(&t);
+    tpl_expand(&t, &a, &vb->arr.pat);
+    vb->arr.a = a;
+    return true;
+}
+
 /* An edit to the arrangement, or the clock and transport. */
 static bool arrange_line(verbalizer *vb, samples *out, const char *cmd, char *arg)
 {
@@ -170,6 +215,8 @@ static bool arrange_line(verbalizer *vb, samples *out, const char *cmd, char *ar
             return false;
         return clock_for(vb, out, strtod(arg, NULL), n, jitter ? strtod(jitter, NULL) : 0);
     }
+    if (strcmp(cmd, "template") == 0)
+        return template_line(vb, arg, n, arg2 != NULL);
     if (strcmp(cmd, "arrange") == 0) {
         if (*arg == '\0')
             vb_arrange_start(vb, &vb->arr.a);

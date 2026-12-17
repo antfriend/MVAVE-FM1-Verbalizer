@@ -19,15 +19,19 @@ const FLASH_BYTES = 536576;
 let c;
 
 // Starts a fresh device. Without `flash` its storage is as from the factory;
-// with it, the device starts up on that storage, as after a power cycle.
-function start(flash) {
+// with it, the device starts up on that storage, as after a power cycle. A
+// fresh one's song is REGGAE; most checks here want the hymn, the last one.
+function start(flash, song = 'hymn') {
   c = new WebAssembly.Instance(module, {}).exports;
   c._initialize();
   if (flash) new Uint8Array(c.memory.buffer, c.sim_flash(), FLASH_BYTES).set(flash);
   c.sim_boot(flash ? 0 : 1);
+  if (flash || song !== 'hymn') return;
+  turn(PRESETS, 20);
+  peak(2.2);                                 // past the knob popup
 }
 const flashCopy = () => new Uint8Array(c.memory.buffer, c.sim_flash(), FLASH_BYTES).slice();
-start();
+start(undefined, 'as it comes');
 
 const frames = c.sim_block_frames();
 let failures = 0;
@@ -53,6 +57,7 @@ function check(name, ok, detail) {
   if (!ok) failures++;
 }
 
+const RECORD = 0x35424256;   // "VBB5", what SAVE writes
 const SILENT = 1e-4, AUDIBLE = 0.01;
 const OCT_UP = 1, GLO = 7, HOME = 8, SAVE = 9, ARP = 10; // buttons
 const SELECT = 0, ALGORITHM = 1, KNOB1 = 2, KNOB2 = 3, KNOB4 = 5, PRESETS = 6;   // encoders
@@ -239,7 +244,7 @@ midi(0x80, 60, 0);
 check('the knob sector starts blank', word(flashCopy(), KNOBS) === 0xffffffff, word(flashCopy(), KNOBS).toString(16));
 press(SAVE);
 peak(0.2);
-check('SAVE writes the knobs', word(flashCopy(), KNOBS) === 0x34424256, word(flashCopy(), KNOBS).toString(16));
+check('SAVE writes the knobs', word(flashCopy(), KNOBS) === RECORD, word(flashCopy(), KNOBS).toString(16));
 
 // ARP opens the Bluetooth page; KNOB 1 anticlockwise turns Bluetooth off, and
 // the setting is written a moment later without a SAVE.
@@ -324,7 +329,7 @@ check('a second SAVE after the question has lapsed writes nothing',
 press(SAVE);
 peak(2.0);
 saved = flashCopy();
-check('SAVE twice replaces the stock data with the knobs', word(saved, KNOBS) === 0x34424256, word(saved, KNOBS).toString(16));
+check('SAVE twice replaces the stock data with the knobs', word(saved, KNOBS) === RECORD, word(saved, KNOBS).toString(16));
 check('and the settings sector with the settings', word(saved, SETTINGS) === 0x31534256, word(saved, SETTINGS).toString(16));
 check('the DX7 banks after them are untouched',
   saved.subarray(KNOBS + 4096).every((byte, i) => byte === foreign[KNOBS + 4096 + i]), 'sectors compared');
@@ -565,9 +570,9 @@ const REC = 13;
   const same = now.subarray(KNOBS + 9, KNOBS + 56).every((b, i) => b === old[KNOBS + 9 + i]);
   check('its word is the same one on the new scale', now[KNOBS + 8] === 105, `knob ${now[KNOBS + 8]}`);
   check('and SAVE rewrites it as the new record, knobs kept, without asking',
-    word(now, KNOBS) === 0x34424256 && word(now, KNOBS + 4) === 0 && same,
+    word(now, KNOBS) === RECORD && word(now, KNOBS + 4) === 0 && same,
     `magic ${word(now, KNOBS).toString(16)} mode ${word(now, KNOBS + 4)} knobs ${same ? 'kept' : 'changed'}`);
-  check('with the song still the hymn', now[KNOBS + 63] === 0, `song ${now[KNOBS + 63]}`);
+  check('with the song a fresh FM-1 has, REGGAE', now[KNOBS + 63] === 12, `song ${now[KNOBS + 63]}`);
 }
 
 // Parts that sing words and keystrokes (step 5): SINGS runs VOWEL, SEVEN,
@@ -629,7 +634,7 @@ const REC = 13;
   const now = flashCopy();
   const second = KNOBS + 68 + 194;
   check('and SAVE rewrites it with takes, the song and its mute kept',
-    word(now, KNOBS) === 0x34424256 && now[KNOBS + 63] === 3 && now[second + 5] === 1 &&
+    word(now, KNOBS) === RECORD && now[KNOBS + 63] === 3 && now[second + 5] === 1 &&
       now[second + 62] === 0,
     `magic ${word(now, KNOBS).toString(16)} song ${now[KNOBS + 63]} mute ${now[second + 5]}`);
 }
@@ -658,7 +663,7 @@ const REC = 13;
   press(SAVE);
   peak(0.2);
   const now = flashCopy();
-  check('a 1.4 save loads: song, take and word kept', word(now, KNOBS) === 0x34424256 && now[KNOBS + 63] === 1 &&
+  check('a 1.4 save loads: song, take and word kept', word(now, KNOBS) === RECORD && now[KNOBS + 63] === 1 &&
     now[take] === 2 && now[take + 1] === 152 && now[KNOBS + 8] === 175,
     `song ${now[KNOBS + 63]} take ${now[take]} word knob ${now[KNOBS + 8]}`);
 }
@@ -768,12 +773,12 @@ const REC = 13;
   check('and plays', level > AUDIBLE, level.toFixed(4));
   // to an arrangement and back while it plays
   tapSeq();
-  turn(PRESETS, 4);                          // ARR 1
+  turn(PRESETS, 5);                          // past REGGAE to ARR 1
   check('SONG ARR 1: Parts in place of Sequence', vbPage() === 12, `page ${vbPage()}`);
   peak(4.0);
   level = peak(1.0);
   check('which takes over', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
-  turn(PRESETS, -4);
+  turn(PRESETS, -5);
   peak(4.0);
   level = peak(10.0);                        // its loop is 9.6 s, half of it empty
   check('and back to SEQ 1', level > AUDIBLE && led(PLAY) === 1 && vbPage() === 11, level.toFixed(4));
@@ -785,6 +790,106 @@ const REC = 13;
   flash = save();
   check('SEQ held + REC clears the track', steps(flash, 0, 0).every((x) => x === 0) && steps(flash, 0, 1)[0] === gp(12),
     steps(flash, 0, 0).slice(0, 8).join());
+}
+
+// REGGAE, the song template a fresh FM-1 starts on: SEQ opens Template and
+// Voices (pages 15 and 16), PLAY loops it, its eight settings change it as it
+// plays, the keys sing the lead over it, REC writes a lead of the player's
+// own, SEQ held + REC takes that back and then everything. SAVE keeps it.
+{
+  const SEQ = 11, KNOB3 = KNOB1 + 2;
+  const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
+  const key = (k) => { c.sim_control(1, k, 1); peak(0.15); c.sim_control(1, k, 0); peak(0.1); };
+  const save = () => { press(SAVE); peak(0.2); return flashCopy(); };
+  const undo = () => { c.sim_control(0, SEQ, 1); peak(0.05); press(REC); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); };
+  // after the sequences: tempo, used, spare, then the settings
+  const at = KNOBS + 68 + 6 * 194 + 4 * 294, set = at + 4, lead = set + 12;
+  const settings = (f) => Array.from(f.subarray(set, set + 12));
+  start(undefined, 'as it comes');
+  peak(0.3);
+  const fresh = save();
+  check('a fresh FM-1 has REGGAE chosen, at 73 BPM in A', fresh[KNOBS + 63] === 12 && fresh[at] === 73 && fresh[set + 1] === 9,
+    `song ${fresh[KNOBS + 63]} tempo ${fresh[at]} settings ${settings(fresh).join()}`);
+  press(PLAY);
+  level = peak(4.0);
+  check('PLAY sings it', level > AUDIBLE && level < 0.999 && led(PLAY) === 1, level.toFixed(4));
+  check('SEQ opens Template, then Voices, then round', tapSeq() === 15 && tapSeq() === 16 && tapSeq() === 15, `page ${vbPage()}`);
+  turn(SELECT, 5);
+  check('SELECT ends on Voices, and goes back over the hidden pages to Clock', vbPage() === 16 && (turn(SELECT, -2), vbPage()) === 10, `page ${vbPage()}`);
+  tapSeq();
+  if (vbPage() !== 15) tapSeq();
+  turn(KNOB1, 2);                            // KEY: A to B
+  turn(KNOB2, 3);                            // CHORDS: SUNNY
+  turn(KNOB3, 2);                            // GROOVE: STEPPERS
+  turn(KNOB4, 4);                            // TEMPO
+  tapSeq();
+  turn(KNOB1, 1);                            // LEAD: LYRIC 2
+  turn(KNOB2, 1);                            // BACKING: JAH to DOO
+  turn(KNOB3, -3);                           // BALANCE
+  turn(KNOB4, -1);                           // ECHO
+  level = peak(3.0);
+  check('its settings turn while it plays', level > AUDIBLE && led(PLAY) === 1 && vbPage() === 16, level.toFixed(4));
+  let flash = save();
+  check('and SAVE keeps all eight', settings(flash).join() === '0,11,3,3,2,5,253,0,2,19,2,1' && flash[at] > 76,
+    `${settings(flash).join()} tempo ${flash[at]}`);
+  start(flash);
+  peak(0.3);
+  check('after a restart they are back', save().subarray(KNOBS, KNOBS + 4096).every((x, i) => x === flash[KNOBS + i]), 'sector compared');
+  tapSeq();
+  undo();
+  check('SEQ held + REC asks first', save()[set + 1] === 11, 'key kept');
+  undo();
+  flash = save();
+  check('and the second time puts the song back as written',
+    flash.subarray(at, at + 144).every((x, i) => x === fresh[at + i]), settings(flash).join());
+  // REC: a lead of one's own, key by key
+  press(HOME); peak(0.1);
+  press(REC); peak(0.1);
+  check('REC opens Voices with REC on', vbPage() === 16 && led(REC) === 1, `page ${vbPage()} rec ${led(REC)}`);
+  key(4);
+  tapSeq();
+  key(7);
+  flash = save();
+  const note = (k) => [(53 + k - 20) * 4, 255, 255, 255];
+  check('the keys write a lead of their own, SEQ a rest', flash[set + 7] === 1 && vbPage() === 16 &&
+    Array.from(flash.subarray(lead, lead + 14)).join() === [...note(4), 0, 0, 0, 0, ...note(7), 0, 0].join(),
+    Array.from(flash.subarray(lead, lead + 14)).join());
+  press(PLAY);
+  peak(5.0);
+  c.sim_control(1, 9, 1); peak(0.5); c.sim_control(1, 9, 0); peak(0.3);
+  flash = save();
+  check('and in time while it plays', Array.from(flash.subarray(lead + 16, lead + 128)).includes(note(9)[0]), 'a third note');
+  press(REC); peak(0.1);
+  check('REC again: off, the song goes on', led(REC) === 0 && led(PLAY) === 1 && vbPage() === 16, `rec ${led(REC)}`);
+  undo();
+  flash = save();
+  check('SEQ held + REC brings the written lead back', flash[set + 7] === 0 && flash[set + 1] === 9, `own ${flash[set + 7]}`);
+  // the lead off, the keys play over it
+  turn(KNOB1, -1);
+  c.sim_control(1, 9, 1);
+  level = peak(0.5);
+  c.sim_control(1, 9, 0);
+  check('LEAD off: the keys sing over it', level > AUDIBLE && led(PLAY) === 1 && save()[set + 4] === 0, level.toFixed(4));
+  turn(PRESETS, 1);
+  check('SONG goes on to ARR 1 and Parts', vbPage() === 12, `page ${vbPage()}`);
+  peak(4.0);
+  turn(PRESETS, -2);
+  check('and back past REGGAE to SEQ 4 and Sequence', vbPage() === 11, `page ${vbPage()}`);
+  press(PLAY);
+  peak(2.0);
+  // the save of the build before the templates ("VBB4") still loads
+  const old = flash.slice(), view = new DataView(old.buffer);
+  view.setUint32(KNOBS, 0x34424256, true);
+  old[KNOBS + 63] = 8;                             // SEQ 1
+  old.fill(0xff, at + 4, KNOBS + 4096);
+  let sum = 0x31424256;
+  for (let i = 0; i < at - KNOBS; i++) sum = (Math.imul(sum, 31) + old[KNOBS + i]) >>> 0;
+  view.setUint32(at, sum, true);
+  start(old);
+  peak(0.3);
+  flash = save();
+  check('a save without templates loads, REGGAE as written', word(flash, KNOBS) === RECORD && flash[KNOBS + 63] === 8 &&
+    flash.subarray(at, at + 144).every((x, i) => x === fresh[at + i]), `song ${flash[KNOBS + 63]}`);
 }
 
 // REC (docs/arranger-plan.md): REC on, nothing playing, KNOB 4 is POSITION

@@ -25,7 +25,8 @@ add_library(verbalizer_engine STATIC
   engine/sp_log_table.c
   engine/demo_monks.c
   engine/demo_monks_score.c
-  engine/arrange.c)
+  engine/arrange.c
+  engine/song_template.c)
 target_include_directories(verbalizer_engine PUBLIC engine)
 
 # Desktop helpers: WAV output and the tract script player.
@@ -61,6 +62,8 @@ add_test(NAME score_monks COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/monks.txt ${CMAKE_CURRENT_BINARY_DIR}/monks.wav)
 add_test(NAME score_seven COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/seven.txt ${CMAKE_CURRENT_BINARY_DIR}/seven.wav)
+add_test(NAME score_reggae COMMAND verbalize
+  ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/reggae.txt ${CMAKE_CURRENT_BINARY_DIR}/reggae.wav)
 add_test(NAME score_demo_44k1 COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/demo.txt ${CMAKE_CURRENT_BINARY_DIR}/demo_44k1.wav 44100)
 add_test(NAME score_bad_command COMMAND verbalize

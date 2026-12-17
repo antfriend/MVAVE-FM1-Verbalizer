@@ -163,6 +163,9 @@ void vb_set_stereo(verbalizer *vb, bool on);
 int vb_echo_preset(unsigned pot);
 uint8_t vb_echo_pot(int preset);
 
+/* The spatializer's knobs word for an echo setting, for an arrangement's. */
+uint16_t vb_echo_knobs(unsigned preset);
+
 void vb_set_mode(verbalizer *vb, vb_mode mode);
 
 /*

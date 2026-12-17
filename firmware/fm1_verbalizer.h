@@ -17,6 +17,7 @@
 
 #include "fm1.h"
 #include "arrange.h"
+#include "song_template.h"
 
 /* Any task. Returns 0 if queued, -1 if the message is not a complete short
  * channel message or the queue is full (the message is then dropped). */
@@ -77,14 +78,21 @@ int fm1_verbalizer_set_crackle(unsigned on);
  * The arranger (docs/arranger-plan.md). Control task.
  *
  * There are FM1_VERBALIZER_SEQUENCES sequences, loops written from the keys
- * (arr_pattern), empty at first; and FM1_VERBALIZER_SONGS arrangements of
+ * (arr_pattern), empty at first; FM1_VERBALIZER_TEMPLATES song templates
+ * (song_template.h), of which the first, REGGAE, is what a fresh FM-1
+ * starts with; and FM1_VERBALIZER_SONGS arrangements of
  * the hymn. _song() is what PLAY plays: FM1_SONG_SEQUENCE + n, sequence n;
+ * FM1_SONG_TEMPLATE + n, template n;
  * FM1_SONG_ARRANGEMENT + n, arrangement n; or FM1_SONG_SEVEN or
  * FM1_SONG_HYMN, the demos as Chip Gracey's Propeller sang them. Choosing a
- * sequence or an arrangement makes it the one edited (_edit()) and the one
+ * sequence, a template or an arrangement makes it the one edited (_edit()) and the one
  * the engine holds, which MIDI start plays even while a demo is chosen.
  * A sequence's parts, tempo and echo are an arrangement's too; _pattern()
  * is its notes, or NULL while an arrangement is the one edited.
+ * A template is edited through its settings, _template() (NULL for any other
+ * song); _commit() works them out into _edit(), whose tempo and mutes are
+ * the template's, and _pattern(). _template_reset() puts it back as written,
+ * tempo and own lead too.
  *
  * To edit: change what _edit() returns, then call _commit(), which keeps the
  * numbers in range and hands the arrangement to the engine (it takes effect
@@ -99,15 +107,18 @@ int fm1_verbalizer_set_crackle(unsigned on);
  * what the audio interrupt last played: 0, 1 the hymn, 2 Seven (the demos),
  * 3 an arrangement.
  */
-enum { FM1_VERBALIZER_SONGS = 6, FM1_VERBALIZER_SEQUENCES = 4 };
+enum { FM1_VERBALIZER_SONGS = 6, FM1_VERBALIZER_SEQUENCES = 4, FM1_VERBALIZER_TEMPLATES = TPL_KINDS };
 /* In the order SONG turns through them. */
 enum { FM1_SONG_SEQUENCE = 0,
-       FM1_SONG_ARRANGEMENT = FM1_SONG_SEQUENCE + FM1_VERBALIZER_SEQUENCES,
+       FM1_SONG_TEMPLATE = FM1_SONG_SEQUENCE + FM1_VERBALIZER_SEQUENCES,
+       FM1_SONG_ARRANGEMENT = FM1_SONG_TEMPLATE + FM1_VERBALIZER_TEMPLATES,
        FM1_SONG_SEVEN = FM1_SONG_ARRANGEMENT + FM1_VERBALIZER_SONGS,
        FM1_SONG_HYMN, FM1_SONG_COUNT };
 unsigned fm1_verbalizer_song(void);
 int fm1_verbalizer_set_song(unsigned song);
 arr_pattern *fm1_verbalizer_pattern(void);
+song_template *fm1_verbalizer_template(void);
+void fm1_verbalizer_template_reset(void);
 
 /*
  * Writing a sequence. While _note_events(1) is on, every note played, on the
@@ -199,8 +210,8 @@ int fm1_verbalizer_set_mode_knob(unsigned mode, unsigned knob, unsigned value);
  *
  * `offset` is a whole sector of the user flash partition that is the
  * Verbalizer's alone. It holds one record: the mode, all three sets of
- * knobs, stereo, crackle and sync, the song chosen and the six
- * arrangements. A record from before the arrangements (1.0.x) still loads:
+ * knobs, stereo, crackle and sync, the song chosen, the six
+ * arrangements, the sequences and the templates. A record from before the arrangements (1.0.x) still loads:
  * its knobs and mode. A save erases the sector and writes the record, so losing power in
  * the middle of one loses the stored sounds, and the next start-up begins
  * with the built-in ones.

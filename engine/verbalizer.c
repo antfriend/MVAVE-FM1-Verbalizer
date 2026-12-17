@@ -92,6 +92,11 @@ VB_COLD_CODE int vb_echo_preset(unsigned pot)
     return preset;
 }
 
+VB_COLD_CODE uint16_t vb_echo_knobs(unsigned preset)
+{
+    return echo_knobs[preset < VB_ECHO_PRESETS ? preset : VB_ECHO_PRESETS - 1];
+}
+
 VB_COLD_CODE uint8_t vb_echo_pot(int preset)
 {
     if (preset < 0)

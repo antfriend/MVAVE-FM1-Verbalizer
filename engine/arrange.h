@@ -113,19 +113,33 @@ typedef struct {
 } arrangement;
 
 /*
- * A sequence: one loop of one to four bars, written note by note for four
- * tracks, which are the arrangement's parts. A step is a sixteenth note and
- * holds what a take's does: a pitch in gp, ARR_TAKE_REST or ARR_TAKE_TIE.
- * While a player has a pattern (bars is not 0) it plays instead of the
- * hymn's score, round and round; the arrangement's parts, tempo and echo
- * still count, its chain, fermata, stagger and takes do not.
+ * A pattern: one loop of one to eight bars for four tracks, which are the
+ * arrangement's parts. A step is a sixteenth note and holds what a take's
+ * does: a pitch in gp, ARR_TAKE_REST or ARR_TAKE_TIE. While a player has a
+ * pattern (bars is not 0) it plays instead of the hymn's score, round and
+ * round; the arrangement's parts, tempo and echo still count, its chain,
+ * fermata, stagger and takes do not. It is either a sequence, written note
+ * by note, of up to ARR_SEQ_BARS, or a song template worked out
+ * (song_template.h).
+ *
+ * `say` is a lyric for part ARR_SAY_PART, for a template's lead: where a
+ * note starts, the word it says + 1 in place of the part's own, or 0. It
+ * counts only while the part's SINGS is a word.
+ *
+ * `lift` makes a part's words and keystrokes louder than a key sings them,
+ * which a level (255 at most) cannot: the amplitude x lift / 16, 0 as it is.
  */
-#define ARR_BAR_STEPS 16
-#define ARR_SEQ_BARS  4
-#define ARR_SEQ_STEPS (ARR_SEQ_BARS * ARR_BAR_STEPS)
+#define ARR_BAR_STEPS     16
+#define ARR_SEQ_BARS      4
+#define ARR_SEQ_STEPS     (ARR_SEQ_BARS * ARR_BAR_STEPS)
+#define ARR_PATTERN_BARS  8
+#define ARR_PATTERN_STEPS (ARR_PATTERN_BARS * ARR_BAR_STEPS)
+#define ARR_SAY_PART      3
 typedef struct {
-    uint8_t bars;                             /* 1..ARR_SEQ_BARS; 0: no pattern */
-    uint8_t step[ARR_PARTS][ARR_SEQ_STEPS];
+    uint8_t bars;                             /* 1..ARR_PATTERN_BARS; 0: no pattern */
+    uint8_t step[ARR_PARTS][ARR_PATTERN_STEPS];
+    uint8_t say[ARR_PATTERN_STEPS];
+    uint8_t lift[ARR_PARTS];
 } arr_pattern;
 
 /* A note a part has reached, for a display: when, how long it sounds (0 if
@@ -151,6 +165,7 @@ typedef struct {
     uint8_t   sounding;    /* its last frame is voiced */
     uint8_t   audible;     /* not muted or soloed away, as last seen */
     uint8_t   lent;        /* its tract is lent to a key: it sings nothing */
+    uint8_t   say;         /* the word the note being started says + 1; 0 the part's */
     uint8_t   take;        /* this phrase plays its take: note and end are steps */
     uint8_t   cue_seen;    /* the cue it has played (pl->cue_count) */
     uint8_t   cue_noted;   /* the cue its bar was worked out for */

@@ -139,7 +139,7 @@ The echo moves to FX. That frees PRESETS on Words, Trigger, Sustain, Release and
 
 **Other buttons:**
 
-- *(2026-12-17: SONG's order is now SEQ 1–4, ARR 1–6, SEVEN, HYMN; a sequence is a pattern the same player plays, see firmware/README.md.)*
+- *(2026-12-17: SONG's order is now SEQ 1–4, REGGAE, ARR 1–6, SEVEN, HYMN; a sequence, and a song template worked out (`engine/song_template.c`), is a pattern the same player plays, see firmware/README.md.)*
 - **PLAY** is the transport, on every page: it starts and stops the arrangement chosen on the SONG page. **Decided:** it no longer has a job of its own as "sing the hymn". The SONG page's first choices are the hymn and Seven as originally sung, and the hymn is the default before anything is saved.
 - **REC** sings Seven (Original) on every page but the Arranger pages. On Parts and Song it records the keys into the part Parts shows, quantised to sixteenths (step 6).
 - **SAVE** saves an arrangement on the Arranger pages and the patch on every other page.

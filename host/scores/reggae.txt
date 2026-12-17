@@ -1,0 +1,29 @@
+# The REGGAE song template, two rounds as written (eight bars at 73 BPM is
+# 26.3 s), then a bar or two of its other chords and grooves. Render with:
+#   verbalize host/scores/reggae.txt reggae.wav 44100
+
+wait 300
+template reggae
+arrange
+wait 52600
+
+# the other chord progressions, eight bars each, the groove getting busier
+template chords 1
+template groove 0
+wait 26300
+template chords 2
+template groove 2
+template lead 2
+wait 26300
+template chords 3
+template groove 3
+wait 26300
+template chords 4
+template lead 3
+template groove 1
+wait 26300
+template chords 5
+template groove 4
+wait 26300
+arrange off
+wait 3000
