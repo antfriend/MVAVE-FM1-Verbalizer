@@ -424,14 +424,18 @@ static __attribute__((noinline)) void eye_draw(void)
  * behind the eyeball (drawn first, so the eye covers it). Four bars.
  * The panel gives the raw ADC reading of the battery divider (PB1), 0..1023;
  * nothing in the SDK says what voltage or charge that is.
- * Measured on one FM-1 (2026-12-10): fully charged, 632-633 on battery and
- * 636-637 with USB plugged in. TODO(verify): the lower thresholds are an
- * estimate, assuming the reading is proportional to the cell voltage
- * (633 = 4.2 V, about 151 per volt): four bars from 4.0 V, three from
- * 3.85 V, two from 3.7 V, one from 3.5 V, below that empty. Measure a
- * reading near shutdown before trusting the low end. */
+ * Measured on one FM-1: fully charged, 632-633 on battery and 636-637 with
+ * USB plugged in (2026-12-10); run down until it switched itself off, 516-520
+ * for at least the last 12 minutes and no lower at the end (2026-12-17). So
+ * the reading has a floor, probably because the ADC's reference sinks with
+ * the cell, and it cannot say how close the end is once it is there: "empty"
+ * has to come on above the floor.
+ * The bars between are estimates: 633 = 4.2 V and proportional above the
+ * floor, on a typical lithium cell drained over about 10 hours. Going down,
+ * a bar goes out BATTERY_MARGIN below its threshold: at about 3.95 V (75%),
+ * 3.8 V (50%), 3.7 V (25%) and 3.5 V (5%, the red outline). */
 enum { BATTERY_X = 137, BATTERY_Y = 9, BATTERY_W = 22, BATTERY_H = 11, BATTERY_MARGIN = 6 };
-static const uint16_t battery_threshold[4] = {527, 558, 580, 603}; /* TODO(verify) */
+static const uint16_t battery_threshold[4] = {533, 564, 579, 601};
 static uint32_t battery_avg, battery_at;  /* 16 x the mean ADC reading */
 static unsigned battery_level = 4;
 static void battery_read(unsigned adc, uint32_t now)
