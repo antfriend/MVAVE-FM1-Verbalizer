@@ -1,6 +1,6 @@
 # A TTDB and learning in the Verbalizer: feasibility and applicability
 
-Could the Verbalizer use a TTDB (the Toot Toot Database), and could it learn? This note weighs the Toot Toot Engineering RFCs, copied into [RFCs/](../RFCs/README.md), against what the FM-1 allows. It was written on 2026-12-17 from the 1.4.0 firmware plus the unreleased work since (REGGAE and LOUNGE). Nothing here is built. The decisions at the end are Dan's.
+Could the Verbalizer use a TTDB (the Toot Toot Database), and could it learn? This note weighs the Toot Toot Engineering RFCs, copied into [RFCs/](../RFCs/README.md), against what the FM-1 allows. It was written on 2026-12-17 from the 1.4.0 firmware plus the unreleased work since (REGGAE and LOUNGE). Since then option 2's first stage has been built (see its progress note); nothing else here is. The decisions at the end are Dan's.
 
 "Learning" means two different things here, and they come out differently:
 
@@ -12,7 +12,7 @@ Could the Verbalizer use a TTDB (the Toot Toot Database), and could it learn? Th
 | | Option | Feasible? | Useful? | Cost on the FM-1 | Verdict |
 |---|---|---|---|---|---|
 | 1 | A TTDB read on the FM-1 (the A32 design) | Low | Low | Parsing and record ids alone are 2.5 KB (measured) of the 3.4 KB free | No |
-| 2 | A TTDB as the source of the phoneme and word tables, turned into C by `tools/` | High | Medium | None | Yes, once phoneme work starts |
+| 2 | A TTDB as the source of the phoneme and word tables, turned into C by `tools/` | High | Medium | None | Yes: stage 1 built, 2026-12-17 |
 | 3 | Phoneme frames learned from recordings on a computer | Medium | High | None, unless the tables change | **Yes: the best place to start** |
 | 4 | A melodic trace the instrument learns from the player (a FIELD lane) | Medium | Medium | About 1–1.5 KB of code (estimate); at most 0.6 KB in the save | Only after a test on the desktop |
 | 5 | The Dream Cycle as written | Low | Low | | No; two of its rules go into 4 |
@@ -63,6 +63,29 @@ A generator in `tools/` writes the C table, as `tools/monks_ref.py` already does
 - **Feasible:** yes, a few hundred lines of Python with no device cost. A first stage can be checked exactly: the generated table must equal today's byte for byte, so the golden hashes and `test_engine` stay as they are and the sound does not change.
 - **Useful:** on its own, it is only a refactor. It pays off as the record-keeping for option 3, for user phonemes (an open decision in `CLAUDE.md`) and for the articulatory map, which the plan already says should be generated in `tools/`.
 - **Risk:** two sources of truth. The C table has to be generated and never edited by hand.
+
+**Progress (2026-12-17): stage 1 is built, and the sound does not change.**
+
+- [engine/phonemes.ttdb.md](../engine/phonemes.ttdb.md) has 72 records: one for each phoneme (36 records for the 37 numbers, since silence is both 0 and 2), one for each of the 13 sounds only the words use, and one for each of words 1–23. Blah is phoneme 34 and word 0 in one record. Each record has its values on machine lines (`**SOUND** id:M slot:0 f1_hz:250 …`), prose for people, and an `[ew]` block.
+- `conf` says how settled a sound is by ear:
+  - 230: Chip Gracey's values, as he had them (10 records)
+  - 200: his values with the port's correction, or the port's own and checked on the FM-1 (12)
+  - 110: added in the port, not yet tuned by ear (43)
+  - 90: added and not yet heard on the FM-1: ZH and the six words added on 2026-12-17 (7)
+- Edges:
+  - `uses>` goes from a word to each sound it is made of.
+  - `derived_from>` goes from six of the words' vowels to the table vowels whose formants they copy.
+  - There is no `revises>` for the corrected vowels. The original's wrong values have no record of their own to point at, so each corrected vowel says so in its note and its `conf`.
+- The globe is a vowel chart. Vowels sit in the north, placed by F1 and F2; consonants in the south, by manner and place; words along the equator. A record keeps its place when it is retuned (TTDB-RFC-0004 §4).
+- [tools/phonemes.py](../tools/phonemes.py) checks the file: the RFC format, edges, ids and `[ew]` ranges. It checks the values too: against `voice.h`'s phoneme numbers, and against what a byte holds. For example, it refuses a formant over 4,999 Hz, which `HZ()` would wrap without a warning. Then it writes [engine/voice_tables.h](../engine/voice_tables.h), which `voice.c` includes.
+- **Checked:**
+  - `voice.c` compiles to the same bytes as before, with the desktop and FM-1 compilers, with and without the added sounds.
+  - The firmware is 450,528 bytes, as before. Its ELF differs only in `fm1_build_id`, the build's hash of its source files.
+  - `test_engine` (4,931 checks) and the simulator's smoke test pass.
+- **The two sources of truth:**
+  - `--check`, which CI also runs as the ctest test `phonemes_ttdb`, fails if the header is not the one the TTDB makes.
+  - `firmware/install.py` copies the TTDB and the tool into the fork with the engine, so the firmware's published source includes the header's source.
+- **Not yet:** five sounds are made by code: silence, FORMANT, noise, blah and the sustained ah. The TTDB describes them (`values:code`), but their numbers stay in `voice.c`.
 
 ### 3. Phoneme frames learned from recordings
 
@@ -167,7 +190,7 @@ Option 4 fits only at the cost of most of the free space. Ways to make room, eac
 
 ## Recommendation
 
-1. **Start with option 3, with option 2 as its record-keeping.** First generate today's tables from a TTDB source, byte for byte (no change in sound). Then build the fitting tool against stage 1, and bring Dan fitted words to hear against stage 2.
+1. **Start with option 3, with option 2 as its record-keeping.** First generate today's tables from a TTDB source, byte for byte (no change in sound; done 2026-12-17). Then build the fitting tool against stage 1, and bring Dan fitted words to hear against stage 2.
 2. **Try option 4 only on the desktop**, and only if its test passes. Then decide how to make room for it.
 3. **Do not port the TTDB reader to the FM-1**, and do not build the Dream Cycle or the ignition filter here.
 4. **Options 6, 7 and 8 can wait.** 6 needs a measurement first. 7 and 8 belong to robot_team and the grimoire.
@@ -176,6 +199,6 @@ Option 4 fits only at the cost of most of the free space. Ways to make room, eac
 
 - Should the instrument learn while it is played (option 4), or should only its tables be learned (option 3)?
 - Which recordings: Dan's voice, a capture of the Propeller original, or both? Published vowel data stays a sanity check only (`CLAUDE.md`).
-- Should the phoneme and word tables move to a TTDB source that `tools/` turns into C?
+- Should the phoneme and word tables move to a TTDB source that `tools/` turns into C? Decided 2026-12-17: yes; stage 1 is built.
 - Where would learned data live: in the save record's 1,396 free bytes, or in a sector of the sample area? A sector there would overwrite factory samples until a V15 restore.
 - For option 4: should it learn from live playing, from REC takes or both? Should it age by bars played or by time? Does the screen show it?

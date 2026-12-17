@@ -77,3 +77,13 @@ add_test(NAME tract_script COMMAND vt_script
   ${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/vowel.vts ${CMAKE_CURRENT_BINARY_DIR}/vowel.wav)
 set_tests_properties(tract_script PROPERTIES
   PASS_REGULAR_EXPRESSION "6000 d7443ca41dfe5966")
+
+# The phonemes' and words' values come from engine/phonemes.ttdb.md: it has
+# to be valid, and engine/voice_tables.h has to be the header made from it.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME phonemes_ttdb COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/phonemes.py --check)
+else()
+  message(STATUS "No Python 3: the phonemes_ttdb test is left out")
+endif()

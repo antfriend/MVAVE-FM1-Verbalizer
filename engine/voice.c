@@ -131,11 +131,11 @@ VB_COLD_CODE static void vowel(vb_voice *v, int s1, int s2, int s3, int s4, uint
     v->p.aa = aa;
 }
 
-/*                                 ee    i     e     a     o     oh    foot  boot  r     l     uh  */
-static const uint16_t f1s[11] VB_DATA = {  280,  450,  550,  700,  775,  575,  425,  275,  560,  560,  700 };
-static const uint16_t f2s[11] VB_DATA = { 2040, 2060, 1950, 1800, 1100,  900, 1000,  850, 1200,  820, 1300 };
-static const uint16_t f3s[11] VB_DATA = { 3040, 2700, 2600, 2550, 2500, 2450, 2400, 2400, 1500, 2700, 2600 };
-static const uint16_t f4s[11] VB_DATA = { 3600, 3570, 3400, 3400, 3500, 3500, 3500, 3500, 3050, 3600, 3100 };
+/* The values of the phonemes and words: the vowel table f1s-f4s, the other
+ * vowels (VB_VOWEL_*), and with the extras the sounds[] and words[] tables.
+ * Generated from engine/phonemes.ttdb.md by tools/phonemes.py: change the
+ * TTDB, not the header. */
+#include "voice_tables.h"
 
 VB_COLD_CODE static void table_vowel(vb_voice *v, int i)
 {
@@ -221,12 +221,12 @@ VB_COLD_CODE static void Select_Allophone(vb_voice *v, uint8_t pot_value, int ke
         break;
     case 0:
     case 2:  bEEt_to_silence(v); break;
-    case VB_PH_SOAP:   vowel(v, 530,  950, 2400, 3200, 0); break;
-    case VB_PH_BEET:   vowel(v, 310, 2000, 3100, 3700, 3); break; /* breathy */
-    case VB_PH_HAT:    vowel(v, 730, 1700, 2500, 3400, 0); break;
-    case VB_PH_HOT:    vowel(v, 750, 1050, 2400, 3200, 0); break;
-    case VB_PH_BORROW: vowel(v, 580, 1200, 1500, 4700, 0); break;
-    case VB_PH_BALL:   vowel(v, 560,  850, 2600, 3600, 0); break;
+    case VB_PH_SOAP:   vowel(v, VB_VOWEL_SOAP); break;
+    case VB_PH_BEET:   vowel(v, VB_VOWEL_BEET); break; /* breathy */
+    case VB_PH_HAT:    vowel(v, VB_VOWEL_HAT); break;
+    case VB_PH_HOT:    vowel(v, VB_VOWEL_HOT); break;
+    case VB_PH_BORROW: vowel(v, VB_VOWEL_BORROW); break;
+    case VB_PH_BALL:   vowel(v, VB_VOWEL_BALL); break;
     case VB_PH_EE:
     case VB_PH_I:
     case VB_PH_E:
@@ -248,57 +248,10 @@ VB_COLD_CODE static void Select_Allophone(vb_voice *v, uint8_t pot_value, int ke
  *
  * The original has vowels, R, L and noise. These add the consonants the
  * tract can make with its nasal branch, frication and aspiration, and the
- * words built from them. Left out with VB_NO_EXTRAS.
+ * words built from them. Left out with VB_NO_EXTRAS. Their values, the
+ * sounds[] and words[] tables, are in voice_tables.h.
  */
 #ifndef VB_NO_EXTRAS
-
-#define HZ(x)  ((uint8_t)((x) * 100 / 1953)) /* formants and the nasal */
-#define HZ2(x) ((uint8_t)((x) * 100 / 3906)) /* frication */
-
-/* A target for the tract. `voice`, `aa` and `fa` are for a volume of 30 and
- * scale with the volume. f1 = 0 leaves the formants where they are. */
-typedef struct {
-    uint8_t f1, f2, f3, f4;
-    uint8_t voice, aa, fa, ff, na, nf;
-} vb_sound;
-
-enum {
-    /* the fourteen phonemes, in knob order */
-    S_M, S_N, S_NG, S_W, S_Y, S_H, S_F, S_S, S_SH, S_V, S_Z, S_B, S_D, S_G,
-    /* only used by words */
-    S_QUIET, S_T, S_EE, S_IH, S_EH, S_AE, S_AH, S_OH, S_OO, S_R, S_L, S_UH, S_ZH
-};
-
-static const vb_sound sounds[] VB_DATA = {
-    /*             f1       f2        f3        f4       voice aa  fa  ff        na   nf */
-    [S_M]     = { HZ(250), HZ(1100), HZ(2200), HZ(3300),  36,  0,  0, 0,         255, HZ(1000) },
-    [S_N]     = { HZ(250), HZ(1500), HZ(2600), HZ(3400),  36,  0,  0, 0,         255, HZ(1500) },
-    [S_NG]    = { HZ(250), HZ(2100), HZ(2700), HZ(3400),  28,  0,  0, 0,         255, HZ(3000) },
-    [S_W]     = { HZ(290), HZ(610), HZ(2150), HZ(3300),  11,  0,  0, 0,           0, 0 },
-    [S_Y]     = { HZ(260), HZ(2200), HZ(3100), HZ(3700),  40,  0,  0, 0,           0, 0 },
-    [S_H]     = { HZ(500), HZ(1500), HZ(2500), HZ(3500),   0, 30,  0, 0,           0, 0 },
-    [S_F]     = { HZ(400), HZ(1100), HZ(2400), HZ(3500),   0,  4,  7, HZ2(7500),   0, 0 },
-    [S_S]     = { HZ(300), HZ(1700), HZ(2600), HZ(3500),   0,  0, 13, HZ2(6200),   0, 0 },
-    [S_SH]    = { HZ(300), HZ(2000), HZ(2500), HZ(3400),   0,  0, 15, HZ2(2700),   0, 0 },
-    [S_V]     = { HZ(300), HZ(1100), HZ(2400), HZ(3500),  12,  3,  5, HZ2(7500),   0, 0 },
-    [S_Z]     = { HZ(300), HZ(1700), HZ(2600), HZ(3500),  17,  0,  9, HZ2(6200),   0, 0 },
-    [S_B]     = { HZ(200), HZ(800), HZ(2200), HZ(3300),   8,  0,  0, 0,           0, 0 },
-    [S_D]     = { HZ(200), HZ(1700), HZ(2700), HZ(3500),  13,  0,  0, 0,           0, 0 },
-    [S_G]     = { HZ(200), HZ(2100), HZ(2400), HZ(3400),  12,  0,  0, 0,           0, 0 },
-    [S_QUIET] = { 0, 0, 0, 0,                            0,  0,  0, 0,           0, 0 },
-    [S_T]     = { 0, 0, 0, 0,                            0,  0, 20, HZ2(4500),   0, 0 },
-    [S_EE]    = { HZ(280), HZ(2040), HZ(3040), HZ(3600),  43,  0,  0, 0,           0, 0 },
-    [S_IH]    = { HZ(450), HZ(2060), HZ(2700), HZ(3570),  42,  0,  0, 0,           0, 0 },
-    [S_EH]    = { HZ(550), HZ(1950), HZ(2600), HZ(3400),  39,  0,  0, 0,           0, 0 },
-    [S_AE]    = { HZ(700), HZ(1800), HZ(2550), HZ(3400),  38,  0,  0, 0,           0, 0 },
-    [S_AH]    = { HZ(750), HZ(1100), HZ(2500), HZ(3500),  25,  0,  0, 0,           0, 0 },
-    [S_OH]    = { HZ(575), HZ(900), HZ(2450), HZ(3500),  22,  0,  0, 0,           0, 0 },
-    [S_OO]    = { HZ(275), HZ(850), HZ(2400), HZ(3500),  23,  0,  0, 0,           0, 0 },
-    [S_R]     = { HZ(450), HZ(1200), HZ(1500), HZ(3050),  11,  0,  0, 0,           0, 0 },
-    [S_L]     = { HZ(380), HZ(950), HZ(2700), HZ(3600),  19,  0,  0, 0,           0, 0 },
-    [S_UH]    = { HZ(650), HZ(1300), HZ(2600), HZ(3100),  30,  0,  0, 0,           0, 0 },
-    [S_ZH]    = { HZ(300), HZ(2000), HZ(2500), HZ(3400),  14,  0, 10, HZ2(2700),   0, 0 }  /* J, after a D */
-};
 
 VB_COLD_CODE static uint8_t scaled(unsigned amount, int level)
 {
@@ -334,60 +287,14 @@ VB_COLD_CODE static void set_sound(vb_voice *v, unsigned id, int level)
 }
 
 /*
- * The words. Each step is a sound, a time and a pitch: the tract glides to
- * the sound over the time, at the key's pitch plus so many semitones. A time
- * with LEN is in units that the LENGTH knob stretches (3.4 ms each at the
- * knob's usual 40, never less than 0.6 ms, so a glide is never a jump); a plain time is in the tract's 700 us steps and stays as
- * it is, which keeps consonants crisp however long the word is drawn out.
+ * Play word `word`, 1..VB_WORDS - 1, from words[]. Each step is a sound, a
+ * time and a pitch: the tract glides to the sound over the time, at the key's
+ * pitch plus so many semitones. A time with LEN is in units that the LENGTH
+ * knob stretches (3.4 ms each at the knob's usual 40, never less than 0.6 ms,
+ * so a glide is never a jump); a plain time is in the tract's 700 us steps
+ * and stays as it is, which keeps consonants crisp however long the word is
+ * drawn out.
  */
-#define LEN 0x80
-#define END 0xff
-
-static const uint8_t words[] VB_DATA = {
-    /* yeah   */ S_Y, 25, 0,  S_AE, LEN | 50, 0,  S_AE, LEN | 40, 0,  S_UH, LEN | 40, (uint8_t)-2,  END,
-    /* wow    */ S_W, 30, 0,  S_AH, LEN | 50, 0,  S_AH, LEN | 30, 0,  S_OO, LEN | 60, (uint8_t)-2,  END,
-    /* why    */ S_W, 30, 0,  S_AH, LEN | 50, 0,  S_AH, LEN | 40, 0,  S_IH, LEN | 60, (uint8_t)-1,  END,
-    /* you    */ S_Y, 30, 0,  S_OO, LEN | 50, 0,  S_OO, LEN | 70, (uint8_t)-2,  END,
-    /* oh     */ S_OH, 20, 0,  S_OH, LEN | 60, 0,  S_OO, LEN | 50, (uint8_t)-3,  END,
-    /* la     */ S_L, 35, 0,  S_AH, LEN | 35, 0,  S_AH, LEN | 90, 0,  END,
-    /* ah-oo  */ S_AH, 20, 0,  S_AH, LEN | 60, 0,  S_QUIET, 25, 0,  S_OO, 20, 5,  S_OO, LEN | 90, 5,  END,
-    /* really */ S_R, 35, 0,  S_EE, LEN | 40, 0,  S_EE, LEN | 30, 0,  S_L, LEN | 30, 0,
-                 S_EE, LEN | 30, 2,  S_EE, LEN | 50, 3,  END,
-    /* mama   */ S_M, 40, 0,  S_M, 40, 0,  S_AH, LEN | 25, 0,  S_AH, LEN | 40, 0,
-                 S_M, 45, 0,  S_AH, LEN | 25, 0,  S_AH, LEN | 60, (uint8_t)-2,  END,
-    /* no     */ S_N, 45, 0,  S_N, 30, 0,  S_OH, LEN | 30, 0,  S_OH, LEN | 50, 0,  S_OO, LEN | 40, (uint8_t)-3,  END,
-    /* now    */ S_N, 45, 0,  S_N, 30, 0,  S_AH, LEN | 35, 0,  S_AH, LEN | 40, 0,  S_OO, LEN | 50, (uint8_t)-2,  END,
-    /* one    */ S_W, 30, 0,  S_UH, LEN | 40, 0,  S_UH, LEN | 30, 0,  S_N, 40, 0,  S_N, 60, (uint8_t)-2,  END,
-    /* amen   */ S_AH, 20, 0,  S_AH, LEN | 50, 0,  S_M, 40, 0,  S_M, 35, 0,  S_EH, LEN | 25, 0,
-                 S_EH, LEN | 30, 0,  S_N, 40, (uint8_t)-3,  S_N, 60, (uint8_t)-3,  END,
-    /* yes    */ S_Y, 25, 0,  S_EH, LEN | 40, 0,  S_EH, LEN | 40, 0,  S_S, 25, 0,  S_S, 110, 0,  END,
-    /* hello  */ S_H, 30, 0,  S_H, 40, 0,  S_EH, LEN | 20, 0,  S_EH, LEN | 20, 0,  S_L, LEN | 25, 0,
-                 S_L, 30, 0,  S_OH, LEN | 30, 2,  S_OH, LEN | 50, 0,  S_OO, LEN | 40, (uint8_t)-3,  END,
-    /* robot  */ S_R, 35, 0,  S_OH, LEN | 30, 0,  S_OH, LEN | 30, 0,  S_B, 30, 0,  S_B, 25, 0,
-                 S_AH, LEN | 20, (uint8_t)-2,  S_AH, LEN | 40, (uint8_t)-2,  S_QUIET, 35, (uint8_t)-2,
-                 S_T, 8, (uint8_t)-2,  S_QUIET, 20, (uint8_t)-2,  END,
-    /* seven  */ S_S, 25, 0,  S_S, 80, 0,  S_EH, LEN | 35, 0,  S_EH, LEN | 30, 0,  S_V, 25, 0,
-                 S_V, 30, (uint8_t)-1,  S_EH, LEN | 20, (uint8_t)-2,  S_N, 40, (uint8_t)-2,
-                 S_N, 60, (uint8_t)-3,  END,
-    /* jah    */ S_D, 25, 0,  S_ZH, 45, 0,  S_AH, LEN | 30, 0,  S_AH, LEN | 90, 0,  END,
-    /* doo    */ S_D, 30, 0,  S_D, 15, 0,  S_OO, LEN | 30, 0,  S_OO, LEN | 90, 0,  END,
-    /* sound-system */
-                 S_S, 25, 0,  S_S, 45, 0,  S_AH, LEN | 20, 0,  S_AH, LEN | 25, 0,  S_OO, LEN | 20, 0,
-                 S_N, 45, 0,  S_S, 25, 0,  S_S, 35, 0,  S_IH, LEN | 25, 0,  S_S, 45, 0,
-                 S_QUIET, 15, 0,  S_T, 8, 0,  S_EH, LEN | 15, (uint8_t)-2,  S_EH, LEN | 20, (uint8_t)-2,
-                 S_M, 40, (uint8_t)-2,  S_M, 50, (uint8_t)-3,  END,
-    /* rasta  */ S_R, 35, 0,  S_AH, LEN | 30, 0,  S_AH, LEN | 35, 0,  S_S, 25, 0,  S_S, 45, 0,
-                 S_QUIET, 18, 0,  S_T, 8, 0,  S_AH, LEN | 20, (uint8_t)-2,  S_AH, LEN | 50, (uint8_t)-2,  END,
-    /* chant  */ S_QUIET, 10, 0,  S_T, 8, 0,  S_SH, 12, 0,  S_SH, 50, 0,  S_AE, LEN | 35, 0,
-                 S_AE, LEN | 50, 0,  S_N, 40, 0,  S_N, 35, 0,  S_QUIET, 18, 0,  S_T, 8, 0,
-                 S_QUIET, 20, 0,  END,
-    /* babylon */
-                 S_B, 25, 0,  S_B, 20, 0,  S_AE, LEN | 25, 0,  S_AE, LEN | 30, 0,  S_B, 25, 0,  S_B, 15, 0,
-                 S_IH, LEN | 20, 0,  S_L, 35, 0,  S_AH, LEN | 20, (uint8_t)-2,  S_AH, LEN | 35, (uint8_t)-2,
-                 S_N, 40, (uint8_t)-2,  S_N, 60, (uint8_t)-3,  END
-};
-
-/* `word` is 1..VB_WORDS - 1. */
 VB_COLD_CODE static void go_word(vb_voice *v, unsigned word, int key)
 {
     const uint8_t *step = words;

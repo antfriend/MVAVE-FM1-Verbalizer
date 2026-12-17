@@ -6,7 +6,9 @@
 The Verbalizer becomes the whole instrument:
 
   1. copies the engine (engine/*.c, *.h) and the glue (firmware/fm1_verbalizer.*)
-     into app/verbalizer/, where the SDK's build compiles every .c file;
+     into app/verbalizer/, where the SDK's build compiles every .c file, and
+     with them the source of engine/voice_tables.h: the phonemes' TTDB and
+     tools/phonemes.py, which makes the header from it;
   2. deletes the stock project, sample, DX7, MIDI, transfer and screen sources
      and puts the small files of firmware/only/ in their place;
   3. applies firmware/fm1_open_only.patch, which makes the audio interrupt and
@@ -48,7 +50,9 @@ def copy_sources(sdk):
     target = os.path.join(sdk, "app", "verbalizer")
     os.makedirs(target, exist_ok=True)
     files = (glob.glob(os.path.join(REPO, "engine", "*.[ch]")) +
-             glob.glob(os.path.join(HERE, "fm1_verbalizer*.[ch]")))
+             glob.glob(os.path.join(HERE, "fm1_verbalizer*.[ch]")) +
+             [os.path.join(REPO, "engine", "phonemes.ttdb.md"),
+              os.path.join(REPO, "tools", "phonemes.py")])
     for path in files:
         shutil.copy2(path, target)
     print("copied %d source files to %s" % (len(files), target))

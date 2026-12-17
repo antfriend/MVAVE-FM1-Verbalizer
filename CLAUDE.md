@@ -40,7 +40,7 @@ Status: the Verbalizer plays on a real FM-1. One firmware is kept, the **Verbali
 
 **fm1_open** (m-vave/fm1_open), M-VAVE's official app source at V14, commit `4c7496d`. GPL-3.0 with an SDK linking exception. The stock FM engine is a closed binary library; the Verbalizer-only build keeps it linked (the SDK requires that) but never calls it. Felucca was considered and not used.
 
-`firmware/install.py` copies the engine and glue into a checkout of its own (default `../fm1_open_only`), replaces stock sources with `firmware/only/`, and applies `firmware/fm1_open_only.patch`. Keep `engine/` free of fm1_open dependencies: platform code belongs in `firmware/`.
+`firmware/install.py` copies the engine and glue into a checkout of its own (default `../fm1_open_only`), with the phonemes' TTDB and `tools/phonemes.py` so the fork carries the header's source, replaces stock sources with `firmware/only/`, and applies `firmware/fm1_open_only.patch`. Keep `engine/` free of fm1_open dependencies: platform code belongs in `firmware/`.
 
 ## Repository layout
 
@@ -50,6 +50,8 @@ engine/          Portable C99 DSP: vocal tract, voice/phoneme logic, mixing, res
   vocal_tract.c/.h   Port of VocalTract.spin (13-byte frame -> samples), bit-exact
   vt_tables*.c/.h    Antilog and sine tables (or built in RAM at start-up)
   voice.c/.h         Port of Voice.spin (phonemes, trigger/sustain/release, words)
+  phonemes.ttdb.md   The phonemes', sounds' and words' values as TTDB records (RFCs/): their source
+  voice_tables.h     Those values as C, generated from phonemes.ttdb.md by tools/phonemes.py; never edit
   verbalizer.c/.h    Instrument: keys, modes, four-voice allocation, MIDI, stereo mix
   resampler.c/.h     20 kHz -> 44.1 kHz and the FM-1's block format
   vb_platform.h      Section macros (VB_CODE, VB_COLD_CODE, VB_DATA), vb_config.h hook
@@ -61,7 +63,7 @@ engine/          Portable C99 DSP: vocal tract, voice/phoneme logic, mixing, res
   sp_log_table.c     Propeller ROM log table for the spatializer (generated)
 host/            Desktop tools: verbalize (score -> WAV), vt_script (tract script -> WAV)
 tests/           test_engine.c, golden tract scripts and hashes, browser smoke test
-tools/           Table generators, pasm_ref.py (emulates the original PASM), fm1_stats.ps1
+tools/           Table generators (phonemes.py: the TTDB to voice_tables.h), pasm_ref.py (emulates the original PASM), fm1_stats.ps1
 firmware/        Glue, page UI, patch and installer for fm1_open. Only place with platform code.
 docs/            Controls, phonemes, MIDI map, porting notes, FM-1 platform notes
 RFCs/            Toot Toot Engineering RFCs on the TTDB and learning, copied unchanged
@@ -135,7 +137,7 @@ Goal: formant paths that curve the way a real mouth makes them. Chip Gracey poin
    Add a constriction or `closure` control for stops later.
 2. **Motion.** Each articulator chases its target through a critically damped second-order smoother, with a separate time constant per articulator: the tongue tip is fast, the jaw slow. Overlapping gestures give coarticulation for free (Öhman-style).
 3. **Map.** A small 2-D or 3-D lookup table maps articulator state to `f1`–`f4`, interpolated bilinearly or trilinearly. Rules for the table:
-   - **Anchor it on the vowel formants already in `Voice.spin`** (in `engine/voice.c`; see `docs/phonemes.md` for the vowels whose original values were wrong), so Tract mode sounds like the Verbalizer.
+   - **Anchor it on the vowel formants already in `Voice.spin`** (their records are in `engine/phonemes.ttdb.md`; see `docs/phonemes.md` for the vowels whose original values were wrong), so Tract mode sounds like the Verbalizer.
    - Use published vowel data (e.g. Hillenbrand 1995) only to sanity-check the anchors.
    - Lip rounding lowers the formants, mostly F2 and F3; apply it as a multiplicative trim.
    - `velum` drives `na` and `nf`.
@@ -155,6 +157,8 @@ ctest --test-dir build
 build/verbalize host/scores/demo.txt demo.wav           # 20 kHz
 build/verbalize host/scores/demo.txt demo-fm1.wav 44100 # through the FM-1 output stage
 ```
+
+Phonemes and words: change their values in `engine/phonemes.ttdb.md`, never in `engine/voice_tables.h`, and run `python tools/phonemes.py`, which checks the TTDB and writes the header. `--check` (the ctest test `phonemes_ttdb`) fails if the header is out of date.
 
 On Dan's Windows machine there is no host C compiler or CMake. Build `tests/test_engine.c` with `host/hostlib.c` and `engine/*.c` using the WASI SDK's clang (in the fm1_open checkout's `build/tools`) and run it under Node's `node:wasi`, preopening `tests/golden`.
 
@@ -176,6 +180,7 @@ Tests:
 
 - **Bit-exact tract and spatializer** (exist): C output matches the original PASM, run in the emulator `tools/pasm_ref.py`, for the scripts in `tests/golden` (`*.vts` for the tract, `sp_*.vss` for the spatializer). No captures from real Propeller hardware yet.
 - **Voice sequencing** (exists): `test_engine.c` checks trigger/sustain/release behaviour, the modes and voice allocation for scripted key events.
+- **Phoneme TTDB** (exists): `tools/phonemes.py --check` checks `engine/phonemes.ttdb.md` against the TTDB RFCs, `voice.h` and the byte ranges, and that `voice_tables.h` is the header made from it.
 - **No-float check** (to do): a grep or `nm` check that `engine/` per-sample paths don't pull in float symbols.
 - **CPU budget** (on device, run manually by Dan): four voices plus the articulatory layer must fit in the 128-frame block with headroom, judged by the overrun count. Results so far are in `firmware/README.md` ("What has been checked").
 

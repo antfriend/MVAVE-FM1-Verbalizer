@@ -2,6 +2,8 @@
 
 A phoneme knob's value divided by 7 selects one of these. The formant columns are the bytes the engine actually sends to the tract and what they come to in Hz (one unit is 19.53 Hz).
 
+The values come from [engine/phonemes.ttdb.md](../engine/phonemes.ttdb.md). It has one record for each phoneme, for each sound the added consonants and words are made of, and for each word. Each record also says where its values came from and how settled they are by ear. `tools/phonemes.py` checks the file and writes `engine/voice_tables.h`, which `voice.c` includes. To change a phoneme or a word, change its record and run the tool.
+
 | No. | Knob value | Phoneme | f1 / f2 / f3 / f4 (bytes) | f1 / f2 / f3 / f4 (Hz) |
 |---|---|---|---|---|
 | 0, 2 | 0–6, 14–20 | silence | unchanged | |
