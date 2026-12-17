@@ -76,12 +76,15 @@ int fm1_verbalizer_set_crackle(unsigned on);
 /*
  * The arranger (docs/arranger-plan.md). Control task.
  *
- * There are FM1_VERBALIZER_SONGS arrangements, each the hymn as written
- * until edited. _song() is what PLAY plays: FM1_SONG_HYMN or FM1_SONG_SEVEN,
- * the demos as Chip Gracey's Propeller sang them, or FM1_SONG_ARRANGEMENT +
- * n, arrangement n. Choosing an arrangement makes it the one edited
- * (_slot()) and the one the engine holds, which MIDI start plays even while
- * a demo is chosen.
+ * There are FM1_VERBALIZER_SEQUENCES sequences, loops written from the keys
+ * (arr_pattern), empty at first; and FM1_VERBALIZER_SONGS arrangements of
+ * the hymn. _song() is what PLAY plays: FM1_SONG_SEQUENCE + n, sequence n;
+ * FM1_SONG_ARRANGEMENT + n, arrangement n; or FM1_SONG_SEVEN or
+ * FM1_SONG_HYMN, the demos as Chip Gracey's Propeller sang them. Choosing a
+ * sequence or an arrangement makes it the one edited (_edit()) and the one
+ * the engine holds, which MIDI start plays even while a demo is chosen.
+ * A sequence's parts, tempo and echo are an arrangement's too; _pattern()
+ * is its notes, or NULL while an arrangement is the one edited.
  *
  * To edit: change what _edit() returns, then call _commit(), which keeps the
  * numbers in range and hands the arrangement to the engine (it takes effect
@@ -96,11 +99,28 @@ int fm1_verbalizer_set_crackle(unsigned on);
  * what the audio interrupt last played: 0, 1 the hymn, 2 Seven (the demos),
  * 3 an arrangement.
  */
-enum { FM1_VERBALIZER_SONGS = 6 };
-enum { FM1_SONG_HYMN, FM1_SONG_SEVEN, FM1_SONG_ARRANGEMENT };
+enum { FM1_VERBALIZER_SONGS = 6, FM1_VERBALIZER_SEQUENCES = 4 };
+/* In the order SONG turns through them. */
+enum { FM1_SONG_SEQUENCE = 0,
+       FM1_SONG_ARRANGEMENT = FM1_SONG_SEQUENCE + FM1_VERBALIZER_SEQUENCES,
+       FM1_SONG_SEVEN = FM1_SONG_ARRANGEMENT + FM1_VERBALIZER_SONGS,
+       FM1_SONG_HYMN, FM1_SONG_COUNT };
 unsigned fm1_verbalizer_song(void);
 int fm1_verbalizer_set_song(unsigned song);
-unsigned fm1_verbalizer_slot(void);
+arr_pattern *fm1_verbalizer_pattern(void);
+
+/*
+ * Writing a sequence. While _note_events(1) is on, every note played, on the
+ * keys or over MIDI, is also kept for the control task: its pitch in gp, down
+ * or up, and where the loop was, in ticks, or -1 if nothing played.
+ * _next_note() takes the oldest; 0 if there is none.
+ */
+typedef struct {
+    uint8_t gp, down;
+    int16_t tick;
+} fm1_note_event;
+void fm1_verbalizer_note_events(int on);
+int fm1_verbalizer_next_note(fm1_note_event *out);
 arrangement *fm1_verbalizer_edit(void);
 int fm1_verbalizer_commit(void);
 void fm1_verbalizer_poll(void);
@@ -126,6 +146,7 @@ typedef struct {
                                phrase) or _ON (recording it) */
     uint8_t  rec_part, rec_phrase;   /* the part, and the phrase being recorded (1..4) */
     uint8_t  takes_on;      /* parts whose phrase now is their take: bit 0 the bass */
+    int16_t  loop_tick;     /* how far into its loop a sequence is, or -1 */
     uint8_t  slot[ARR_PARTS];        /* the chain slot each part is in */
     uint8_t  trail_next[ARR_PARTS];
     arr_mark trail[ARR_PARTS][ARR_TRAIL];

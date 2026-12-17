@@ -9,15 +9,16 @@
  *   slot 5      PRESETS     SONG: what PLAY plays
  *   slot 0      ALGORITHM   WORD: T/S/R (the Trigger / Sustain / Release
  *                           mode), then the words of Words mode; on the
- *                           Parts page it is SINGS, as KNOB 2
+ *                           Parts and Sequence pages it is SINGS
  *
  * and the four KNOB encoders (slots 1..4) are a bank that the SELECT
- * encoder turns through. There are fourteen banks ("pages" in the code):
+ * encoder turns through. There are fifteen banks ("pages" in the code):
  * Words, Trigger, Sustain, Release, Vibrato, Formant 1-4, Space, Clock,
- * Parts, Mix and Song. The page decides the engine's mode: Words on the
+ * Sequence, Parts, Mix and Song, thirteen or fourteen of which show at a
+ * time (fm1_vb_page_shown). The page decides the engine's mode: Words on the
  * first, Trigger / Sustain / Release on the next four, Formants on the four
  * after. Space (the echo, stereo and crackle), Clock (the arranger's tempo,
- * MIDI sync and stagger), Parts, Mix and Song (the arrangement) leave the
+ * MIDI sync and stagger), Sequence, Parts, Mix and Song (the arrangement) leave the
  * mode as it was; Space's echo is the current mode's.
  *
  * Everything here runs in the firmware's panel task.
@@ -25,7 +26,9 @@
 #ifndef FM1_VERBALIZER_UI_H
 #define FM1_VERBALIZER_UI_H
 
-enum { FM1_VB_PAGES = 14, FM1_VB_SLOTS = 6, FM1_VB_TEXT = 8 };
+#include "fm1_verbalizer.h"
+
+enum { FM1_VB_PAGES = 15, FM1_VB_SLOTS = 6, FM1_VB_TEXT = 12 };
 
 /* The slots that are the same on every page. */
 enum { FM1_VB_SLOT_WORD = 0, FM1_VB_SLOT_SONG = 5 };
@@ -33,7 +36,16 @@ enum { FM1_VB_SLOT_WORD = 0, FM1_VB_SLOT_SONG = 5 };
 /* The pages, in SELECT's order. */
 enum { FM1_VB_WORDS, FM1_VB_TRIGGER, FM1_VB_SUSTAIN, FM1_VB_RELEASE, FM1_VB_VIBRATO,
        FM1_VB_FORMANT1, FM1_VB_FORMANT2, FM1_VB_FORMANT3, FM1_VB_FORMANT4, FM1_VB_SPACE,
-       FM1_VB_CLOCK, FM1_VB_PARTS, FM1_VB_MIX, FM1_VB_SONG };
+       FM1_VB_CLOCK, FM1_VB_SEQUENCE, FM1_VB_PARTS, FM1_VB_MIX, FM1_VB_SONG };
+
+/* The pages that show depend on SONG: a sequence has Sequence, which the
+ * other songs do not, and no Parts or Song. _count() is how many show,
+ * _order() a page's place among them, from 0, and _at() the page at a
+ * place. */
+int fm1_vb_page_shown(unsigned page);
+unsigned fm1_vb_page_count(void);
+unsigned fm1_vb_page_order(unsigned page);
+unsigned fm1_vb_page_at(unsigned place);
 
 /* The first page of an engine mode (VB_MODE_*), for start-up. */
 unsigned fm1_vb_mode_page(unsigned mode);
@@ -88,5 +100,22 @@ void fm1_vb_set_editing(int on);
 int fm1_vb_editing(void);
 unsigned fm1_vb_position(void);
 void fm1_vb_edit_key(unsigned gp);
+
+/*
+ * REC on the Sequence page: KNOB 4 is POSITION, a sixteenth of the loop
+ * (_seq_position()). _seq_note() takes what fm1_verbalizer_next_note() gave:
+ * with nothing playing a key writes a note of NOTE's length at POSITION and
+ * moves past it; with the loop playing a key writes where the loop was, for
+ * as long as it was held. _seq_rest() writes a silence of NOTE's length.
+ * Both return 1 when that filled the track to the loop's end.
+ * _seq_track() goes to a track, at the loop's start; _seq_clear() empties
+ * the one shown.
+ */
+unsigned fm1_vb_seq_position(void);
+unsigned fm1_vb_seq_length(void);
+int fm1_vb_seq_note(const fm1_note_event *event);
+int fm1_vb_seq_rest(void);
+void fm1_vb_seq_track(unsigned track);
+void fm1_vb_seq_clear(void);
 
 #endif

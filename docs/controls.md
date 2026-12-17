@@ -51,24 +51,29 @@ There are four voices. A fifth key waits until a voice has finished. A key that 
 
 | Knob | Use |
 |---|---|
-| 0 | Which word (value / 15) |
+| 0 | Which word (value / 10) |
 | 1 | Word duration |
 
 Each key says the chosen word at its pitch. The word ends on its own; holding the key does nothing more. The falling tail comes from the closing fade gliding to key 1's pitch.
 
 | Knob 0 | Word | | Knob 0 | Word |
 |---|---|---|---|---|
-| 0–14 | blah | | 135–149 | mama |
-| 15–29 | yeah | | 150–164 | no |
-| 30–44 | wow | | 165–179 | now |
-| 45–59 | why | | 180–194 | one |
-| 60–74 | you | | 195–209 | amen |
-| 75–89 | oh | | 210–224 | yes |
-| 90–104 | la | | 225–239 | hello |
-| 105–119 | ah-oo | | 240–254 | robot |
-| 120–134 | really | | 255 | seven |
+| 0–9 | blah | | 120–129 | one |
+| 10–19 | yeah | | 130–139 | amen |
+| 20–29 | wow | | 140–149 | yes |
+| 30–39 | why | | 150–159 | hello |
+| 40–49 | you | | 160–169 | robot |
+| 50–59 | oh | | 170–179 | seven |
+| 60–69 | la | | 180–189 | jah |
+| 70–79 | ah-oo | | 190–199 | doo |
+| 80–89 | really | | 200–209 | sound-system (SND-SYS on the screen) |
+| 90–99 | mama | | 210–219 | rasta |
+| 100–109 | no | | 220–229 | chant |
+| 110–119 | now | | 230–255 | babylon |
 
-"blah" is the original's one word, and knob 0 did nothing in the original. The other seventeen are additions; "seven", the word Chip Gracey tuned the vocal tract on, has only the knob's top value, so that adding it moved none of the others (the FM-1's ALGORITHM encoder steps onto it like any other word). In them the duration knob stretches the vowels and glides and leaves the consonants as they are, and each has a small rise or fall of pitch built in. They have been balanced for loudness and checked on spectrograms, but **not yet tuned by ear**: expect some to need work.
+Up to 1.4.0 there were eighteen words, each 15 of the knob wide. A sound saved by those versions keeps its word, but a score's `pot 0` or a MIDI controller 102 set for them now picks another one.
+
+"blah" is the original's one word, and knob 0 did nothing in the original. The other twenty-three are additions; "seven" is the word Chip Gracey tuned the vocal tract on. In them the duration knob stretches the vowels and glides and leaves the consonants as they are, and each has a small rise or fall of pitch built in. They have been balanced for loudness and checked on spectrograms, but **not yet tuned by ear**: expect some to need work.
 
 A build can leave the additions out (`VB_NO_EXTRAS`, see `engine/vb_platform.h`); then "blah" is the only word. The FM-1 firmware keeps them.
 

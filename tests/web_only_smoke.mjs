@@ -239,7 +239,7 @@ midi(0x80, 60, 0);
 check('the knob sector starts blank', word(flashCopy(), KNOBS) === 0xffffffff, word(flashCopy(), KNOBS).toString(16));
 press(SAVE);
 peak(0.2);
-check('SAVE writes the knobs', word(flashCopy(), KNOBS) === 0x33424256, word(flashCopy(), KNOBS).toString(16));
+check('SAVE writes the knobs', word(flashCopy(), KNOBS) === 0x34424256, word(flashCopy(), KNOBS).toString(16));
 
 // ARP opens the Bluetooth page; KNOB 1 anticlockwise turns Bluetooth off, and
 // the setting is written a moment later without a SAVE.
@@ -324,7 +324,7 @@ check('a second SAVE after the question has lapsed writes nothing',
 press(SAVE);
 peak(2.0);
 saved = flashCopy();
-check('SAVE twice replaces the stock data with the knobs', word(saved, KNOBS) === 0x33424256, word(saved, KNOBS).toString(16));
+check('SAVE twice replaces the stock data with the knobs', word(saved, KNOBS) === 0x34424256, word(saved, KNOBS).toString(16));
 check('and the settings sector with the settings', word(saved, SETTINGS) === 0x31534256, word(saved, SETTINGS).toString(16));
 check('the DX7 banks after them are untouched',
   saved.subarray(KNOBS + 4096).every((byte, i) => byte === foreign[KNOBS + 4096 + i]), 'sectors compared');
@@ -458,8 +458,8 @@ while (led(PLAY) === 1 && seconds < 40) { peak(1.0); seconds++; }
 check('they finish by themselves after about 30 s', seconds >= 28 && seconds <= 32, `${seconds} s`);
 check('and the page comes back', led(PLAY) === 0 && shownPage() === VERBALIZER_PAGE, `page ${shownPage()}`);
 
-// Seven, the same hymn sung on the word "seven", is the second SONG.
-turn(PRESETS, 1);
+// Seven, the same hymn sung on the word "seven", is the SONG before it.
+turn(PRESETS, -1);
 press(PLAY);
 level = peak(3.0);
 check('SONG SEVEN: PLAY sings Seven, lit', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
@@ -469,22 +469,22 @@ peak(1.5);
 level = peak(0.3);
 check('PLAY stops it', level < SILENT && led(PLAY) === 0, level.toExponential(2));
 
-// REC always opens Parts (page 11), REC lit: the keys write notes there.
+// REC opens Parts (page 12) for any song but a sequence, REC lit: the keys write notes there.
 // On Parts it goes off and on again.
 const REC = 13;
 {
   const vbPageNow = () => (c.sim_lcd_context() >> 8) & 0xff;
   press(REC);
   peak(0.1);
-  check('REC opens Parts with REC on', vbPageNow() === 11 && led(REC) === 1, `page ${vbPageNow()} rec ${led(REC)}`);
+  check('REC opens Parts with REC on', vbPageNow() === 12 && led(REC) === 1, `page ${vbPageNow()} rec ${led(REC)}`);
   press(REC);
   peak(0.1);
-  check('REC on Parts turns it off', vbPageNow() === 11 && led(REC) === 0, `rec ${led(REC)}`);
+  check('REC on Parts turns it off', vbPageNow() === 12 && led(REC) === 0, `rec ${led(REC)}`);
   press(8);                                  // HOME
   peak(0.1);
   press(REC);
   peak(0.1);
-  check('from another page REC opens Parts again, on', vbPageNow() === 11 && led(REC) === 1, `page ${vbPageNow()}`);
+  check('from another page REC opens Parts again, on', vbPageNow() === 12 && led(REC) === 1, `page ${vbPageNow()}`);
   press(8);
   peak(0.1);
   check('and leaving Parts turns it off', led(REC) === 0 && vbPageNow() === 0, `rec ${led(REC)}`);
@@ -501,14 +501,14 @@ const REC = 13;
   const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
   start();
   peak(0.3);
-  check('SEQ opens Parts, then Mix and Song', tapSeq() === 11 && led(SEQ) === 1 && tapSeq() === 12 && tapSeq() === 13,
+  check('SEQ opens Parts, then Mix and Song', tapSeq() === 12 && led(SEQ) === 1 && tapSeq() === 13 && tapSeq() === 14,
     `page ${vbPage()}`);
-  turn(PRESETS, 2);                          // SONG: HYMN -> SEVEN -> ARR 1
+  turn(PRESETS, -7);                          // SONG: HYMN, SEVEN, ARR 6 ... ARR 1
   peak(0.1);
   press(PLAY);
   level = peak(3.0);
   check('PLAY plays arrangement 1', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
-  check('with the Song page still shown', vbPage() === 13 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
+  check('with the Song page still shown', vbPage() === 14 && shownPage() === VERBALIZER_PAGE, `page ${vbPage()}`);
   c.sim_control(1, 20, 1);
   level = peak(0.5);
   c.sim_control(1, 20, 0);
@@ -520,7 +520,7 @@ const REC = 13;
   c.sim_control(1, 0, 0);
   c.sim_control(0, SEQ, 0);
   peak(0.1);
-  check('SEQ held: a key is a launch pad, and the page stays', vbPage() === 13 && led(PLAY) === 1, `page ${vbPage()}`);
+  check('SEQ held: a key is a launch pad, and the page stays', vbPage() === 14 && led(PLAY) === 1, `page ${vbPage()}`);
   press(PLAY);
   peak(3.0);
   level = peak(0.3);
@@ -552,7 +552,7 @@ const REC = 13;
   view.setUint32(KNOBS, 0x31424256, true);
   view.setUint32(KNOBS + 4, 0, true);              // Words mode
   for (let i = 0; i < 48; i++) old[KNOBS + 8 + i] = (i * 37 + 11) & 255;
-  old[KNOBS + 8] = 150;                            // Words: the word knob
+  old[KNOBS + 8] = 150;                            // Words: the word knob, "no" at 15 a word
   let sum = 0x31424256;
   for (let i = 0; i < 56; i++) sum = (Math.imul(sum, 31) + old[KNOBS + i]) >>> 0;
   view.setUint32(KNOBS + 56, sum, true);
@@ -562,9 +562,10 @@ const REC = 13;
   press(SAVE);
   peak(0.2);
   const now = flashCopy();
-  const same = now.subarray(KNOBS + 8, KNOBS + 56).every((b, i) => b === old[KNOBS + 8 + i]);
+  const same = now.subarray(KNOBS + 9, KNOBS + 56).every((b, i) => b === old[KNOBS + 9 + i]);
+  check('its word is the same one on the new scale', now[KNOBS + 8] === 105, `knob ${now[KNOBS + 8]}`);
   check('and SAVE rewrites it as the new record, knobs kept, without asking',
-    word(now, KNOBS) === 0x33424256 && word(now, KNOBS + 4) === 0 && same,
+    word(now, KNOBS) === 0x34424256 && word(now, KNOBS + 4) === 0 && same,
     `magic ${word(now, KNOBS).toString(16)} mode ${word(now, KNOBS + 4)} knobs ${same ? 'kept' : 'changed'}`);
   check('with the song still the hymn', now[KNOBS + 63] === 0, `song ${now[KNOBS + 63]}`);
 }
@@ -577,10 +578,10 @@ const REC = 13;
   const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
   start();
   peak(0.3);
-  check('SEQ opens Parts', tapSeq() === 11, `page ${vbPage()}`);
-  turn(PRESETS, 2);                          // SONG: ARR 1, from any page
+  check('SEQ opens Parts', tapSeq() === 12, `page ${vbPage()}`);
+  turn(PRESETS, -7);                          // SONG: ARR 1, from any page
   peak(0.1);
-  check('PRESETS chooses the song and the page stays', vbPage() === 11, `page ${vbPage()}`);
+  check('PRESETS chooses the song and the page stays', vbPage() === 12, `page ${vbPage()}`);
   turn(KNOB2, 3);                            // bass: VOWEL -> SEVEN -> BLAH -> YEAH
   turn(KNOB1, 1);                            // PART: the tenor
   turn(KNOB2, 40);                           // to the end: T/S/R
@@ -628,9 +629,162 @@ const REC = 13;
   const now = flashCopy();
   const second = KNOBS + 68 + 194;
   check('and SAVE rewrites it with takes, the song and its mute kept',
-    word(now, KNOBS) === 0x33424256 && now[KNOBS + 63] === 3 && now[second + 5] === 1 &&
+    word(now, KNOBS) === 0x34424256 && now[KNOBS + 63] === 3 && now[second + 5] === 1 &&
       now[second + 62] === 0,
     `magic ${word(now, KNOBS).toString(16)} song ${now[KNOBS + 63]} mute ${now[second + 5]}`);
+}
+
+// A save from 1.2 to 1.4 ("VBB3": the check after the six arrangements, no
+// sequences) still loads: song, takes and the Words knob's word kept.
+{
+  start();
+  peak(0.3);
+  press(SAVE);
+  peak(0.2);
+  const old = flashCopy();
+  const view = new DataView(old.buffer);
+  view.setUint32(KNOBS, 0x33424256, true);
+  old[KNOBS + 8] = 17 * 15 + 0;                    // "seven"
+  old[KNOBS + 63] = 1;                             // song: SEVEN
+  const end = 68 + 6 * 194, take = KNOBS + 68 + 62;
+  old[take] = 2;                                   // ARR 1's bass: a take
+  old[take + 1] = 152;
+  old.fill(0xff, KNOBS + end + 4, KNOBS + 4096);
+  let sum = 0x31424256;
+  for (let i = 0; i < end; i++) sum = (Math.imul(sum, 31) + old[KNOBS + i]) >>> 0;
+  view.setUint32(KNOBS + end, sum, true);
+  start(old);
+  peak(0.3);
+  press(SAVE);
+  peak(0.2);
+  const now = flashCopy();
+  check('a 1.4 save loads: song, take and word kept', word(now, KNOBS) === 0x34424256 && now[KNOBS + 63] === 1 &&
+    now[take] === 2 && now[take + 1] === 152 && now[KNOBS + 8] === 175,
+    `song ${now[KNOBS + 63]} take ${now[take]} word knob ${now[KNOBS + 8]}`);
+}
+
+// Sequences, SEQ 1-4: the first four songs. REC opens Sequence (page 11) and
+// every key writes a note; a tap on SEQ a rest; REC again the next track,
+// and off after the fourth; PLAY loops it; with REC on while it plays the
+// keys are recorded in time. SAVE keeps all of it.
+{
+  const SEQ = 11, RED = 0xf800;
+  const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
+  const key = (k, down = 0.15, up = 0.1) => { c.sim_control(1, k, 1); peak(down); c.sim_control(1, k, 0); peak(up); };
+  const red = (x, y, w, h) => { const px = new Uint16Array(c.memory.buffer, c.sim_pixels(), 57600); let n = 0;
+    for (let r = y; r < y + h; r++) for (let q = x; q < x + w; q++) n += px[r * 240 + q] === RED; return n; };
+  // the four sequences follow the arrangements: 32 bytes of parts, tempo,
+  // knobs, then the pattern: bars and 64 steps a track; padded to 296
+  const at = (n) => KNOBS + 68 + 6 * 194 + n * 294;
+  const save = () => { press(SAVE); peak(0.2); return flashCopy(); };
+  const steps = (flash, n, track) => Array.from(flash.subarray(at(n) + 37 + track * 64, at(n) + 37 + track * 64 + 64));
+  const gp = (k) => (53 + k - 20) * 4;
+  start();
+  peak(0.3);
+  turn(PRESETS, -20);                        // to the first song: SEQ 1
+  press(PLAY);
+  level = peak(1.0);
+  check('SEQ 1 is empty at first: PLAY does not start it', led(PLAY) === 0 && level < SILENT, `light ${led(PLAY)}`);
+  check('SEQ opens Sequence, then Mix, then round', tapSeq() === 11 && tapSeq() === 13 && tapSeq() === 11, `page ${vbPage()}`);
+  turn(SELECT, 1);
+  check('SELECT goes on to Mix, the last page there is', vbPage() === 13 && (turn(SELECT, 1), vbPage()) === 13, `page ${vbPage()}`);
+  press(HOME);
+  peak(0.1);
+  press(REC);
+  peak(0.1);
+  check('REC opens Sequence with REC on', vbPage() === 11 && led(REC) === 1, `page ${vbPage()} rec ${led(REC)}`);
+  c.sim_control(1, 0, 1);
+  level = peak(0.15);
+  c.sim_control(1, 0, 0);
+  peak(0.1);
+  check('a key sounds as it is written', level > AUDIBLE, level.toFixed(4));
+  tapSeq();                                  // a rest
+  check('SEQ writes a rest: the page stays', vbPage() === 11, `page ${vbPage()}`);
+  key(5);
+  turn(KNOB1 + 2, -1);                       // NOTE: an eighth
+  key(7);
+  key(8);
+  let flash = save();
+  let written = steps(flash, 0, 0);
+  const note = (k, n) => [gp(k), ...Array(n - 1).fill(255)];
+  const expected = [...note(0, 4), 0, 0, 0, 0, ...note(5, 4), ...note(7, 2), ...note(8, 2)];
+  check('four keys and a rest are written one after another',
+    written.slice(0, 16).join() === expected.join() && written.slice(16).every((x) => x === 0), written.slice(0, 18).join());
+  press(REC);
+  peak(0.1);
+  key(12);
+  flash = save();
+  check('REC again: the next track, from its start', led(REC) === 1 && steps(flash, 0, 1).slice(0, 2).join() === note(12, 2).join(),
+    steps(flash, 0, 1).slice(0, 4).join());
+  press(REC); peak(0.1);
+  press(REC); peak(0.1);
+  check('on to the fourth', led(REC) === 1, `rec ${led(REC)}`);
+  press(REC); peak(0.1);
+  check('and then off', led(REC) === 0 && vbPage() === 11, `rec ${led(REC)}`);
+  press(PLAY);
+  level = peak(2.0);
+  check('PLAY sings it', level > AUDIBLE && level < 0.999 && led(PLAY) === 1, level.toFixed(4));
+  peak(10);
+  level = peak(3.0);
+  check('and loops', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
+  // recorded in time, on the third track, which is still empty
+  turn(KNOB1, 2);
+  press(REC);
+  peak(0.2);
+  check('REC while it plays', led(REC) === 1 && led(PLAY) === 1, `rec ${led(REC)}`);
+  c.sim_control(1, 10, 1);
+  peak(0.6);                                 // a beat at 100 BPM
+  check('a playhead and the note in red', red(16, 31, 216, 44) > 30, `${red(16, 31, 216, 44)} pixels`);
+  c.sim_control(1, 10, 0);
+  peak(0.3);
+  midi(0x90, 72, 100);                       // over MIDI too
+  peak(0.3);
+  midi(0x80, 72, 0);
+  peak(0.3);
+  press(REC); peak(0.1);
+  press(PLAY);
+  peak(3.0);
+  check('PLAY stops it', led(PLAY) === 0 && peak(0.3) < SILENT, 'stopped');
+  flash = save();
+  written = steps(flash, 0, 2).slice(0, 32);
+  // the length of the note with this pitch, round the loop's end at most cut
+  const length = (g) => { const i = written.indexOf(g); let n = 1; while (written[i + n] === 255) n++; return i < 0 ? 0 : n; };
+  const a = written.indexOf(gp(10)), b = written.indexOf((72 - 20) * 4);
+  check('the key and the MIDI note are on the track, as far apart as played', a >= 0 && b >= 0 &&
+    Math.abs((b - a + 32) % 32 - 6) <= 1, written.join());
+  check('and as long as held', Math.abs(length(gp(10)) - 4) <= 1 || a + 4 > 32, `${length(gp(10))} steps`);
+  turn(ALGORITHM, 1);                        // SINGS: LA to AH-OO
+  turn(KNOB2, 2);                            // four bars
+  flash = save();
+  check('WORD is what the track sings, BARS the loop', flash[at(0) + 2 * 8 + 0] === 2 && flash[at(0) + 36] === 4,
+    `parts ${Array.from(flash.subarray(at(0), at(0) + 32)).join()} bars ${flash[at(0) + 36]}`);
+  check('SAVE keeps the song: SEQ 1', flash[KNOBS + 63] === 8, `song ${flash[KNOBS + 63]}`);
+  start(flash);
+  peak(0.3);
+  const again = save();
+  check('after a restart it is all back', again.subarray(KNOBS, KNOBS + 4096).every((x, i) => x === flash[KNOBS + i]), 'sector compared');
+  press(PLAY);
+  level = peak(2.0);
+  check('and plays', level > AUDIBLE, level.toFixed(4));
+  // to an arrangement and back while it plays
+  tapSeq();
+  turn(PRESETS, 4);                          // ARR 1
+  check('SONG ARR 1: Parts in place of Sequence', vbPage() === 12, `page ${vbPage()}`);
+  peak(4.0);
+  level = peak(1.0);
+  check('which takes over', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
+  turn(PRESETS, -4);
+  peak(4.0);
+  level = peak(10.0);                        // its loop is 9.6 s, half of it empty
+  check('and back to SEQ 1', level > AUDIBLE && led(PLAY) === 1 && vbPage() === 11, level.toFixed(4));
+  c.sim_control(0, SEQ, 1); peak(0.05);
+  press(REC);
+  c.sim_control(0, SEQ, 0); peak(0.05);
+  press(PLAY);
+  peak(3.0);
+  flash = save();
+  check('SEQ held + REC clears the track', steps(flash, 0, 0).every((x) => x === 0) && steps(flash, 0, 1)[0] === gp(12),
+    steps(flash, 0, 0).slice(0, 8).join());
 }
 
 // REC (docs/arranger-plan.md): REC on, nothing playing, KNOB 4 is POSITION
@@ -649,7 +803,7 @@ const REC = 13;
   start();
   peak(0.3);
   tapSeq();
-  turn(PRESETS, 2);                          // ARR 1; still Parts, the bass
+  turn(PRESETS, -7);                          // ARR 1; still Parts, the bass
   peak(2.5);
   check('Parts, REC off: no red in the lanes', lanesRed() === 0, `${lanesRed()} red pixels`);
   press(REC);
@@ -715,7 +869,7 @@ const REC = 13;
   press(SAVE);
   peak(0.2);
   record = flashCopy();
-  check('SEQ held + REC clears it, and the page stays', record[take] === 0 && vbPage() === 11,
+  check('SEQ held + REC clears it, and the page stays', record[take] === 0 && vbPage() === 12,
     `phrase ${record[take]} page ${vbPage()}`);
 }
 
@@ -725,7 +879,7 @@ const REC = 13;
   const tapSeq = () => { c.sim_control(0, SEQ, 1); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); return vbPage(); };
   start();
   peak(0.3);
-  turn(PRESETS, 7);                          // HYMN, SEVEN, ARR 1 ... ARR 6
+  turn(PRESETS, -2);                         // HYMN, SEVEN, ARR 6
   press(PLAY);
   peak(20.0);
   level = peak(1.0);
@@ -749,7 +903,7 @@ const REC = 13;
   start();
   peak(0.3);
   tapSeq();                                  // Parts
-  turn(PRESETS, 2);                          // ARR 1
+  turn(PRESETS, -7);                          // ARR 1
   c.sim_control(1, 14, 1);
   level = peak(0.5);
   c.sim_control(1, 14, 0);
@@ -762,7 +916,7 @@ const REC = 13;
   press(SAVE);
   peak(0.2);
   // ARR 1's bass: its SINGS byte follows the piece and a byte of padding
-  check('ALGORITHM on Parts turns SINGS, and the page stays', vbPage() === 11 && flashCopy()[KNOBS + 68 + 2] === 1,
+  check('ALGORITHM on Parts turns SINGS, and the page stays', vbPage() === 12 && flashCopy()[KNOBS + 68 + 2] === 1,
     `page ${vbPage()} sings ${flashCopy()[KNOBS + 68 + 2]}`);
   press(SCL);
   peak(0.3);
@@ -779,7 +933,7 @@ const REC = 13;
   check('and back', same(text, area(6, 120, 228, 110)), 'text compared');
   press(SCL);
   peak(0.3);
-  check('SEL again: Parts as it was', led(SCL) === 0 && vbPage() === 11 &&
+  check('SEL again: Parts as it was', led(SCL) === 0 && vbPage() === 12 &&
     area(36, 98, 168, 14).filter((p) => p === GREEN).length < 300, `page ${vbPage()}`);
 }
 
@@ -799,7 +953,7 @@ const REC = 13;
   const empty = area(16, 33, 216, 40);
   press(PLAY);                               // the hymn, as sung
   peak(3.0);
-  turn(PRESETS, 2);                          // ARR 1
+  turn(PRESETS, -7);                          // ARR 1
   peak(3.0);
   level = peak(0.5);
   const blocks = area(16, 33, 216, 40).filter((p, i) => p !== empty[i]).length;
@@ -849,7 +1003,7 @@ const REC = 13;
   tapSeq();
   check('Parts shows the tempo in the header', !same(title, area(0, 0, 135, 29)), 'header compared');
   const empty = area(16, 33, 216, 40);
-  turn(PRESETS, 2);                          // ARR 1 (PLAY closes its popup)
+  turn(PRESETS, -7);                          // ARR 1 (PLAY closes its popup)
   press(PLAY);
   peak(3.0);
   const lanes = area(16, 33, 216, 40);
@@ -899,7 +1053,7 @@ const REC = 13;
   peak(0.2);
   check('SAVE closes it', red() < 100, `${red()} red pixels`);
   const after = flashCopy();
-  check('WORD on Trigger (T/S/R) goes on to the first word', after[KNOBS + 8] === 7,
+  check('WORD on Trigger (T/S/R) goes on to the first word', after[KNOBS + 8] === 5,
     `${before[KNOBS + 8]} -> ${after[KNOBS + 8]}`);
   check('and leaves the trigger phoneme alone', after[KNOBS + 8 + 16] === before[KNOBS + 8 + 16],
     `${before[KNOBS + 8 + 16]} -> ${after[KNOBS + 8 + 16]}`);

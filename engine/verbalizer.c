@@ -196,7 +196,12 @@ VB_COLD_CODE static int key_voice(verbalizer *vb, int k, play_fn fn)
             return i;
         }
     }
-    if (sharing(vb) && (i = borrow(vb, key, -1)) >= 0) {
+    i = -1;
+    if (sharing(vb) && vb->arr.pat.bars && vb_keys_part(vb) >= 0)
+        i = borrow(vb, key, vb_keys_part(vb));   /* a track's keys take its own voice first */
+    if (i < 0 && sharing(vb))
+        i = borrow(vb, key, -1);
+    if (i >= 0) {
         vb->voice_key[i] = key;
         play(vb, i, k, fn);
         return i;
@@ -283,7 +288,7 @@ VB_COLD_CODE static void scan_part(verbalizer *vb, int part)
     if (ap->sings == ARR_WORD) {
         /* as the arranger sings a word: the knob in its usual place */
         vb_fill(vb->word_pot, 0, sizeof vb->word_pot);
-        vb->word_pot[VB_POT_WORD] = (uint8_t)((ap->word < VB_WORDS ? ap->word : VB_WORDS - 1u) * 15u);
+        vb->word_pot[VB_POT_WORD] = VB_WORD_POT(ap->word < VB_WORDS ? ap->word : VB_WORDS - 1u);
         vb->word_pot[VB_POT_WORD_TIME] = 40;
         scan_words(vb, vb->word_pot);
     } else if (ap->sings == ARR_TSR) {

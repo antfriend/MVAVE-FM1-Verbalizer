@@ -32,11 +32,12 @@ SAMPLES_STEP = (
 )
 
 QUICK_START = (
-    "Verbalizer installed. Quick start: PRESETS picks the song PLAY plays (ARR "
-    "2-6 start as examples) and ALGORITHM the word (T/S/R first). SELECT turns "
-    "the pages of the four knobs; turning any knob shows what it does. SEQ opens "
-    "PARTS, MIX and SONG; on PARTS the keys sing the part shown. REC opens PARTS "
-    "and lets the keys write its notes at POSITION (KNOB 4). SEL shows what the "
+    "Verbalizer installed. Quick start: PRESETS picks the song PLAY plays and "
+    "ALGORITHM the word (T/S/R first). To write a song, choose SEQ 1, press REC "
+    "and then keys: each writes a note, a tap on SEQ a rest, REC again goes to "
+    "the next track, and PLAY loops it. ARR 1-6 are arrangements of a hymn: SEQ "
+    "opens PARTS, MIX and SONG to change them. SELECT turns the pages of the four "
+    "knobs; turning any knob shows what it does. SEL shows what the "
     "Verbalizer is. SAVE keeps it all. The Verbalizer has no sampler: it needs no "
     "sample bank, and writing one can erase its SAVE."
 )

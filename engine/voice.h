@@ -59,19 +59,23 @@ enum {
     VB_POT_FM_NF    = 15
 };
 
-/* Words mode. The word is knob value / 15; word 0 is the original's "blah",
- * which is the only word when the extras are left out (VB_NO_EXTRAS). The
- * last word, "seven", has the knob's top value, 255, to itself, so that
- * adding it moved none of the others. */
+/* Words mode. The word is knob value / VB_WORD_STEP; word 0 is the original's
+ * "blah", which is the only word when the extras are left out (VB_NO_EXTRAS).
+ * Values past the last word say the last word. The step was 15 up to 1.4,
+ * which had room for eighteen words (0..17) and no more. */
 enum {
     VB_POT_WORD      = 0,
     VB_POT_WORD_TIME = 1
 };
 #ifndef VB_NO_EXTRAS
-#define VB_WORDS 18
+#define VB_WORDS 24
 #else
 #define VB_WORDS 1
 #endif
+#define VB_WORD_STEP 10
+#define VB_WORD_SEVEN 17
+/* The knob in the middle of a word's step. */
+#define VB_WORD_POT(word) ((uint8_t)((word) * VB_WORD_STEP + VB_WORD_STEP / 2))
 
 /* Phoneme numbers (knob value / 7). In the original 20..33 and 36 were all
  * the noise phoneme; 21..33 and 36 are now consonants unless the extras are

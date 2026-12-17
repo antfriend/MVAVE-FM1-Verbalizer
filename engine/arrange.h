@@ -112,6 +112,22 @@ typedef struct {
     arr_take take[ARR_PARTS];             /* recorded phrases, one a part */
 } arrangement;
 
+/*
+ * A sequence: one loop of one to four bars, written note by note for four
+ * tracks, which are the arrangement's parts. A step is a sixteenth note and
+ * holds what a take's does: a pitch in gp, ARR_TAKE_REST or ARR_TAKE_TIE.
+ * While a player has a pattern (bars is not 0) it plays instead of the
+ * hymn's score, round and round; the arrangement's parts, tempo and echo
+ * still count, its chain, fermata, stagger and takes do not.
+ */
+#define ARR_BAR_STEPS 16
+#define ARR_SEQ_BARS  4
+#define ARR_SEQ_STEPS (ARR_SEQ_BARS * ARR_BAR_STEPS)
+typedef struct {
+    uint8_t bars;                             /* 1..ARR_SEQ_BARS; 0: no pattern */
+    uint8_t step[ARR_PARTS][ARR_SEQ_STEPS];
+} arr_pattern;
+
 /* A note a part has reached, for a display: when, how long it sounds (0 if
  * not known: under ORIGINAL timing it lasts until the next), its pitch as
  * written, and whether it was sung (not muted, soloed away or lent). */
@@ -192,6 +208,9 @@ typedef struct {
     uint8_t     takes;       /* takes finished so far */
     int32_t     rec_start;   /* local tick where the recorded phrase began */
     arr_take    rec;         /* the take being recorded */
+    /* Set by the caller, kept across starts. Last, so that arr_start() can
+     * clear everything before it. */
+    arr_pattern pat;         /* a sequence, played instead of the score */
 } arr_player;
 
 enum { ARR_REC_OFF, ARR_REC_ARMED, ARR_REC_ON };
@@ -306,6 +325,28 @@ void arr_phrase_steps(const arrangement *a, int part, unsigned phrase, uint8_t s
  */
 #define ARR_POSITIONS (ARR_PHRASES * ARR_TAKE_STEPS)
 unsigned arr_edit_note(arrangement *a, int part, unsigned position, unsigned gp);
+
+/*
+ * An empty sequence of two bars, its four tracks on voices of their own (DOO,
+ * the hymn's vowel, LA and YEAH), spread left to right, at 100 BPM.
+ * arr_pattern_clamp() keeps one in range. arr_pattern_empty() is true while
+ * no track has a note.
+ */
+void arr_sequence_default(arrangement *a, arr_pattern *pat);
+void arr_pattern_clamp(arr_pattern *pat);
+bool arr_pattern_empty(const arr_pattern *pat);
+
+/*
+ * Write a note of `length` steps at step `at` of a track (or silence, if gp
+ * is ARR_TAKE_REST), over whatever is there; what is left of a note it cuts
+ * into goes silent, and the loop's end cuts it short. Returns the step after
+ * it, which at the loop's end is 0.
+ */
+unsigned arr_pattern_write(arr_pattern *pat, unsigned track, unsigned at, unsigned gp, unsigned length);
+
+/* How far into its loop the pattern playing is, in ticks (ARR_STEP_TICKS a
+ * step), or -1 if none plays. */
+int32_t arr_pattern_tick(const arr_player *pl);
 
 /* Play `phrase` (0..ARR_PHRASES-1) once from the next bar (ARR_BAR_TICKS,
  * counted from the start), cutting off what plays; then the chain carries

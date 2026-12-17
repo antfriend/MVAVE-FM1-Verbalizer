@@ -558,7 +558,7 @@ static void test_instrument_extras(void)
 
             vb_init(&vb);
             vb_set_mode(&vb, VB_MODE_WORDS);
-            vb.pot[VB_POT_WORD] = (uint8_t)(word * 15 + 7 > 255 ? 255 : word * 15 + 7);
+            vb.pot[VB_POT_WORD] = VB_WORD_POT(word);
             vb.pot[VB_POT_WORD_TIME] = lengths[i];
             vb_note_on(&vb, 45);
             render(&vb, &s, 140000, 256);
@@ -2268,7 +2268,7 @@ static void test_keys_part(void)
         if (sings[s] == ARR_VOWEL)
             CHECK(vb.voice[0].vt.attenuation == MONKS_ATTENUATION);
         if (sings[s] == ARR_WORD)
-            CHECK(vb.voice[0].pot == vb.word_pot && vb.word_pot[VB_POT_WORD] == 45);
+            CHECK(vb.voice[0].pot == vb.word_pot && vb.word_pot[VB_POT_WORD] == VB_WORD_POT(3));
         /* held on: the vowel keeps sounding while the key is down */
         if (sings[s] <= ARR_SEVEN) {
             for (n = 0; n < 10; n++)
@@ -2792,6 +2792,73 @@ static void test_instrument_switch(void)
     CHECK(!vb_demo_playing(&vb) && !vb_arrange_playing(&vb));
 }
 
+/* Sequences: writing them, and the loop playing. */
+static void test_sequence(void)
+{
+    static verbalizer vb;
+    static arrangement a;
+    static arr_pattern pat;
+    static int32_t left[VB_SAMPLE_RATE / 10], right[VB_SAMPLE_RATE / 10];
+    unsigned at = 0, i, round;
+    uint32_t notes;
+
+    arr_sequence_default(&a, &pat);
+    CHECK(pat.bars == 2 && arr_pattern_empty(&pat) && a.tempo == 100);
+    /* key by key: each note moves on, and the loop's end comes round to 0 */
+    for (i = 0; i < 16; i++) {
+        CHECK(at == i * 2u);
+        at = arr_pattern_write(&pat, 0, at, 100u + 4u * (i % 4u), 2);
+    }
+    CHECK(at == 0 && pat.step[0][0] == 100 && pat.step[0][1] == ARR_TAKE_TIE && pat.step[0][31] == ARR_TAKE_TIE);
+    CHECK(pat.step[0][32] == ARR_TAKE_REST && !arr_pattern_empty(&pat));
+    /* a note cut into by a shorter one: its tail goes silent */
+    (void)arr_pattern_write(&pat, 1, 0, 120, 8);
+    CHECK(arr_pattern_write(&pat, 1, 2, 130, 2) == 4);
+    CHECK(pat.step[1][0] == 120 && pat.step[1][1] == ARR_TAKE_TIE && pat.step[1][2] == 128 &&
+          pat.step[1][3] == ARR_TAKE_TIE && pat.step[1][4] == ARR_TAKE_REST && pat.step[1][7] == ARR_TAKE_REST);
+    /* a rest, the end of the loop, and places outside it */
+    CHECK(arr_pattern_write(&pat, 1, 0, ARR_TAKE_REST, 4) == 4 && pat.step[1][2] == ARR_TAKE_REST);
+    CHECK(arr_pattern_write(&pat, 1, 30, 120, 16) == 0 && pat.step[1][31] == ARR_TAKE_TIE &&
+          pat.step[1][32] == ARR_TAKE_REST);
+    CHECK(arr_pattern_write(&pat, 1, 32, 120, 1) == 0 && pat.step[1][32] == ARR_TAKE_REST);
+    (void)arr_pattern_write(&pat, 1, 30, ARR_TAKE_REST, 2);
+
+    /* 100 BPM: two bars are 4.8 s and sixteen notes, again and again */
+    vb_init(&vb);
+    vb.arr.pat = pat;
+    vb_arrange_start(&vb, &a);
+    for (round = 1; round <= 3; round++) {
+        for (i = 0; i < 48; i++)
+            vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+        notes = vb.arr.notes[0];
+        CHECK(vb_arrange_playing(&vb) && notes >= round * 16 && notes <= round * 16 + 1);
+        CHECK(vb.arr.notes[1] == 0);
+    }
+    CHECK(arr_pattern_tick(&vb.arr) >= 0 && arr_pattern_tick(&vb.arr) < 32 * ARR_STEP_TICKS);
+    CHECK(total_dropped(&vb) == 0);
+    /* a key for track 3 takes that track's voice, not the bass's */
+    vb_set_key_part(&vb, 2);
+    vb_note_on(&vb, 60);
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb.lent == 1u << 2);
+    vb_note_off(&vb, 60);
+    /* REC's takes and cues are the arrangements' */
+    arr_record(&vb.arr, 1);
+    arr_cue(&vb.arr, 1);
+    CHECK(vb.arr.rec_state == ARR_REC_OFF && vb.arr.cue == 0);
+    /* a longer loop from the next time round */
+    vb.arr.pat.bars = 4;
+    for (i = 0; i < 60; i++)
+        vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb.arr.v[0].end == 64);
+    /* taken away while it plays: silent, nothing read past a take */
+    vb.arr.pat.bars = 0;
+    notes = vb.arr.notes[0];
+    vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
+    CHECK(vb.arr.notes[0] == notes);
+    vb_arrange_stop(&vb);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) {
@@ -2835,6 +2902,7 @@ int main(int argc, char **argv)
     test_instrument_arrange();
     test_instrument_switch();
     test_arrange_steps();
+    test_sequence();
     test_arrange_clock();
     test_instrument_clock();
 

@@ -4,6 +4,8 @@
  */
 #include "arrange.h"
 
+#include <stddef.h>
+
 #define PAUSE_NOTE 1u   /* the Spin's pausenote */
 #define HALF_NOTE  2u   /* the Spin's halfnote */
 
@@ -47,7 +49,7 @@ VB_COLD_CODE void arr_default(arrangement *a, monks_piece piece)
 }
 
 /* Words-mode words by number, as voice.c lists them. */
-enum { W_YEAH = 1, W_WOW = 2, W_OH = 5, W_LA = 6, W_AMEN = 13, W_HELLO = 15, W_ROBOT = 16 };
+enum { W_YEAH = 1, W_WOW = 2, W_OH = 5, W_LA = 6, W_AMEN = 13, W_HELLO = 15, W_ROBOT = 16, W_DOO = 19 };
 
 VB_COLD_CODE static void loop_all(arrangement *a)
 {
@@ -109,6 +111,77 @@ VB_COLD_CODE void arr_example(arrangement *a, unsigned n)
         arr_default(a, MONKS_HYMN);
         break;
     }
+}
+
+/* ---- sequences -------------------------------------------------------- */
+
+VB_COLD_CODE void arr_sequence_default(arrangement *a, arr_pattern *pat)
+{
+    arr_default(a, MONKS_HYMN);
+    a->chain_length = 1;
+    loop_all(a);
+    a->tempo = 100;
+    sing_word(a, 0, W_DOO);
+    sing_word(a, 2, W_LA);
+    sing_word(a, 3, W_YEAH);
+    vb_fill(pat, 0, sizeof *pat);    /* all rests */
+    pat->bars = 2;
+}
+
+VB_COLD_CODE void arr_pattern_clamp(arr_pattern *pat)
+{
+    if (pat->bars < 1)
+        pat->bars = 1;
+    if (pat->bars > ARR_SEQ_BARS)
+        pat->bars = ARR_SEQ_BARS;
+}
+
+VB_COLD_CODE bool arr_pattern_empty(const arr_pattern *pat)
+{
+    unsigned part, k;
+
+    for (part = 0; part < ARR_PARTS; part++)
+        for (k = 0; k < ARR_SEQ_STEPS; k++)
+            if (pat->step[part][k] != ARR_TAKE_REST)
+                return false;
+    return true;
+}
+
+VB_COLD_CODE unsigned arr_pattern_write(arr_pattern *pat, unsigned track, unsigned at, unsigned gp,
+                                        unsigned length)
+{
+    uint8_t *step = pat->step[track & (ARR_PARTS - 1u)];
+    unsigned end = (unsigned)pat->bars * ARR_BAR_STEPS, to, k;
+
+    if (!end || at >= end)
+        return 0;
+    to = at + (length ? length : 1u);
+    if (to > end)
+        to = end;
+    if (gp != ARR_TAKE_REST) {
+        /* a whole number of semitones that can be played back */
+        gp = (gp > 228u ? 228u : gp) & 0xFCu;
+        if (gp < 4u)
+            gp = 4u;
+    }
+    step[at] = (uint8_t)gp;
+    for (k = at + 1u; k < to; k++)
+        step[k] = gp == ARR_TAKE_REST ? ARR_TAKE_REST : ARR_TAKE_TIE;
+    /* the rest of a note that reached past here */
+    for (k = to; k < ARR_SEQ_STEPS && step[k] == ARR_TAKE_TIE; k++)
+        step[k] = ARR_TAKE_REST;
+    return to < end ? to : 0;
+}
+
+VB_COLD_CODE int32_t arr_pattern_tick(const arr_player *pl)
+{
+    const arr_voice *v = &pl->v[0];
+    int32_t length = (int32_t)v->end * ARR_STEP_TICKS, at;
+
+    if (!pl->run || !pl->pat.bars || length <= 0)
+        return -1;
+    at = (int32_t)pl->clock - (v->slot_end - length);
+    return at < 0 ? 0 : at % length;
 }
 
 VB_COLD_CODE void arr_clamp(arrangement *a)
@@ -633,6 +706,15 @@ VB_COLD_CODE static void enter_phrase(arr_player *pl, int part, unsigned phrase)
 {
     arr_voice *v = &pl->v[part];
 
+    if (pl->pat.bars) {
+        /* a sequence: the whole loop is the phrase */
+        arr_pattern_clamp(&pl->pat);
+        v->take = 1;
+        v->note = 0;
+        v->end = (uint8_t)(pl->pat.bars * ARR_BAR_STEPS);
+        v->slot_end = v->next + (int32_t)v->end * ARR_STEP_TICKS;
+        return;
+    }
     phrase &= ARR_PHRASES - 1;
     v->note = pl->first[part][phrase];
     v->end = pl->first[part][phrase + 1];
@@ -680,19 +762,26 @@ VB_COLD_CODE static void run_grid(arr_player *pl, int part, vocal_tract *vt, int
         if (l < v->next)
             break;
         if (v->note < v->end && v->take) {
-            const uint8_t *step = pl->a.take[part].step;
+            const uint8_t *step = pl->pat.bars ? pl->pat.step[part] : pl->a.take[part].step;
             unsigned s = v->note, n = 1;
+
+            if (!pl->pat.bars && (s >= ARR_TAKE_STEPS || v->end > ARR_TAKE_STEPS)) {
+                /* a sequence was taken away under the player (another song
+                 * was chosen): silence until that song's bar comes */
+                v->note = v->end;
+                continue;
+            }
 
             if (step[s] == ARR_TAKE_REST || step[s] == ARR_TAKE_TIE) {
                 /* a rest (a tie with nothing before it is one too) */
-                while (s + n < ARR_TAKE_STEPS &&
+                while (s + n < v->end &&
                        (step[s + n] == ARR_TAKE_REST || step[s + n] == ARR_TAKE_TIE))
                     n++;
                 if (v->sounding && v->audible && !v->lent)
                     fade(pl, part, vt, FADE_STEPS);
                 v->sounding = 0;
             } else {
-                while (s + n < ARR_TAKE_STEPS && step[s + n] == ARR_TAKE_TIE)
+                while (s + n < v->end && step[s + n] == ARR_TAKE_TIE)
                     n++;
                 /* sung as a plain score note at that pitch */
                 grid_note(pl, part, (unsigned)(step[s] - MONKS_SHIFT) & 0xFCu,
@@ -715,7 +804,7 @@ VB_COLD_CODE static void run_grid(arr_player *pl, int part, vocal_tract *vt, int
             v->sounding = 0;
             v->next = v->slot_end;
         } else {
-            unsigned slot = next_slot(&pl->a, v->slot);
+            unsigned slot = pl->pat.bars ? 0 : next_slot(&pl->a, v->slot);
 
             /* every part starts the next phrase together, even if a fermata
              * changed under one of them */
@@ -765,7 +854,7 @@ VB_COLD_CODE void arr_start(arr_player *pl, const arrangement *a, vocal_tract *c
     uint8_t rec = pl->rec_state != ARR_REC_OFF, rec_part = pl->rec_part, takes = pl->takes;
     int i;
 
-    vb_fill(pl, 0, sizeof *pl);
+    vb_fill(pl, 0, offsetof(arr_player, pat));
     pl->a = keep;
     pl->clk = clk;
     pl->singer = singer;
@@ -777,6 +866,11 @@ VB_COLD_CODE void arr_start(arr_player *pl, const arrangement *a, vocal_tract *c
     pl->clk.pending = 0;
     pl->run = 1;
     arr_clamp(&pl->a);
+    if (pl->pat.bars) {
+        arr_pattern_clamp(&pl->pat);
+        pl->a.stagger = ARR_STAGGER_OFF;
+        pl->rec_state = ARR_REC_OFF;
+    }
     pl->piece = pl->a.piece;
     pl->stagger = pl->a.stagger;
     measure(pl);
@@ -961,7 +1055,7 @@ VB_COLD_CODE void arr_locate(arr_player *pl, uint32_t tick)
         v->next = 0;
         enter_slot(pl, i, 0);
         for (guard = 0; l >= v->slot_end && guard < 0xFFFF; guard++) {
-            unsigned slot = next_slot(&pl->a, v->slot);
+            unsigned slot = pl->pat.bars ? 0 : next_slot(&pl->a, v->slot);
 
             v->next = v->slot_end;
             if (slot == ARR_CHAIN) {
@@ -972,7 +1066,7 @@ VB_COLD_CODE void arr_locate(arr_player *pl, uint32_t tick)
         }
         /* and the first note in it that starts on or after the tick */
         while (!v->done && v->note < v->end && v->next < l) {
-            v->next += (int32_t)note_ticks(&pl->a, monks_part[i][v->note]);
+            v->next += v->take ? ARR_STEP_TICKS : (int32_t)note_ticks(&pl->a, monks_part[i][v->note]);
             v->note++;
         }
     }
@@ -1001,7 +1095,7 @@ VB_COLD_CODE int arr_lend(arr_player *pl, vocal_tract *const tract[ARR_PARTS], u
     for (i = 0; i < ARR_PARTS; i++) {
         const arr_voice *v = &pl->v[i];
 
-        if (!v->lent && (!hears(pl, i) || v->done || pl->paused))
+        if (!v->lent && (!hears(pl, i) || v->done || pl->paused || (pl->pat.bars && !v->sounding)))
             return take(pl, tract, i);
     }
     /* else the one singing nearest the key */
@@ -1094,7 +1188,7 @@ VB_COLD_CODE void arr_key_release(const arr_player *pl, int part, vt_params *p, 
 VB_COLD_CODE void arr_record(arr_player *pl, int part)
 {
     /* ORIGINAL plays a fixed score, with no phrases to record into */
-    if (part < 0 || part >= ARR_PARTS || pl->a.stagger == ARR_STAGGER_ORIGINAL) {
+    if (part < 0 || part >= ARR_PARTS || pl->a.stagger == ARR_STAGGER_ORIGINAL || pl->pat.bars) {
         pl->rec_state = ARR_REC_OFF;
         pl->rec_gp = 0;
         return;
@@ -1154,7 +1248,7 @@ VB_COLD_CODE void arr_cue(arr_player *pl, unsigned phrase)
 {
     int i;
 
-    if (!pl->run || phrase >= ARR_PHRASES || pl->stagger == ARR_STAGGER_ORIGINAL)
+    if (!pl->run || phrase >= ARR_PHRASES || pl->stagger == ARR_STAGGER_ORIGINAL || pl->pat.bars)
         return;
     /* parts that took the last cue, or were never offered one, take this */
     pl->cue_count++;

@@ -30,7 +30,7 @@ static const struct {
     [HZ2]     = {1, 3906, 100, 0},   /* 39.06 Hz units */
     [PITCH]   = {21, 1, 21, -6},     /* keys up or down */
     [PHONEME] = {7, 1, 7, 0},
-    [WORD_NAME] = {15, 1, 15, 0},    /* always the Words mode's knob */
+    [WORD_NAME] = {VB_WORD_STEP, 1, VB_WORD_STEP, 0},    /* always the Words mode's knob */
     [ECHO]    = {1, 1, 1, 0},        /* shown and stepped as the original's 8 settings */
     [SWITCH]  = {1, 1, 1, 0},        /* a setting, not a knob: ON or OFF */
     [TEMPO]   = {1, 1, 1, 0},        /* settings: the arranger's BPM, */
@@ -44,20 +44,23 @@ enum { SET_STEREO = 240, SET_CRACKLE = 241, SET_TEMPO = 242, SET_SYNC = 243, SET
 
 /* The arrangement's controls, in the knob field of an ARRANGER slot. */
 enum { A_PART, A_SINGS, A_TRANSPOSE, A_LEVEL, A_PAN, A_PLAYS,
-       A_SONG, A_CHAIN, A_PHRASE, A_HOLD, A_REST, A_STAGGER, A_POSITION };
+       A_SONG, A_CHAIN, A_PHRASE, A_HOLD, A_REST, A_STAGGER, A_POSITION,
+       A_BARS, A_NOTE, A_SEQ_POSITION };
 
 enum { L_PHONE, L_TIME, L_VOLUME, L_VIB, L_RATE, L_VOICE, L_F1, L_F2, L_F3, L_F4, L_GLIDE,
        L_BREATH, L_NASAL, L_NFREQ, L_FRIC, L_FFREQ, L_PITCH, L_LENGTH, L_WORD, L_ECHO,
        L_T_RATE, L_S_RATE, L_R_RATE, L_STEREO, L_CRACKLE,
        L_TEMPO, L_SYNC, L_CLOCK_IN, L_PART, L_SINGS, L_TRANSPOSE, L_LEVEL, L_PAN, L_PLAYS,
-       L_SONG, L_CHAIN, L_PHRASE, L_HOLD, L_REST, L_STAGGER, L_POSITION, LABELS };
+       L_SONG, L_CHAIN, L_PHRASE, L_HOLD, L_REST, L_STAGGER, L_POSITION,
+       L_TRACK, L_BARS, L_NOTE, L_SEQ_POSITION, LABELS };
 
 static const char labels[LABELS][9] = {
     "PHONEME", "TIME", "VOLUME", "VIB", "RATE", "VOICE", "F1", "F2", "F3", "F4", "GLIDE",
     "BREATH", "NASAL", "N FREQ", "FRIC", "F FREQ", "PITCH", "LENGTH", "WORD", "ECHO",
     "T RATE", "S RATE", "R RATE", "STEREO", "CRACK",
     "TEMPO", "SYNC", "MIDI", "PART", "SINGS", "TRANSP", "LEVEL", "PAN", "PLAYS",
-    "SONG", "SLOT", "PHRASE", "HOLD", "REST", "STAGGR", "POSITION"
+    "SONG", "SLOT", "PHRASE", "HOLD", "REST", "STAGGR", "POSITION",
+    "TRACK", "BARS", "NOTE", "POSITION"
 };
 
 /* The popup's long names and descriptions, in the order of the labels. The
@@ -96,8 +99,8 @@ static const char *const help[LABELS][2] = {
     [L_LENGTH] = {"WORD LENGTH", "HOW LONG EACH WORD TAKES. IT STRETCHES THE VOWELS AND GLIDES AND "
                   "LEAVES THE CONSONANTS AS THEY ARE."},
     [L_WORD]   = {"WORD", "WHAT THE KEYS SAY: T/S/R, FIRST, OPENS THE TRIGGER, SUSTAIN AND RELEASE "
-                  "PAGES; THE EIGHTEEN WORDS OPEN WORDS (HOME), EACH SAID AT THE KEY'S PITCH. ON PARTS "
-                  "THIS KNOB IS SINGS."},
+                  "PAGES; THE TWENTY-FOUR WORDS OPEN WORDS (HOME), EACH SAID AT THE KEY'S PITCH. ON PARTS "
+                  "AND SEQUENCE THIS KNOB IS SINGS."},
     [L_ECHO]   = {"ECHO", "ONE OF THE ORIGINAL'S EIGHT ECHO SETTINGS. EACH REPEAT COMES 204 MS AFTER "
                   "THE LAST, LOUDER AS THE SETTING RISES, SOME OF IT CROSSING TO THE OTHER SIDE. "
                   "EACH MODE KEEPS ITS OWN."},
@@ -111,14 +114,14 @@ static const char *const help[LABELS][2] = {
                   "OFF SINGS THEM ALL IN THE MIDDLE. CLOCKWISE IS ON."},
     [L_CRACKLE] = {"CRACKLE", "ON LETS LOUD VOICES OVERFLOW AND CRACKLE AS ON THE PROPELLER. OFF, "
                   "THE DEFAULT, KEEPS THEM CLEAN. CLOCKWISE IS ON."},
-    [L_TEMPO]  = {"TEMPO", "THE CHOSEN ARRANGEMENT'S OWN TEMPO, 20 TO 300 BPM. A FAST TURN MOVES "
+    [L_TEMPO]  = {"TEMPO", "THE CHOSEN SONG'S OWN TEMPO, 20 TO 300 BPM. A FAST TURN MOVES "
                   "FIVE AT A TIME. MIDI CLOCK TAKES OVER WHEN SYNC LETS IT."},
     [L_SYNC]   = {"MIDI SYNC", "AUTO FOLLOWS MIDI CLOCK WHILE IT COMES AND ITS OWN TEMPO OTHERWISE. "
                   "INT IGNORES MIDI CLOCK AND TRANSPORT. EXT MOVES ONLY ON MIDI CLOCK."},
     [L_CLOCK_IN] = {"MIDI CLOCK IN", "THE TEMPO OF THE MIDI CLOCK COMING IN, OR NONE. "
                   "IT IS ONLY SHOWN: TURNING THIS KNOB DOES NOTHING."},
-    [L_PART]   = {"PART", "WHICH OF THE FOUR VOICES THIS PAGE EDITS: BASS, TENOR, ALTO OR SOPRANO. "
-                  "A STAR AND A NUMBER MEAN IT HAS A TAKE RECORDED WITH REC FOR THAT PHRASE."},
+    [L_PART]   = {"PART", "WHICH OF THE FOUR VOICES THIS PAGE EDITS: BASS, TENOR, ALTO OR SOPRANO, OR A "
+                  "SEQUENCE'S TRACK. A STAR AND A NUMBER MEAN IT HAS A TAKE RECORDED WITH REC FOR THAT PHRASE."},
     [L_SINGS]  = {"SINGS", "WHAT THE PART SINGS: THE HYMN'S VOWEL, SEVEN, ONE OF THE WORDS, OR T/S/R, "
                   "THE TRIGGER, SUSTAIN AND RELEASE KNOBS. ON THIS PAGE THE KEYS SING IT TOO. "
                   "ALGORITHM TURNS IT HERE AS WELL."},
@@ -127,8 +130,9 @@ static const char *const help[LABELS][2] = {
     [L_PAN]    = {"PAN", "WHERE THE PART SITS, FROM -50 AT THE LEFT TO +50 AT THE RIGHT."},
     [L_PLAYS]  = {"PLAYS", "ON, MUTE OR SOLO. ONCE ANY PART IS SOLOED ONLY THE SOLOED PARTS SING. "
                   "SEQ HELD WITH F3 TO G#3 MUTES PARTS AS IT PLAYS."},
-    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: HYMN AND SEVEN AS CHIP GRACEY'S PROPELLER SANG THEM, OR "
-                  "YOUR ARRANGEMENTS ARR 1 TO ARR 6. THE PARTS, MIX, SONG AND CLOCK PAGES EDIT THE ONE CHOSEN."},
+    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, LOOPS YOU WRITE FROM THE KEYS (REC); ARR 1 TO 6, "
+                  "ARRANGEMENTS OF THE HYMN; SEVEN AND HYMN AS CHIP GRACEY'S PROPELLER SANG THEM. "
+                  "SEQ (THE BUTTON) OPENS THE CHOSEN ONE'S PAGES."},
     [L_CHAIN]  = {"CHAIN SLOT", "WHICH STEP OF THE ARRANGEMENT'S CHAIN PHRASE EDITS, OF UP TO SIXTEEN. "
                   "ONE PAST THE END ADDS A STEP."},
     [L_PHRASE] = {"PHRASE", "WHICH OF THE HYMN'S FOUR EIGHT-BEAT PHRASES THIS SLOT PLAYS; OR END, "
@@ -141,7 +145,15 @@ static const char *const help[LABELS][2] = {
                   "A KEY GIVES THE PART'S NOTE THERE ITS PITCH AND MOVES ON TO THE NEXT; ON A REST "
                   "IT STARTS A NOTE. THE PART'S TAKE MOVES TO THAT PHRASE."},
     [L_STAGGER] = {"STAGGER", "HOW THE PARTS ENTER: OFF ALL TOGETHER; ORIG EVERY NOTE WHERE THE "
-                  "PROPELLER SANG IT (NO CHAIN, NO REC); CANON N EACH PART N BEATS AFTER THE ONE BELOW."}
+                  "PROPELLER SANG IT (NO CHAIN, NO REC); CANON N EACH PART N BEATS AFTER THE ONE BELOW."},
+    [L_TRACK]  = {"TRACK", "WHICH OF THE SEQUENCE'S FOUR TRACKS THE KEYS PLAY AND REC WRITES, AND WHAT IT "
+                  "SINGS: ALGORITHM CHANGES THAT. WITH REC ON, REC AGAIN GOES TO THE NEXT TRACK."},
+    [L_BARS]   = {"LOOP LENGTH", "HOW MANY BARS OF FOUR BEATS GO ROUND, 1 TO 4. NOTES PAST THE END ARE "
+                  "KEPT FOR WHEN IT IS LONGER AGAIN."},
+    [L_NOTE]   = {"NOTE LENGTH", "HOW LONG A NOTE A KEY WRITES, OR A REST A TAP ON SEQ, WITH REC ON AND "
+                  "NOTHING PLAYING. WHILE THE LOOP PLAYS, A NOTE IS AS LONG AS THE KEY IS HELD."},
+    [L_SEQ_POSITION] = {"POSITION", "WITH REC ON: WHERE IN THE LOOP THE NEXT KEY WRITES, "
+                  "BAR:BEAT.SIXTEENTH."}
 };
 
 struct ctl { uint8_t knob, kind, label; };
@@ -157,6 +169,8 @@ static const struct ctl word_ctl = {VB_POT_WORD, WORD_NAME, L_WORD};
 static const struct ctl word_ctl = NONE; /* the one word needs no choosing */
 #endif
 static const struct ctl song_ctl = {A_SONG, ARRANGER, L_SONG};
+static const struct ctl sings_ctl = {A_SINGS, ARRANGER, L_SINGS};
+static const struct ctl seq_position_ctl = {A_SEQ_POSITION, ARRANGER, L_SEQ_POSITION};
 static const struct ctl no_ctl = NONE;
 
 static const struct {
@@ -214,6 +228,12 @@ static const struct {
         {{SET_TEMPO, TEMPO, L_TEMPO}, {SET_SYNC, SYNC, L_SYNC}, {SET_CLOCK_IN, CLOCK_IN, L_CLOCK_IN},
          {A_STAGGER, ARRANGER, L_STAGGER}},
         "THE ARRANGEMENT'S TIME: ITS TEMPO, MIDI SYNC, THE MIDI CLOCK COMING IN, AND THE STAGGER."},
+    /* A sequence (arr_pattern), for SEQ 1-4 only: one track at a time. */
+    {"SEQUENCE", KEEP_MODE,
+        {{A_PART, ARRANGER, L_TRACK}, {A_BARS, ARRANGER, L_BARS},
+         {A_NOTE, ARRANGER, L_NOTE}, {SET_TEMPO, TEMPO, L_TEMPO}},
+        "A LOOP OF FOUR TRACKS. REC, THEN PRESS KEYS: EACH WRITES A NOTE. REC AGAIN: THE NEXT TRACK. "
+        "PLAY LOOPS IT. SEQ TAPPED IS A REST; SEQ HELD + REC CLEARS THE TRACK."},
     /* The arranger (docs/arranger-plan.md): one part of the arrangement at a
      * time, then the song: its chain of phrases and the fermata. All edit
      * the arrangement chosen with SONG. */
@@ -258,7 +278,8 @@ static const char phonemes[] =
 /* The words of Words mode, seven characters each. */
 static const char words[VB_WORDS][7] = {
     "BLAH", "YEAH", "WOW", "WHY", "YOU", "OH", "LA", "AH-OO", "REALLY",
-    "MAMA", "NO", "NOW", "ONE", "AMEN", "YES", "HELLO", "ROBOT", "SEVEN"
+    "MAMA", "NO", "NOW", "ONE", "AMEN", "YES", "HELLO", "ROBOT", "SEVEN",
+    "JAH", "DOO", "SND-SYS", "RASTA", "CHANT", "BABYLON"
 };
 #else
     "BLAH\0AH\0\0\0";
@@ -271,7 +292,7 @@ UI_CODE static void copy(char *out, const char *from, unsigned most)
     *out = 0;
 }
 
-static uint8_t editing;   /* REC on the Parts page: KNOB 4 is POSITION */
+static uint8_t editing;   /* REC on Parts or Sequence: KNOB 4 is POSITION */
 
 UI_CODE void fm1_vb_set_editing(int on)
 {
@@ -293,6 +314,14 @@ UI_CODE static const struct ctl *ctl_of(unsigned page, unsigned slot)
         else if (slot == 4 && !editing)
             return &no_ctl;
     }
+    if (page == FM1_VB_SEQUENCE) {
+        if (slot == FM1_VB_SLOT_WORD)
+            return &sings_ctl;
+        if (slot == 4 && editing)
+            return &seq_position_ctl;
+    }
+    if (page == FM1_VB_CLOCK && slot == 4 && fm1_verbalizer_pattern())
+        return &no_ctl;         /* a sequence has no stagger */
     if (slot == FM1_VB_SLOT_WORD)
         return &word_ctl;
     if (slot == FM1_VB_SLOT_SONG)
@@ -324,6 +353,39 @@ UI_CODE const char *fm1_vb_page_name(unsigned page)
 UI_CODE const char *fm1_vb_page_help(unsigned page)
 {
     return page < FM1_VB_PAGES ? pages[page].help : "";
+}
+
+UI_CODE int fm1_vb_page_shown(unsigned page)
+{
+    if (page == FM1_VB_SEQUENCE)
+        return fm1_verbalizer_pattern() != 0;
+    if (page == FM1_VB_PARTS || page == FM1_VB_SONG)
+        return !fm1_verbalizer_pattern();
+    return page < FM1_VB_PAGES;
+}
+
+UI_CODE unsigned fm1_vb_page_order(unsigned page)
+{
+    unsigned p, n = 0;
+
+    for (p = 0; p < page; p++)
+        n += fm1_vb_page_shown(p) != 0;
+    return n;
+}
+
+UI_CODE unsigned fm1_vb_page_count(void)
+{
+    return fm1_vb_page_order(FM1_VB_PAGES);
+}
+
+UI_CODE unsigned fm1_vb_page_at(unsigned place)
+{
+    unsigned p;
+
+    for (p = 0; p < FM1_VB_PAGES - 1; p++)
+        if (fm1_vb_page_shown(p) && !place--)
+            break;
+    return p;
 }
 
 UI_CODE unsigned fm1_vb_mode_page(unsigned mode)
@@ -362,6 +424,100 @@ UI_CODE void fm1_vb_edit_key(unsigned gp)
 {
     position = (uint8_t)arr_edit_note(fm1_verbalizer_edit(), (int)part_shown, position, gp);
     (void)fm1_verbalizer_commit();
+}
+
+/* ---- writing a sequence ---------------------------------------------- */
+
+static uint8_t seq_position, seq_note = 2;  /* POSITION, and NOTE: a quarter */
+static const uint8_t note_steps[5] = {1, 2, 4, 8, 16};
+static const char note_names[5][5] = {"1/16", "1/8", "1/4", "1/2", "BAR"};
+/* the key held while the loop plays: its note is written as short as can
+ * be at key down, and stretched when the key is let go */
+static uint8_t held_gp, held_at;
+static int16_t held_tick;
+
+UI_CODE static unsigned seq_steps(void)
+{
+    const arr_pattern *pat = fm1_verbalizer_pattern();
+    return pat ? (unsigned)pat->bars * ARR_BAR_STEPS : ARR_BAR_STEPS;
+}
+
+UI_CODE unsigned fm1_vb_seq_position(void)
+{
+    return seq_position < seq_steps() ? seq_position : seq_steps() - 1;
+}
+
+UI_CODE unsigned fm1_vb_seq_length(void)
+{
+    return note_steps[seq_note];
+}
+
+UI_CODE void fm1_vb_seq_track(unsigned track)
+{
+    part_shown = (uint8_t)(track & (ARR_PARTS - 1));
+    seq_position = 0;
+    held_gp = 0;
+}
+
+/* at POSITION, with nothing playing */
+UI_CODE static int seq_write(arr_pattern *pat, unsigned gp)
+{
+    seq_position = (uint8_t)arr_pattern_write(pat, part_shown, fm1_vb_seq_position(), gp, fm1_vb_seq_length());
+    (void)fm1_verbalizer_commit();
+    return !seq_position;
+}
+
+UI_CODE int fm1_vb_seq_rest(void)
+{
+    arr_pattern *pat = fm1_verbalizer_pattern();
+    return pat ? seq_write(pat, ARR_TAKE_REST) : 0;
+}
+
+UI_CODE void fm1_vb_seq_clear(void)
+{
+    arr_pattern *pat = fm1_verbalizer_pattern();
+    if (!pat)
+        return;
+    vb_fill(pat->step[part_shown], ARR_TAKE_REST, sizeof pat->step[part_shown]);
+    fm1_vb_seq_track(part_shown);
+    (void)fm1_verbalizer_commit();
+}
+
+UI_CODE static void seq_stretch(arr_pattern *pat, int tick)
+{
+    int loop = (int)seq_steps() * ARR_STEP_TICKS, held = tick - held_tick;
+
+    while (held < 0)
+        held += loop;
+    (void)arr_pattern_write(pat, part_shown, held_at, held_gp,
+                            (unsigned)(held + ARR_STEP_TICKS / 2) / ARR_STEP_TICKS);
+    held_gp = 0;
+}
+
+UI_CODE int fm1_vb_seq_note(const fm1_note_event *e)
+{
+    arr_pattern *pat = fm1_verbalizer_pattern();
+
+    if (!pat)
+        return 0;
+    if (e->tick < 0) {
+        held_gp = 0;
+        return e->down ? seq_write(pat, e->gp) : 0;
+    }
+    if (e->down) {
+        if (held_gp)
+            seq_stretch(pat, e->tick);      /* one note at a time */
+        held_gp = e->gp;
+        held_tick = e->tick;
+        held_at = (uint8_t)((unsigned)(e->tick + ARR_STEP_TICKS / 2) / ARR_STEP_TICKS % seq_steps());
+        (void)arr_pattern_write(pat, part_shown, held_at, held_gp, 1);
+    } else if (held_gp && held_gp == e->gp) {
+        seq_stretch(pat, e->tick);
+    } else {
+        return 0;
+    }
+    (void)fm1_verbalizer_commit();
+    return 0;
 }
 
 static const char part_names[ARR_PARTS][6] = {"BASS", "TENOR", "ALTO", "SOPR"};
@@ -404,8 +560,10 @@ enum { CH_END = 4, CH_LOOP = 5, CH_PAST = 6 };
  */
 #ifndef VB_NO_EXTRAS
 #define SUNG_WORDS (VB_WORDS - 1)
+#define SKIP_WORD  VB_WORD_SEVEN
 #else
 #define SUNG_WORDS VB_WORDS
+#define SKIP_WORD  VB_WORDS
 #endif
 #define SINGS_COUNT (2 + SUNG_WORDS + 1)
 
@@ -413,7 +571,7 @@ UI_CODE static int sings_index(const arr_part *p)
 {
     switch (p->sings) {
     case ARR_SEVEN: return 1;
-    case ARR_WORD:  return 2 + (p->word < SUNG_WORDS ? p->word : SUNG_WORDS - 1);
+    case ARR_WORD:  return p->word == SKIP_WORD ? 1 : 2 + p->word - (p->word > SKIP_WORD);
     case ARR_TSR:   return SINGS_COUNT - 1;
     default:        return 0;
     }
@@ -429,7 +587,7 @@ UI_CODE static void set_sings(arr_part *p, int i)
         p->sings = ARR_TSR;
     } else {
         p->sings = ARR_WORD;
-        p->word = (uint8_t)(i - 2);
+        p->word = (uint8_t)(i - 2 + (i - 2 >= SKIP_WORD));
     }
 }
 
@@ -443,7 +601,7 @@ UI_CODE static void sings_text(int i, char *out)
         copy(out, "T/S/R", 5);
     else
 #ifndef VB_NO_EXTRAS
-        copy(out, words[i - 2], 7);
+        copy(out, words[i - 2 + (i - 2 >= SKIP_WORD)], 7);
 #else
         copy(out, "BLAH", 4);
 #endif
@@ -485,7 +643,7 @@ UI_CODE static void arranger_scale(unsigned control, fm1_vb_scale *s)
     case A_PLAYS:     s->at = p->solo ? 2 : p->mute ? 1 : 0; s->hi = 2; return;
     case A_SONG:
         s->at = (int)fm1_verbalizer_song();
-        s->hi = FM1_SONG_ARRANGEMENT + FM1_VERBALIZER_SONGS - 1;
+        s->hi = FM1_SONG_COUNT - 1;
         return;
     case A_CHAIN:
         s->at = chain_shown;
@@ -506,6 +664,16 @@ UI_CODE static void arranger_scale(unsigned control, fm1_vb_scale *s)
         s->hi = 9;
         return;
     case A_POSITION:  s->at = position; s->hi = ARR_POSITIONS - 1; return;
+    case A_BARS:
+        s->at = (int)seq_steps() / ARR_BAR_STEPS;
+        s->lo = 1;
+        s->hi = ARR_SEQ_BARS;
+        return;
+    case A_NOTE:      s->at = seq_note; s->hi = 4; return;
+    case A_SEQ_POSITION:
+        s->at = (int)fm1_vb_seq_position();
+        s->hi = (int)seq_steps() - 1;
+        return;
     default:
         s->at = s->hi = 0;
     }
@@ -519,6 +687,13 @@ UI_CODE static void arranger_text(unsigned control, int v, char *out)
     case A_PART:
         /* "BASS*2": the bass has a take for phrase 2 (REC) */
         v &= ARR_PARTS - 1;
+        if (fm1_verbalizer_pattern()) {
+            /* a sequence's track, with what it sings: "2 VOWEL" */
+            *out++ = (char)('1' + v);
+            *out++ = ' ';
+            sings_text(sings_index(&a->part[v]), out);
+            return;
+        }
         copy(out, part_names[v], 5);
         if (a->take[v].phrase) {
             while (*out)
@@ -533,16 +708,18 @@ UI_CODE static void arranger_text(unsigned control, int v, char *out)
     case A_PAN:       decimal_text(out, v, 1); return;
     case A_LEVEL:
     case A_HOLD:
+    case A_BARS:
     case A_REST:      decimal_text(out, v, 0); return;
     case A_PLAYS:     copy(out, plays_names[clampi(v, 0, 2)], 4); return;
     case A_SONG:
-        if (v < FM1_SONG_ARRANGEMENT) {
+        if (v >= FM1_SONG_SEVEN) {
             copy(out, v == FM1_SONG_SEVEN ? "SEVEN" : "HYMN", 5);
         } else {
-            copy(out, "ARR ", 4);
-            decimal_text(out + 4, v - FM1_SONG_ARRANGEMENT + 1, 0);
+            copy(out, v < FM1_SONG_ARRANGEMENT ? "SEQ " : "ARR ", 4);
+            decimal_text(out + 4, v - (v < FM1_SONG_ARRANGEMENT ? FM1_SONG_SEQUENCE : FM1_SONG_ARRANGEMENT) + 1, 0);
         }
         return;
+    case A_NOTE:      copy(out, note_names[clampi(v, 0, 4)], 4); return;
     case A_CHAIN:
         decimal_text(out, v + 1, 0);
         while (*out)
@@ -565,15 +742,19 @@ UI_CODE static void arranger_text(unsigned control, int v, char *out)
         }
         return;
     case A_POSITION:
-        /* phrase:beat.sixteenth, "2:3.1" */
+    case A_SEQ_POSITION: {
+        /* phrase:beat.sixteenth, "2:3.1", or a sequence's bar:beat.sixteenth */
+        int run = control == A_POSITION ? ARR_TAKE_STEPS : ARR_BAR_STEPS;
+
         v = clampi(v, 0, ARR_POSITIONS - 1);
-        out[0] = (char)('1' + v / ARR_TAKE_STEPS);
+        out[0] = (char)('1' + v / run);
         out[1] = ':';
-        out[2] = (char)('1' + v % ARR_TAKE_STEPS / 4);
+        out[2] = (char)('1' + v % run / 4);
         out[3] = '.';
         out[4] = (char)('1' + v % 4);
         out[5] = 0;
         return;
+    }
     default:
         out[0] = 0;
     }
@@ -589,8 +770,23 @@ UI_CODE static void arranger_turn(unsigned control, int detents)
     case A_POSITION:  /* a sixteenth a detent; a fast turn goes further */
         position = (uint8_t)clampi(position + detents, 0, ARR_POSITIONS - 1);
         return;
+    case A_SEQ_POSITION:
+        seq_position = (uint8_t)clampi((int)fm1_vb_seq_position() + detents, 0, (int)seq_steps() - 1);
+        return;
+    case A_NOTE:
+        seq_note = (uint8_t)clampi(seq_note + step, 0, 4);
+        return;
+    case A_BARS: {
+        arr_pattern *pat = fm1_verbalizer_pattern();
+        if (!pat)
+            return;
+        pat->bars = (uint8_t)clampi(pat->bars + step, 1, ARR_SEQ_BARS);
+        break;
+    }
     case A_PART:
-        part_shown = (uint8_t)clampi(part_shown + step, 0, ARR_PARTS - 1);
+        v = clampi(part_shown + step, 0, ARR_PARTS - 1);
+        if (v != part_shown)
+            fm1_vb_seq_track((unsigned)v);
         return;   /* nothing to hand over */
     case A_SINGS:     set_sings(p, clampi(sings_index(p) + step, 0, SINGS_COUNT - 1)); break;
     case A_TRANSPOSE: p->transpose = (int8_t)clampi(p->transpose + step, -24, 24); break;
@@ -608,7 +804,7 @@ UI_CODE static void arranger_turn(unsigned control, int detents)
         p->solo = v == 2;
         break;
     case A_SONG:
-        v = clampi((int)fm1_verbalizer_song() + step, 0, FM1_SONG_ARRANGEMENT + FM1_VERBALIZER_SONGS - 1);
+        v = clampi((int)fm1_verbalizer_song() + step, 0, FM1_SONG_COUNT - 1);
         (void)fm1_verbalizer_set_song((unsigned)v);
         return;
     case A_CHAIN:

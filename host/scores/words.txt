@@ -6,119 +6,119 @@ mode words
 pot 1 40        # LENGTH
 
 # blah
-pot 0 7
+pot 0 5
 on 45
 wait 1100
 off 45
 wait 300
 
 # yeah
-pot 0 22
+pot 0 15
 on 45
 wait 1100
 off 45
 wait 300
 
 # wow
-pot 0 37
+pot 0 25
 on 45
 wait 1100
 off 45
 wait 300
 
 # why
-pot 0 52
+pot 0 35
 on 45
 wait 1100
 off 45
 wait 300
 
 # you
-pot 0 67
+pot 0 45
 on 45
 wait 1100
 off 45
 wait 300
 
 # oh
-pot 0 82
+pot 0 55
 on 45
 wait 1100
 off 45
 wait 300
 
 # la
-pot 0 97
+pot 0 65
 on 45
 wait 1100
 off 45
 wait 300
 
 # ah-oo
-pot 0 112
+pot 0 75
 on 45
 wait 1100
 off 45
 wait 300
 
 # really
-pot 0 127
+pot 0 85
 on 45
 wait 1100
 off 45
 wait 300
 
 # mama
-pot 0 142
+pot 0 95
 on 45
 wait 1100
 off 45
 wait 300
 
 # no
-pot 0 157
+pot 0 105
 on 45
 wait 1100
 off 45
 wait 300
 
 # now
-pot 0 172
+pot 0 115
 on 45
 wait 1100
 off 45
 wait 300
 
 # one
-pot 0 187
+pot 0 125
 on 45
 wait 1100
 off 45
 wait 300
 
 # amen
-pot 0 202
+pot 0 135
 on 45
 wait 1100
 off 45
 wait 300
 
 # yes
-pot 0 217
+pot 0 145
 on 45
 wait 1100
 off 45
 wait 300
 
 # hello
-pot 0 232
+pot 0 155
 on 45
 wait 1100
 off 45
 wait 300
 
 # robot
-pot 0 247
+pot 0 165
 on 45
 wait 1100
 off 45
@@ -126,17 +126,17 @@ wait 300
 
 # drawn out
 pot 1 110
-pot 0 232        # hello
+pot 0 155        # hello
 on 45
 wait 2200
 off 45
 wait 300
-pot 0 127        # really
+pot 0 85        # really
 on 45
 wait 2200
 off 45
 wait 300
-pot 0 37        # wow
+pot 0 25        # wow
 on 45
 wait 2200
 off 45
@@ -144,7 +144,7 @@ wait 300
 
 # sung: "la" up a scale, then "amen" as a chord
 pot 1 40
-pot 0 97
+pot 0 65
 on 45
 wait 450
 off 45
@@ -161,7 +161,7 @@ on 52
 wait 450
 off 52
 pot 1 90
-pot 0 202
+pot 0 135
 on 45
 on 49
 on 52
@@ -169,4 +169,49 @@ wait 2500
 off 45
 off 49
 off 52
+wait 300
+
+# the words added after 1.4: jah, doo, sound-system, rasta, chant, babylon
+pot 1 40
+
+# jah
+pot 0 185
+on 45
+wait 1100
+off 45
+wait 300
+
+# doo
+pot 0 195
+on 45
+wait 1100
+off 45
+wait 300
+
+# sound-system
+pot 0 205
+on 45
+wait 1100
+off 45
+wait 300
+
+# rasta
+pot 0 215
+on 45
+wait 1100
+off 45
+wait 300
+
+# chant
+pot 0 225
+on 45
+wait 1100
+off 45
+wait 300
+
+# babylon
+pot 0 235
+on 45
+wait 1100
+off 45
 wait 300

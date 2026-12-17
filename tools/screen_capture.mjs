@@ -4,7 +4,8 @@
 //
 //     node tools/screen_capture.mjs <out.png> [screen] [scale] [simulator.wasm]
 //
-// screen is one of: title (the default), words, trigger, parts, rec.
+// screen is one of: title (the default), words, trigger, parts, rec,
+// sequence (two tracks written, REC on), playing (the same, looping).
 // The default scale is 4 (960 x 960) and the default simulator is
 // ../fm1_open_only/build/web/simulator.wasm, as for tests/web_only_smoke.mjs.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ import { deflateSync } from 'node:zlib';
 const here = dirname(fileURLToPath(import.meta.url));
 const [out, screen = 'title', scaleText = '4', wasm] = process.argv.slice(2);
 if (!out) {
-  console.error('usage: node tools/screen_capture.mjs <out.png> [title|words|trigger|parts|rec] [scale] [simulator.wasm]');
+  console.error('usage: node tools/screen_capture.mjs <out.png> [title|words|trigger|parts|rec|sequence|playing] [scale] [simulator.wasm]');
   process.exit(2);
 }
 const scale = Number(scaleText);
@@ -35,8 +36,19 @@ switch (screen) {
   case 'title': press(SCL); break;
   case 'words': press(HOME); break;
   case 'trigger': break;
-  case 'parts': press(SEQ); turn(PRESETS, 2); break;
-  case 'rec': press(SEQ); turn(PRESETS, 2); press(REC); break;
+  case 'parts': press(SEQ); turn(PRESETS, -7); break;
+  case 'rec': press(SEQ); turn(PRESETS, -7); press(REC); break;
+  case 'sequence':
+  case 'playing': {
+    const key = (k) => { c.sim_control(1, k, 1); run(0.1); c.sim_control(1, k, 0); run(0.1); };
+    turn(PRESETS, -13);                      // SEQ 1
+    press(REC);
+    [0, 0, 7, 3, 5, 5, 0, 7].forEach(key);
+    press(REC);
+    press(SEQ); key(12); press(SEQ); key(15); press(SEQ); key(17);
+    if (screen === 'playing') { press(REC); press(REC); press(REC); press(12); }
+    break;
+  }
   default: console.error(`unknown screen ${screen}`); process.exit(2);
 }
 run(2.5);                                    // past any popup and notice
