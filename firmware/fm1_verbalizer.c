@@ -548,7 +548,7 @@ int fm1_verbalizer_set_mode(unsigned next)
  * it needs a new version. Version 3's arrangements add the takes at their
  * end, so version 2's are each a 62-byte start of one (offsetof take).
  * Version 4 adds the sequences after them, version 5 the templates, with
- * room for one more than there is so far. */
+ * room for two. */
 #define V2_SONG_BYTES 62U
 #define STORED_TEMPLATES 2U
 typedef char templates_fit_the_record[FM1_VERBALIZER_TEMPLATES <= STORED_TEMPLATES ? 1 : -1];

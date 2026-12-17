@@ -773,12 +773,12 @@ const REC = 13;
   check('and plays', level > AUDIBLE, level.toFixed(4));
   // to an arrangement and back while it plays
   tapSeq();
-  turn(PRESETS, 5);                          // past REGGAE to ARR 1
+  turn(PRESETS, 6);                          // past REGGAE and LOUNGE to ARR 1
   check('SONG ARR 1: Parts in place of Sequence', vbPage() === 12, `page ${vbPage()}`);
   peak(4.0);
   level = peak(1.0);
   check('which takes over', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
-  turn(PRESETS, -5);
+  turn(PRESETS, -6);
   peak(4.0);
   level = peak(10.0);                        // its loop is 9.6 s, half of it empty
   check('and back to SEQ 1', level > AUDIBLE && led(PLAY) === 1 && vbPage() === 11, level.toFixed(4));
@@ -870,11 +870,27 @@ const REC = 13;
   level = peak(0.5);
   c.sim_control(1, 9, 0);
   check('LEAD off: the keys sing over it', level > AUDIBLE && led(PLAY) === 1 && save()[set + 4] === 0, level.toFixed(4));
+  // LOUNGE, the other template: the same pages, its own song and settings
+  turn(PRESETS, 1);
+  check('SONG goes on to LOUNGE, on the same pages', vbPage() === 16, `page ${vbPage()}`);
+  peak(4.0);
+  level = peak(3.0);
+  check('which takes over', level > AUDIBLE && level < 0.999 && led(PLAY) === 1, level.toFixed(4));
+  turn(KNOB1, 2);                            // LEAD: LYRIC 3
+  const two = save(), second = at + 144;
+  check('and SAVE keeps it beside REGGAE', two[KNOBS + 63] === 13 && two[second] === 88 && two[second + 2] === 1 &&
+    two[second + 4] === 1 && two[second + 8] === 3 && two[set + 4] === 0, Array.from(two.subarray(second, second + 16)).join());
+  start(two);
+  peak(0.3);
+  check('after a restart it is back', save().subarray(KNOBS, KNOBS + 4096).every((x, i) => x === two[KNOBS + i]), 'sector compared');
+  tapSeq();
+  press(PLAY);
+  peak(1.0);
   turn(PRESETS, 1);
   check('SONG goes on to ARR 1 and Parts', vbPage() === 12, `page ${vbPage()}`);
   peak(4.0);
-  turn(PRESETS, -2);
-  check('and back past REGGAE to SEQ 4 and Sequence', vbPage() === 11, `page ${vbPage()}`);
+  turn(PRESETS, -3);
+  check('and back past both to SEQ 4 and Sequence', vbPage() === 11, `page ${vbPage()}`);
   press(PLAY);
   peak(2.0);
   // the save of the build before the templates ("VBB4") still loads

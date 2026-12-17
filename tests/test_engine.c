@@ -2867,7 +2867,8 @@ static void test_template(void)
     static verbalizer vb;
     static arrangement a;
     static arr_pattern pat, first;
-    static song_template t;
+    static song_template t, u;
+    unsigned kind;
     static int32_t left[VB_SAMPLE_RATE / 10], right[VB_SAMPLE_RATE / 10];
     unsigned key, chords, groove, i, k, part, bad = 0;
     int32_t loudest = 0;
@@ -2885,9 +2886,11 @@ static void test_template(void)
         bad += first.step[3][k] != ARR_TAKE_REST;
     CHECK(!bad && first.step[1][56] != ARR_TAKE_TIE && first.step[1][61] == ARR_TAKE_TIE &&
           first.step[1][62] != ARR_TAKE_TIE);
+    for (kind = 0; kind < TPL_KINDS; kind++)
     for (key = 0; key < 12; key++)
         for (chords = 0; chords < TPL_CHORDS; chords++)
             for (groove = 0; groove < TPL_GROOVES; groove++) {
+                tpl_default(&t, &a, (tpl_kind)kind);
                 t.key = (uint8_t)key;
                 t.chords = (uint8_t)chords;
                 t.groove = (uint8_t)groove;
@@ -2905,7 +2908,7 @@ static void test_template(void)
                             bad += (s & 3) || s < (28 - 20) * 4 || s > (77 - 20) * 4;
                         }
                     }
-                    bad += notes < 12;
+                    bad += notes < TPL_BARS;
                 }
             }
     CHECK(bad == 0);
@@ -2970,6 +2973,56 @@ static void test_template(void)
     }
     CHECK(vb_arrange_playing(&vb) && vb.arr.notes[3] > 35 && vb.arr.cap.lost == 0 && total_dropped(&vb) == 0);
     CHECK(loudest > 0x10000000 && loudest < 0x7FFFFFFF);
+    vb_arrange_stop(&vb);
+
+    /* LOUNGE in F: Gm7 in bar 3 has the choir on Bb3 and F4, the bass walks
+     * F A C and leads into Dm's D from a semitone below */
+    tpl_default(&u, &a, TPL_LOUNGE);
+    tpl_expand(&u, &a, &pat);
+    CHECK(a.tempo == 88 && pat.swing == 4 && a.part[1].sings == ARR_VOWEL);
+    CHECK(pat.step[1][32] == (58 - 20) * 4 && pat.step[2][32] == (65 - 20) * 4);
+    CHECK(pat.step[0][0] == (41 - 20) * 4 && pat.step[0][4] == (45 - 20) * 4 && pat.step[0][8] == (48 - 20) * 4 &&
+          pat.step[0][12] == (37 - 20) * 4);
+    /* every swing keeps the bars' length, and the loop's place reads straight */
+    for (k = 0; k <= ARR_SWING_MAX; k += 2) {
+        uint32_t off = 0;
+        int last = 0;
+
+        vb_fill(&pat, 0, sizeof pat);
+        pat.bars = 1;
+        pat.swing = (uint8_t)k;
+        pat.croon[3] = ARR_SLIDE | 8;
+        for (i = 0; i < 16; i++)
+            pat.step[3][i] = (uint8_t)(120 + 4 * (i & 1));
+        a.tempo = 60;
+        vb_init(&vb);
+        vb.arr.pat = pat;
+        vb_arrange_start(&vb, &a);
+        for (i = 0; i < 1990 && vb_arrange_playing(&vb); i++) {
+            uint32_t had = vb.arr.notes[3];
+            int tick;
+
+            vb_render_stereo(&vb, left, right, 40);
+            tick = arr_pattern_tick(&vb.arr);
+            bad += tick < last && last < 90;
+            last = tick;
+            /* each note is heard where its step reads, swung or not */
+            if (vb.arr.notes[3] != had) {
+                bad += tick != (int)(had % 16) * ARR_STEP_TICKS;
+                if (had == 2)
+                    off = vb.arr.clock;
+            }
+        }
+        CHECK(bad == 0 && vb.arr.notes[3] == 16 && off == 12 + k);
+        CHECK(vb.arr.clock >= 95 && vb.arr.clock <= 96);
+    }
+    /* a crooned note: it slides from the note before, then holds its pitch */
+    for (i = 0, k = 0; i < vb.arr.cap.count; i++) {
+        k += vb.arr.cap.p[i].gp != 124;
+        bad += k && vb.arr.cap.p[i].gp != 124 && vb.arr.cap.p[i].gp != 120;
+    }
+    CHECK(bad == 0 && k >= 1 && k < i && vb.arr.cap.p[0].gp == 120 && vb.arr.cap.p[i - 1].gp == 124 &&
+          vb.arr.cap.p[i - 1].vp == 8);
     vb_arrange_stop(&vb);
 }
 

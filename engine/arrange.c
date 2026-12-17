@@ -14,6 +14,7 @@
 #define SAMPLES_PER_TICK_T 50000u
 #define STEPS_PER_TICK_T   25000u    /* over 7 T */
 #define FADE_STEPS         100       /* a muted part's fade: 70 ms */
+#define SLIDE_STEPS        150       /* a crooned note's slide: 105 ms */
 #define END_STEPS          200       /* the end, and a phrase over early: the hymn's closing fade */
 
 VB_COLD_CODE unsigned arr_native_tempo(monks_piece piece)
@@ -134,6 +135,16 @@ VB_COLD_CODE void arr_pattern_clamp(arr_pattern *pat)
         pat->bars = 1;
     if (pat->bars > ARR_PATTERN_BARS)
         pat->bars = ARR_PATTERN_BARS;
+    if (pat->swing > ARR_SWING_MAX)
+        pat->swing = ARR_SWING_MAX;
+}
+
+/* Where step `s` starts in the loop, in ticks: swung, if the pattern is. */
+VB_COLD_CODE static int32_t step_tick(const arr_pattern *pat, unsigned s)
+{
+    unsigned in_beat = s & 3u, w = pat->bars ? pat->swing : 0;
+
+    return (int32_t)(s * ARR_STEP_TICKS + (in_beat == 2 ? w : in_beat ? w / 2u : 0));
 }
 
 VB_COLD_CODE bool arr_pattern_empty(const arr_pattern *pat)
@@ -181,7 +192,14 @@ VB_COLD_CODE int32_t arr_pattern_tick(const arr_player *pl)
     if (!pl->run || !pl->pat.bars || length <= 0)
         return -1;
     at = (int32_t)pl->clock - (v->slot_end - length);
-    return at < 0 ? 0 : at % length;
+    at = at < 0 ? 0 : at % length;
+    if (pl->pat.swing) {
+        /* back to straight time: the beat's halves as long as each other */
+        int32_t t = at % ARR_TICKS_PER_BEAT, half = ARR_TICKS_PER_BEAT / 2, split = half + pl->pat.swing;
+
+        at += (t < split ? t * half / split : half + (t - split) * half / (ARR_TICKS_PER_BEAT - split)) - t;
+    }
+    return at;
 }
 
 VB_COLD_CODE void arr_clamp(arrangement *a)
@@ -436,6 +454,47 @@ VB_COLD_CODE static uint8_t lifted(unsigned x, unsigned lift)
     return (uint8_t)(x > 255u ? 255u : x);
 }
 
+/* Croon the note in pl->cap: see arr_pattern.croon. */
+VB_COLD_CODE static void croon(arr_player *pl, int part, unsigned gp)
+{
+    vb_capture *c = &pl->cap;
+    unsigned depth = pl->pat.croon[part] & 0x7Fu, from = gp, i, k;
+    bool slide = (pl->pat.croon[part] & ARR_SLIDE) != 0;
+
+    for (i = 0; i < c->count && !c->stretch[i]; i++)
+        ;
+    if (slide) {
+        unsigned last = pl->v[part].from;
+
+        from = gp > 8u ? gp - 8u : gp;
+        if (last == gp)
+            from = gp - 4u;
+        else if (last && last + 20u >= gp && gp + 20u >= last)
+            from = last;
+        if (i < c->count && c->count < VB_CAPTURE_FRAMES) {
+            /* arrive at the vowel and the pitch in a fixed time, then hold */
+            for (k = c->count; k > i; k--) {
+                c->p[k] = c->p[k - 1u];
+                c->time[k] = c->time[k - 1u];
+                c->stretch[k] = c->stretch[k - 1u];
+            }
+            c->count++;
+            c->time[i] = SLIDE_STEPS;
+            c->stretch[i] = 0;
+        }
+    }
+    for (k = 0; k < c->count; k++) {
+        vt_params *p = &c->p[k];
+        unsigned vp = k <= i ? 0 : k == i + 1u ? depth / 2u : depth;
+
+        p->gp = (uint8_t)(k < i ? from : gp);
+        if (p->vp < vp) {
+            p->vp = (uint8_t)vp;
+            p->vr = VB_MOD_VIBRATO_RATE;
+        }
+    }
+}
+
 /* Sing the part's note into pl->cap with the singer's voice. */
 VB_COLD_CODE static void sing(arr_player *pl, int part, unsigned note, vocal_tract *vt)
 {
@@ -446,6 +505,8 @@ VB_COLD_CODE static void sing(arr_player *pl, int part, unsigned note, vocal_tra
                               pl->v[part].say ? pl->v[part].say - 1u : ap->word, note_key(note));
     else
         vb_voice_capture_tsr(pl->singer, &pl->cap, &pl->v[part].p, pl->tsr_pot, note_key(note));
+    if (pl->pat.bars && pl->pat.croon[part])
+        croon(pl, part, written_gp(note));
     if (pl->pat.bars && pl->pat.lift[part]) {
         unsigned i, lift = pl->pat.lift[part];
 
@@ -547,6 +608,7 @@ VB_COLD_CODE static void grid_note(arr_player *pl, int part, unsigned note, unsi
         hold = steps_of(pl, part, ticks);
         rest = 0;
     }
+    pl->v[part].from = pl->v[part].sounding ? pl->v[part].pitch : 0;
     pl->v[part].pitch = written_gp(note);
     mark(pl, part, ticks);
     /* hears(), not v->audible: a recording can begin in this very scan */
@@ -804,11 +866,11 @@ VB_COLD_CODE static void run_grid(arr_player *pl, int part, vocal_tract *vt, int
                 /* sung as a plain score note at that pitch */
                 v->say = pl->pat.bars && part == ARR_SAY_PART ? pl->pat.say[s] : 0;
                 grid_note(pl, part, (unsigned)(step[s] - MONKS_SHIFT) & 0xFCu,
-                          n * ARR_STEP_TICKS, vt);
+                          (unsigned)(step_tick(&pl->pat, s + n) - step_tick(&pl->pat, s)), vt);
                 pl->notes[part]++;
             }
             v->note = (uint8_t)(s + n);
-            v->next += (int32_t)(n * ARR_STEP_TICKS);
+            v->next += step_tick(&pl->pat, s + n) - step_tick(&pl->pat, s);
         } else if (v->note < v->end) {
             unsigned note = monks_part[part][v->note++];
 
@@ -1086,7 +1148,7 @@ VB_COLD_CODE void arr_locate(arr_player *pl, uint32_t tick)
         }
         /* and the first note in it that starts on or after the tick */
         while (!v->done && v->note < v->end && v->next < l) {
-            v->next += v->take ? ARR_STEP_TICKS : (int32_t)note_ticks(&pl->a, monks_part[i][v->note]);
+            v->next += v->take ? step_tick(&pl->pat, v->note + 1u) - step_tick(&pl->pat, v->note) : (int32_t)note_ticks(&pl->a, monks_part[i][v->note]);
             v->note++;
         }
     }

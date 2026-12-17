@@ -128,6 +128,14 @@ typedef struct {
  *
  * `lift` makes a part's words and keystrokes louder than a key sings them,
  * which a level (255 at most) cannot: the amplitude x lift / 16, 0 as it is.
+ *
+ * `swing` makes the off-beat eighths late by so many ticks, 0..ARR_SWING_MAX
+ * (4 is a triplet's feel), the sixteenths between them in proportion.
+ *
+ * `croon` has a part's words held at the note's pitch, instead of falling as
+ * spoken, with vibrato of this depth (vp units) growing once the vowel is
+ * reached; with ARR_SLIDE each note also slides in, from the note before if
+ * it was near and ran into this one, else from a little below.
  */
 #define ARR_BAR_STEPS     16
 #define ARR_SEQ_BARS      4
@@ -135,11 +143,15 @@ typedef struct {
 #define ARR_PATTERN_BARS  8
 #define ARR_PATTERN_STEPS (ARR_PATTERN_BARS * ARR_BAR_STEPS)
 #define ARR_SAY_PART      3
+#define ARR_SWING_MAX     8
+#define ARR_SLIDE         0x80
 typedef struct {
     uint8_t bars;                             /* 1..ARR_PATTERN_BARS; 0: no pattern */
     uint8_t step[ARR_PARTS][ARR_PATTERN_STEPS];
     uint8_t say[ARR_PATTERN_STEPS];
     uint8_t lift[ARR_PARTS];
+    uint8_t croon[ARR_PARTS];
+    uint8_t swing;
 } arr_pattern;
 
 /* A note a part has reached, for a display: when, how long it sounds (0 if
@@ -166,6 +178,7 @@ typedef struct {
     uint8_t   audible;     /* not muted or soloed away, as last seen */
     uint8_t   lent;        /* its tract is lent to a key: it sings nothing */
     uint8_t   say;         /* the word the note being started says + 1; 0 the part's */
+    uint8_t   from;        /* the pitch of the note it runs on from; 0 none */
     uint8_t   take;        /* this phrase plays its take: note and end are steps */
     uint8_t   cue_seen;    /* the cue it has played (pl->cue_count) */
     uint8_t   cue_noted;   /* the cue its bar was worked out for */
@@ -360,7 +373,7 @@ bool arr_pattern_empty(const arr_pattern *pat);
 unsigned arr_pattern_write(arr_pattern *pat, unsigned track, unsigned at, unsigned gp, unsigned length);
 
 /* How far into its loop the pattern playing is, in ticks (ARR_STEP_TICKS a
- * step), or -1 if none plays. */
+ * step, the swing taken out), or -1 if none plays. */
 int32_t arr_pattern_tick(const arr_player *pl);
 
 /* Play `phrase` (0..ARR_PHRASES-1) once from the next bar (ARR_BAR_TICKS,

@@ -133,8 +133,8 @@ static const char *const help[LABELS][2] = {
     [L_PAN]    = {"PAN", "WHERE THE PART SITS, FROM -50 AT THE LEFT TO +50 AT THE RIGHT."},
     [L_PLAYS]  = {"PLAYS", "ON, MUTE OR SOLO. ONCE ANY PART IS SOLOED ONLY THE SOLOED PARTS SING. "
                   "SEQ HELD WITH F3 TO G#3 MUTES PARTS AS IT PLAYS."},
-    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, LOOPS YOU WRITE FROM THE KEYS (REC); REGGAE, A "
-                  "WRITTEN SONG TO BEND; ARR 1 TO 6, ARRANGEMENTS OF THE HYMN; SEVEN AND HYMN AS CHIP GRACEY'S PROPELLER SANG THEM. "
+    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, LOOPS YOU WRITE FROM THE KEYS (REC); REGGAE "
+                  "AND LOUNGE, SONGS TO BEND; ARR 1 TO 6, ARRANGEMENTS OF THE HYMN; SEVEN AND HYMN AS CHIP GRACEY'S PROPELLER SANG THEM. "
                   "SEQ (BUTTON) OPENS ITS PAGES."},
     [L_CHAIN]  = {"CHAIN SLOT", "WHICH STEP OF THE ARRANGEMENT'S CHAIN PHRASE EDITS, OF UP TO SIXTEEN. "
                   "ONE PAST THE END ADDS A STEP."},
@@ -158,14 +158,13 @@ static const char *const help[LABELS][2] = {
     [L_SEQ_POSITION] = {"POSITION", "WITH REC ON: WHERE IN THE LOOP THE NEXT KEY WRITES, "
                   "BAR:BEAT.SIXTEENTH."},
     [L_KEY]    = {"KEY", "THE KEY OF THE WHOLE SONG, YOUR OWN LEAD TOO."},
-    [L_CHORDS] = {"CHORDS", "SIX CHORD PROGRESSIONS, EACH WITH ITS OWN TUNE. ROOTS, DUB AND LIONS ARE "
-                  "MINOR; SUNNY, LOVERS AND COAST MAJOR."},
-    [L_GROOVE] = {"GROOVE", "FROM SPARSE TO BUSY: THE BASS LINE, AND WHERE THE BACKING VOICES CHOP."},
+    [L_CHORDS] = {"CHORDS", "SIX CHORD PROGRESSIONS, EACH WITH ITS OWN TUNE."},
+    [L_GROOVE] = {"GROOVE", "FROM SPARSE TO BUSY: THE BASS LINE, WHERE THE BACKING VOICES SING AND, IN "
+                  "LOUNGE, HOW HARD IT SWINGS."},
     [L_LEAD]   = {"LEAD VOICE", "WHAT THE LEAD SINGS: OFF, TO PLAY IT YOURSELF; LYRIC 1 TO 3, A WORD A "
                   "NOTE; OR ONE SOUND ON EVERY NOTE. ON THESE PAGES THE KEYS SING IT. REC WRITES A "
                   "LEAD OF YOUR OWN."},
-    [L_BACKING] = {"BACKING VOICES", "WHAT THE TWO BACKING VOICES CHOP ON THE OFF-BEATS, AND HOLD FOR "
-                  "THEIR ANSWER IN BARS 4 AND 8."},
+    [L_BACKING] = {"BACKING VOICES", "WHAT THE TWO BACKING VOICES SING: THE CHORD, LEFT AND RIGHT."},
     [L_BALANCE] = {"BALANCE", "THE LEAD AGAINST THE BACKING VOICES: LEFT FOR MORE BACKING, RIGHT FOR "
                   "MORE LEAD. THE BASS STAYS."},
     [L_T_ECHO] = {"ECHO", "THE SONG'S ECHO, 0 TO 7. AT 73 BPM EACH REPEAT IS A SIXTEENTH NOTE."}
@@ -283,8 +282,13 @@ static const struct {
 static const char sync_names[3][5] = {"AUTO", "INT", "EXT"};
 static const char plays_names[3][5] = {"ON", "MUTE", "SOLO"};
 static const char key_names[12][3] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const char chords_names[TPL_CHORDS][7] = {"ROOTS", "DUB", "LIONS", "SUNNY", "LOVERS", "COAST"};
-static const char groove_names[TPL_GROOVES][9] = {"ONE DROP", "SKANK", "ROCKERS", "STEPPERS", "BUBBLE"};
+static const char template_names[TPL_KINDS][7] = {"REGGAE", "LOUNGE"};
+static const char chords_names[TPL_KINDS][TPL_CHORDS][8] = {
+    {"ROOTS", "DUB", "LIONS", "SUNNY", "LOVERS", "COAST"},
+    {"MOON", "VELVET", "SMOKE", "NEON", "MARTINI", "RAIN"}};
+static const char groove_names[TPL_KINDS][TPL_GROOVES][9] = {
+    {"ONE DROP", "SKANK", "ROCKERS", "STEPPERS", "BUBBLE"},
+    {"STRAIGHT", "EASY", "SWING", "SHUFFLE", "HARD"}};
 
 /* Phonemes by name (docs/phonemes.md), five characters each. Below 3 is
  * silence. Without the extras 20..33 and 36 are all the same noise, so only
@@ -793,6 +797,8 @@ UI_CODE static void arranger_scale(unsigned control, fm1_vb_scale *s)
 UI_CODE static void arranger_text(unsigned control, int v, char *out)
 {
     const arrangement *a = fm1_verbalizer_edit();
+    const song_template *t = fm1_verbalizer_template();
+    unsigned kind = t ? t->kind : 0;
 
     switch (control) {
     case A_PART:
@@ -826,7 +832,7 @@ UI_CODE static void arranger_text(unsigned control, int v, char *out)
         if (v >= FM1_SONG_SEVEN) {
             copy(out, v == FM1_SONG_SEVEN ? "SEVEN" : "HYMN", 5);
         } else if (v >= FM1_SONG_TEMPLATE && v < FM1_SONG_ARRANGEMENT) {
-            copy(out, "REGGAE", 6);
+            copy(out, template_names[v - FM1_SONG_TEMPLATE], 6);
         } else {
             copy(out, v < FM1_SONG_ARRANGEMENT ? "SEQ " : "ARR ", 4);
             decimal_text(out + 4, v - (v < FM1_SONG_ARRANGEMENT ? FM1_SONG_SEQUENCE : FM1_SONG_ARRANGEMENT) + 1, 0);
@@ -834,8 +840,8 @@ UI_CODE static void arranger_text(unsigned control, int v, char *out)
         return;
     case A_NOTE:      copy(out, note_names[clampi(v, 0, 4)], 4); return;
     case A_KEY:       copy(out, key_names[clampi(v, 0, 11)], 2); return;
-    case A_CHORDS:    copy(out, chords_names[clampi(v, 0, TPL_CHORDS - 1)], 7); return;
-    case A_GROOVE:    copy(out, groove_names[clampi(v, 0, TPL_GROOVES - 1)], 9); return;
+    case A_CHORDS:    copy(out, chords_names[kind][clampi(v, 0, TPL_CHORDS - 1)], 7); return;
+    case A_GROOVE:    copy(out, groove_names[kind][clampi(v, 0, TPL_GROOVES - 1)], 9); return;
     case A_LEAD:
         if (v >= TPL_LEAD_SUNG) {
             sings_text(v - TPL_LEAD_SUNG, out);

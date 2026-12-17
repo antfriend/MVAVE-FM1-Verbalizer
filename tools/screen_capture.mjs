@@ -7,7 +7,7 @@
 // screen is one of: title (the default), words, trigger, parts, rec,
 // sequence (two tracks written, REC on), playing (the same, looping),
 // template and voices (REGGAE's two pages, playing), lead (REC on, writing
-// one's own).
+// one's own), lounge (LOUNGE, playing).
 // The default scale is 4 (960 x 960) and the default simulator is
 // ../fm1_open_only/build/web/simulator.wasm, as for tests/web_only_smoke.mjs.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { deflateSync } from 'node:zlib';
 const here = dirname(fileURLToPath(import.meta.url));
 const [out, screen = 'title', scaleText = '4', wasm] = process.argv.slice(2);
 if (!out) {
-  console.error('usage: node tools/screen_capture.mjs <out.png> [title|words|trigger|parts|rec|sequence|playing|template|voices|lead] [scale] [simulator.wasm]');
+  console.error('usage: node tools/screen_capture.mjs <out.png> [title|words|trigger|parts|rec|sequence|playing|template|voices|lead|lounge] [scale] [simulator.wasm]');
   process.exit(2);
 }
 const scale = Number(scaleText);
@@ -34,7 +34,7 @@ const turn = (encoder, detents) => { for (let i = 0; i < Math.abs(detents); i++)
 const SCL = 3, HOME = 8, SEQ = 11, REC = 13, PRESETS = 6;
 
 run(0.5);
-if (!['title', 'template', 'voices', 'lead'].includes(screen)) turn(PRESETS, 20);   // from REGGAE to HYMN
+if (!['title', 'template', 'voices', 'lead', 'lounge'].includes(screen)) turn(PRESETS, 20);   // from REGGAE to HYMN
 switch (screen) {
   case 'title': press(SCL); break;
   case 'words': press(HOME); break;
@@ -53,6 +53,7 @@ switch (screen) {
     break;
   }
   case 'template': press(SEQ); press(12); run(6); break;
+  case 'lounge': press(SEQ); turn(PRESETS, 1); press(12); run(6); break;
   case 'voices': press(SEQ); press(SEQ); press(12); run(10); break;
   case 'lead': {
     const key = (k) => { c.sim_control(1, k, 1); run(0.1); c.sim_control(1, k, 0); run(0.1); };

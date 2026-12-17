@@ -118,13 +118,13 @@ Two encoders do the same thing everywhere: **PRESETS picks the song** PLAY plays
 | Space | echo | stereo | crackle | |
 | Clock | tempo | sync | MIDI clock in (shown) | stagger |
 | Sequence (SEQ 1–4 only) | track | bars | note length | tempo (position with REC on) |
-| Template (REGGAE only) | key | chords | groove | tempo |
-| Voices (REGGAE only) | lead words | backing words | lead/backing balance | echo |
+| Template (REGGAE, LOUNGE) | key | chords | groove | tempo |
+| Voices (REGGAE, LOUNGE) | lead words | backing words | lead/backing balance | echo |
 | Parts | part | sings | transpose | position (REC on) |
 | Mix | part | level | pan | plays |
 | Song | chain slot | phrase | fermata hold | fermata rest |
 
-**REGGAE is a song already written, to bend** (after 1.4.0, not yet in a release), and what PLAY plays on a fresh FM-1: a slow bass voice, two voices chopping on the off-beats, and a lead that calls while they answer, with deep echo. Eight settings on two pages (SEQ) change its key, chords and tune, groove, tempo, words, balance and echo while it plays; the keys sing the lead over it, REC records a lead of your own, and SEQ held with REC puts it back as written.
+**REGGAE is a song already written, to bend** (after 1.4.0, not yet in a release), and what PLAY plays on a fresh FM-1: a slow bass voice, two voices chopping on the off-beats, and a lead that calls while they answer, with deep echo. Eight settings on two pages (SEQ) change its key, chords and tune, groove, tempo, words, balance and echo while it plays; the keys sing the lead over it, REC records a lead of your own, and SEQ held with REC puts it back as written. **LOUNGE**, the song after it, works the same way: a swung tune in seventh chords with a walking bass, a soft choir and a crooning lead that slides into its notes.
 
 **SEQ 1–4, the first songs on PRESETS, are loops you write yourself** (after 1.4.0, not yet in a release): press REC, then keys, and each key writes a note and moves on; a tap on SEQ is a rest; REC again goes to the next of the four tracks, and PLAY loops them. With REC on while the loop plays, the keys are recorded in time. Each track sings a word, the hymn's vowel or a keystroke, chosen with ALGORITHM. See [firmware/README.md](firmware/README.md).
 

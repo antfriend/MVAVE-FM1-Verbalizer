@@ -6,12 +6,18 @@
  *
  *   part 0  the bass, a low voice
  *   part 1  a backing voice, left:  the chord's third
- *   part 2  a backing voice, right: its fifth
+ *   part 2  a backing voice, right: its fifth, or seventh if it has one
  *   part 3  the lead
  *
  * REGGAE: slow, the backing voices chopping on the off-beats. The lead calls
  * for three bars; in the fourth it rests and the backing voices answer with
- * a long chord. The tunes are this project's own.
+ * a long chord.
+ *
+ * LOUNGE: swung, the bass walking through seventh chords, the backing voices
+ * a soft choir on the third and the seventh, and a crooning lead that slides
+ * into its notes. Its groove is first of all how hard it swings.
+ *
+ * The tunes are this project's own.
  *
  * Nothing here runs in the audio interrupt. Integer arithmetic only.
  */
@@ -24,7 +30,7 @@
 extern "C" {
 #endif
 
-typedef enum { TPL_REGGAE, TPL_KINDS } tpl_kind;
+typedef enum { TPL_REGGAE, TPL_LOUNGE, TPL_KINDS } tpl_kind;
 
 #define TPL_BARS     ARR_PATTERN_BARS
 #define TPL_STEPS    ARR_PATTERN_STEPS

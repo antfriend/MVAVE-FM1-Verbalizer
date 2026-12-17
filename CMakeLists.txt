@@ -64,6 +64,8 @@ add_test(NAME score_seven COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/seven.txt ${CMAKE_CURRENT_BINARY_DIR}/seven.wav)
 add_test(NAME score_reggae COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/reggae.txt ${CMAKE_CURRENT_BINARY_DIR}/reggae.wav)
+add_test(NAME score_lounge COMMAND verbalize
+  ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/lounge.txt ${CMAKE_CURRENT_BINARY_DIR}/lounge.wav)
 add_test(NAME score_demo_44k1 COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/demo.txt ${CMAKE_CURRENT_BINARY_DIR}/demo_44k1.wav 44100)
 add_test(NAME score_bad_command COMMAND verbalize

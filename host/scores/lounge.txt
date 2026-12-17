@@ -1,0 +1,29 @@
+# The LOUNGE song template, twice as written (eight bars at 88 BPM is
+# 21.8 s), then its other chords, tunes, grooves and lyrics. Render with:
+#   verbalize host/scores/lounge.txt lounge.wav 44100
+
+wait 300
+template lounge
+arrange
+wait 43600
+
+template chords 1
+template groove 1
+wait 21818
+template chords 2
+template groove 2
+template lead 2
+wait 21818
+template chords 3
+template groove 3
+template lead 3
+wait 21818
+template chords 4
+template groove 0
+template lead 1
+wait 21818
+template chords 5
+template groove 4
+wait 21818
+arrange off
+wait 3000
