@@ -1,6 +1,6 @@
 # A TTDB and learning in the Verbalizer: feasibility and applicability
 
-Could the Verbalizer use a TTDB (the Toot Toot Database), and could it learn? This note weighs the Toot Toot Engineering RFCs, copied into [RFCs/](../RFCs/README.md), against what the FM-1 allows. It was written on 2026-12-17 from the 1.4.0 firmware plus the unreleased work since (REGGAE and LOUNGE). Since then option 2's first stage has been built (see its progress note); nothing else here is. The decisions at the end are Dan's.
+Could the Verbalizer use a TTDB (the Toot Toot Database), and could it learn? This note weighs the Toot Toot Engineering RFCs, copied into [RFCs/](../RFCs/README.md), against what the FM-1 allows. It was written on 2026-12-17 from the 1.4.0 firmware plus the unreleased work since (REGGAE and LOUNGE). Since then option 2's first stage and option 3's fitting tool have been built (see their progress notes); nothing else here is. The decisions at the end are Dan's.
 
 "Learning" means two different things here, and they come out differently:
 
@@ -13,7 +13,7 @@ Could the Verbalizer use a TTDB (the Toot Toot Database), and could it learn? Th
 |---|---|---|---|---|---|
 | 1 | A TTDB read on the FM-1 (the A32 design) | Low | Low | Parsing and record ids alone are 2.5 KB (measured) of the 3.4 KB free | No |
 | 2 | A TTDB as the source of the phoneme and word tables, turned into C by `tools/` | High | Medium | None | Yes: stage 1 built, 2026-12-17 |
-| 3 | Phoneme frames learned from recordings on a computer | Medium | High | None, unless the tables change | **Yes: the best place to start** |
+| 3 | Phoneme frames learned from recordings on a computer | Medium | High | None, unless the tables change | **Yes: the tool is built, stage 1 passed, 2026-12-17** |
 | 4 | A melodic trace the instrument learns from the player (a FIELD lane) | Medium | Medium | About 1–1.5 KB of code (estimate); at most 0.6 KB in the save | Only after a test on the desktop |
 | 5 | The Dream Cycle as written | Low | Low | | No; two of its rules go into 4 |
 | 6 | Precision weighting of MIDI clock, per input | Medium | Low | Under 0.3 KB (estimate) | Measure first |
@@ -106,7 +106,7 @@ It serves three things already on the plan:
 
 Rendering is cheap: 165 renders, some of 60 candidates each, took 25 seconds. The search can afford far more than the probe used. It is feasible, but it is a real piece of work. The fitting needs a better measure of closeness, and a real voice is harder than the round trip: a different voice source, pitch, noise and vocal-tract length. The ear stays the judge.
 
-The probe's scripts are scratch work and are not in the repository. A tool would be written properly in `tools/`.
+The probe's scripts are scratch work and are not in the repository. The tool is now [tools/phoneme_fit.py](../tools/phoneme_fit.py) (progress note below).
 
 **Before building it, decide what would count as failure**, as the TTDB RFCs do:
 
@@ -114,6 +114,33 @@ The probe's scripts are scratch work and are not in the repository. A tool would
 - **Stage 2:** in blind pairs, Dan prefers a fitted word to the current one in at least 10 of 12 (by chance, about 2% of the time). That is a PASS. 6 or fewer is FALSIFIED. Anything between is INCONCLUSIVE.
 
 A fitted frame changes how that phoneme sounds, so each change is Dan's decision. Chip's own phonemes keep their values unless he says otherwise ("keep the character").
+
+**Progress (2026-12-17): the tool is built, and stage 1 passes.**
+
+[tools/phoneme_fit.py](../tools/phoneme_fit.py) fits f1–f4 to a sung vowel in a WAV file at any sample rate:
+
+1. It reads the pitch and renders reference vowels at that pitch, which measures the tract's glottal source harmonic by harmonic.
+2. It searches a model of the tract's filter. Each formant is a complex one-pole resonator with a pole radius of 0.9842, about 101 Hz wide, so the model can try every pair of formants. Down to 60 dB below the strongest harmonic, the model agrees with the real tract within 0.1 dB.
+3. It refines the best vowel through the real, bit-exact tract (`vt_script`).
+
+It compares the level of each harmonic, not a smoothed spectrum. The probe's smoothing blurred F1 and F2 together in the back vowels, which is why /o/ and /u/ failed there.
+
+Stage 1, with its details fixed before the run (in the tool's help): phonemes 3–19 at A2 and A3, 136 formants, fitted from the sound alone.
+
+| Run | Result |
+|---|---|
+| First, every vowel at `ga` 30 as then written | 133 of 136 within 2 units: **PASS**. The three misses are R at A3, which wrapped round. The instrument never plays these keys so loud: `ga_wrapper` lowers `ga` by half the key. |
+| Second, a change to the pitch reader not tested on its own | 121 of 136. It read 19 of the 51 pitches an octave low, 15 of them at A4, and was replaced. |
+| Final: the instrument's `ga` for each key, and a pitch reader that works between samples | 136 of 136. A4, not judged, 68 of 68. |
+| Held out: 40 random vowels (seed 1), run once with the final tool | 316 of 320 at A2 and A3, 155 of 160 at A4. All misses are one vowel, F2–F4 within 28 units of each other, which wrapped round even at the instrument's `ga`. The tool flags such a target. |
+
+A recording of the whole instrument: the probe's six Formants-mode vowels, rendered by `verbalize` at 44.1 kHz through the resampler and the spatializer, all come back exactly, /o/ and /u/ included. With the voice knob at its top (`ga` 79, as the probe set it), the four with close formants saturate inside the tract and fit badly. The tool reports a 6.5 dB RMS mismatch for them, against 0.0 for a clean vowel.
+
+Not yet:
+
+- **A real voice.** Its glottal source is not the tract's, so the fit will need an allowance for spectral tilt.
+- **Stage 2.** It needs recordings, which are Dan's decision (below).
+- **Other sounds.** The tool fits steady vowels only: no nasals, frication or glides.
 
 ### 4. A melodic trace learned from the player
 
@@ -190,7 +217,7 @@ Option 4 fits only at the cost of most of the free space. Ways to make room, eac
 
 ## Recommendation
 
-1. **Start with option 3, with option 2 as its record-keeping.** First generate today's tables from a TTDB source, byte for byte (no change in sound; done 2026-12-17). Then build the fitting tool against stage 1, and bring Dan fitted words to hear against stage 2.
+1. **Start with option 3, with option 2 as its record-keeping.** First generate today's tables from a TTDB source, byte for byte (no change in sound; done 2026-12-17). Then build the fitting tool against stage 1 (done 2026-12-17: PASS), and bring Dan fitted words to hear against stage 2.
 2. **Try option 4 only on the desktop**, and only if its test passes. Then decide how to make room for it.
 3. **Do not port the TTDB reader to the FM-1**, and do not build the Dream Cycle or the ignition filter here.
 4. **Options 6, 7 and 8 can wait.** 6 needs a measurement first. 7 and 8 belong to robot_team and the grimoire.

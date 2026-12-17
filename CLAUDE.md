@@ -63,7 +63,7 @@ engine/          Portable C99 DSP: vocal tract, voice/phoneme logic, mixing, res
   sp_log_table.c     Propeller ROM log table for the spatializer (generated)
 host/            Desktop tools: verbalize (score -> WAV), vt_script (tract script -> WAV)
 tests/           test_engine.c, golden tract scripts and hashes, browser smoke test
-tools/           Table generators (phonemes.py: the TTDB to voice_tables.h), pasm_ref.py (emulates the original PASM), fm1_stats.ps1
+tools/           Table generators (phonemes.py: the TTDB to voice_tables.h), phoneme_fit.py (fits vowels to recordings through the tract), pasm_ref.py (emulates the original PASM), fm1_stats.ps1
 firmware/        Glue, page UI, patch and installer for fm1_open. Only place with platform code.
 docs/            Controls, phonemes, MIDI map, porting notes, FM-1 platform notes
 RFCs/            Toot Toot Engineering RFCs on the TTDB and learning, copied unchanged
@@ -181,6 +181,7 @@ Tests:
 - **Bit-exact tract and spatializer** (exist): C output matches the original PASM, run in the emulator `tools/pasm_ref.py`, for the scripts in `tests/golden` (`*.vts` for the tract, `sp_*.vss` for the spatializer). No captures from real Propeller hardware yet.
 - **Voice sequencing** (exists): `test_engine.c` checks trigger/sustain/release behaviour, the modes and voice allocation for scripted key events.
 - **Phoneme TTDB** (exists): `tools/phonemes.py --check` checks `engine/phonemes.ttdb.md` against the TTDB RFCs, `voice.h` and the byte ranges, and that `voice_tables.h` is the header made from it.
+- **Vowel fitting** (exists, run by hand): `python tools/phoneme_fit.py --stage1` renders the TTDB's vowels through the tract and fits them from the sound alone; every judged formant comes back within 2 units (`docs/ttdb-and-learning.md`, option 3). It needs numpy and `vt_script` (from CMake, or `out/vt_script.wasm` built with the WASI SDK; the command is in its help).
 - **No-float check** (to do): a grep or `nm` check that `engine/` per-sample paths don't pull in float symbols.
 - **CPU budget** (on device, run manually by Dan): four voices plus the articulatory layer must fit in the 128-frame block with headroom, judged by the overrun count. Results so far are in `firmware/README.md` ("What has been checked").
 
