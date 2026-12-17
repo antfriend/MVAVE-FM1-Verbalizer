@@ -64,6 +64,8 @@ tests/           test_engine.c, golden tract scripts and hashes, browser smoke t
 tools/           Table generators, pasm_ref.py (emulates the original PASM), fm1_stats.ps1
 firmware/        Glue, page UI, patch and installer for fm1_open. Only place with platform code.
 docs/            Controls, phonemes, MIDI map, porting notes, FM-1 platform notes
+RFCs/            Toot Toot Engineering RFCs on the TTDB and learning, copied unchanged
+                 (source and commit in RFCs/README.md; docs/ttdb-and-learning.md weighs them)
 ```
 
 There is no `reference/` folder yet; the original Spin sources are in the upstream repo.
@@ -192,6 +194,7 @@ Tests:
 - `VocalTract.spin` and `StereoSpatializer.spin`: Parallax/Chip Gracey, MIT terms in the file headers. The notices are kept in `engine/vocal_tract.c` and `engine/spatializer.c`.
 - Verbalizer code: Dan's. The upstream repo has no top-level LICENSE yet.
 - fm1_open is GPL-3.0 with an SDK linking exception, so the built firmware is GPL-3.0, and so are `firmware/fm1_open_only.patch` and `firmware/only/app/screen.c`, which modify M-VAVE's files. The rest of `firmware/` stays MIT. A distributed build must point at its source (the `-SourceUrl` of the install page).
+- `RFCs/`: copies of Dan's Toot Toot Engineering RFCs, unchanged; their own repository's MIT licence is `RFCs/LICENSE`, and files whose footer says CC0 are CC0.
 - CHIMERA is MIT. We borrow ideas, not code. If any of its code is ever copied in, carry its copyright notice.
 
 ## Final steps (release)
