@@ -1,3 +1,85 @@
+diff --git a/app/audio_output.c b/app/audio_output.c
+index 262c6ad..155bfe9 100644
+--- a/app/audio_output.c
++++ b/app/audio_output.c
+@@ -4,10 +4,29 @@
+ #include "fm1_audio_io.h"
+ 
+ static unsigned output_gain;
++/* Verbalizer build: the balance's two gains, 256 = unity, and where they are
++ * heading. Each block moves them a little, so a turn does not click. */
++static volatile uint16_t synth_target = 256, bluetooth_target = 256;
++static unsigned synth_gain = 256, bluetooth_gain = 256;
+ static int32_t usb_pcm[FM1_BLOCK_WORDS] __attribute__((aligned(32)));
+ static int16_t bluetooth_pcm[FM1_BLOCK_WORDS] __attribute__((aligned(32)));
+ 
+ void fm1_output_reset(void) { output_gain = 0; }
++void fm1_output_balance(int balance)
++{
++    if (balance > FM1_BALANCE_MAX) balance = FM1_BALANCE_MAX;
++    if (balance < -FM1_BALANCE_MAX) balance = -FM1_BALANCE_MAX;
++    unsigned left = (unsigned)(FM1_BALANCE_MAX - (balance < 0 ? -balance : balance));
++    /* Squared: about 2 dB for the first step, 12 dB half-way, then silence. */
++    uint16_t down = (uint16_t)(256U * left * left / (FM1_BALANCE_MAX * FM1_BALANCE_MAX));
++    synth_target = balance > 0 ? down : 256U;
++    bluetooth_target = balance < 0 ? down : 256U;
++}
++static inline __attribute__((always_inline)) unsigned approach(unsigned gain, unsigned target)
++{
++    int delta = (int)target - (int)gain;
++    return (unsigned)((int)gain + (delta > 8 ? 8 : delta < -8 ? -8 : delta));
++}
+ static inline __attribute__((always_inline)) int32_t limit(int64_t value)
+ {
+     /* Bias signed 24-bit PCM into [0, 2^24). Unsigned arithmetic also
+@@ -24,6 +43,11 @@ FM1_AUDIO_CODE void fm1_output_mix(int32_t *output)
+     int delta = (int)target - (int)output_gain;
+     output_gain = (unsigned)((int)output_gain + (delta > 8 ? 8 : delta < -8 ? -8 : delta));
+ 
++    synth_gain = approach(synth_gain, synth_target);
++    bluetooth_gain = approach(bluetooth_gain, bluetooth_target);
++    /* At most 127 * 256; with the balance in the middle, exactly MASTER. */
++    unsigned synth = output_gain * synth_gain, bluetooth = output_gain * bluetooth_gain;
++
+     uint16_t usb_gain[2] = {0, 0};
+     int usb_frames = fm1_usb_audio_read(usb_pcm, FM1_BLOCK_FRAMES, usb_gain);
+     unsigned left = ((unsigned)usb_gain[0] * output_gain) >> 7;
+@@ -31,16 +55,17 @@ FM1_AUDIO_CODE void fm1_output_mix(int32_t *output)
+     /* Accumulate USB before clipping, then add Bluetooth.
+      * Discard the block if the USB stream resets. */
+     for (unsigned i = 0; i < FM1_BLOCK_WORDS; ++i) {
+-        int64_t value = ((int64_t)output[i] * output_gain) >> 7;
++        int64_t value = ((int64_t)output[i] * synth) >> 15;
+         if (usb_frames == FM1_BLOCK_FRAMES)
+             value += ((int64_t)usb_pcm[i] * ((i & 1U) ? right : left)) >> 7;
+         output[i] = usb_frames == -2 ? 0 : limit(value);
+     }
+     if (fm1_bluetooth_audio_read(bluetooth_pcm, FM1_BLOCK_FRAMES) == FM1_BLOCK_FRAMES) {
+         /* output is already clipped to 24 bits. Adding signed 16-bit PCM
+-         * times at most 254 fits in 25 bits, so this stage needs no int64. */
++         * times at most 127 * 256 fits in 31 bits, and shifted down by 7 in
++         * 24, so this stage needs no int64. */
+         for (unsigned i = 0; i < FM1_BLOCK_WORDS; ++i) {
+-            int32_t value = output[i] + (int32_t)bluetooth_pcm[i] * (int32_t)(output_gain * 2U);
++            int32_t value = output[i] + (((int32_t)bluetooth_pcm[i] * (int32_t)bluetooth) >> 7);
+             output[i] = value > 8388607 ? 8388607 : value < -8388608 ? -8388608 : value;
+         }
+     }
+diff --git a/app/audio_output.h b/app/audio_output.h
+index 1104836..f77183e 100644
+--- a/app/audio_output.h
++++ b/app/audio_output.h
+@@ -7,4 +7,10 @@ void fm1_output_reset(void);
+ /* Finish one synthesized block: master gain, USB, Bluetooth, USB recording.
+  * Audio ISR only; output holds FM1_BLOCK_WORDS Q23 samples. */
+ FM1_AUDIO_CODE void fm1_output_mix(int32_t *output);
++/* Verbalizer build: Bluetooth audio against the Verbalizer, -FM1_BALANCE_MAX
++ * (the Verbalizer alone) to +FM1_BALANCE_MAX (Bluetooth alone). At 0 both are
++ * at full level; either way only the other one is turned down, so nothing
++ * gets louder than MASTER allows. USB audio is not affected. Control task. */
++enum { FM1_BALANCE_MAX = 10 };
++void fm1_output_balance(int balance);
+ #endif
 diff --git a/app/board/audio.c b/app/board/audio.c
 index 26327aa..45ba4da 100644
 --- a/app/board/audio.c

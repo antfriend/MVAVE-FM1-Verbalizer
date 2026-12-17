@@ -33,12 +33,16 @@
  */
 #include "instrument.h"
 #include "fm1_engine_control.h"
+#include "audio_output.h"
 #include "verbalizer/fm1_verbalizer.h"
 #include "verbalizer/fm1_verbalizer_ui.h"
 #include <string.h>
 #include "midi_system.h"
 /* project.c: the Bluetooth settings take their sector too (see SAVE). */
 void groove_settings_replace(void);
+/* project.c: Bluetooth audio against the Verbalizer, -10..10, 0 the middle. */
+int groove_settings_balance_value(void);
+void groove_settings_balance(int balance);
 /* The screen's colours, a green phosphor screen: black, three greens and a
  * near-white highlight. The first seven have the stock names; the other eight
  * are the knob colours. */
@@ -78,6 +82,7 @@ static uint32_t paint_priority;
 static struct fm1_ble_status frame_ble;
 static struct fm1_bluetooth_status frame_radio;
 static unsigned frame_radio_flags, frame_radio_role;
+static int frame_balance;
 static void paint_mark(unsigned x, unsigned y, unsigned w, unsigned h)
 {
     for (unsigned b = y / PAINT_ROWS; b <= (y + h - 1) / PAINT_ROWS; ++b) {
@@ -507,18 +512,26 @@ static __attribute__((noinline)) void draw_ble(const struct fm1_ble_status *stat
     }
     radio_line(0, 39, state, on ? GREEN : DIM);
     if (!ble_view) {
-        static const char *const labels[] = {"K1 BLUETOOTH", "K2 BT AUDIO", "K3 BLE ROLE"};
-        unsigned values[] = {on, (frame_radio_flags & GROOVE_RADIO_AUDIO) != 0, midi};
+        static const char *const labels[] = {"K1 BLUETOOTH", "K2 BT AUDIO", "K3 BLE ROLE", "K4 BALANCE"};
+        /* the louder of the two and by how many steps: Bluetooth or the
+         * Verbalizer */
+        char balance[8] = "EVEN";
+        int lean = frame_balance < 0 ? -frame_balance : frame_balance;
+        if (lean) memcpy(balance, frame_balance < 0 ? "VB +" : "BT +", 5);
+        if (lean == FM1_BALANCE_MAX) memcpy(balance + 3, "ONLY", 5);
+        else if (lean) decimal(balance + 4, lean, 1);
+        unsigned values[] = {on, (frame_radio_flags & GROOVE_RADIO_AUDIO) != 0, midi,
+                             (unsigned)(frame_balance + FM1_BALANCE_MAX)};
         const char *const names[] = {on ? "ON" : "OFF", values[1] ? "ON" : "OFF",
-            midi == 2 ? "HOST" : midi == 1 ? "DEVICE" : "OFF"};
-        for (unsigned i = 0; i < 3; ++i) {
+            midi == 2 ? "HOST" : midi == 1 ? "DEVICE" : "OFF", balance};
+        for (unsigned i = 0; i < 4; ++i) {
             uint32_t sig = values[i] | (on << 8);
             if (cache->row_cache[i] == sig) continue;
             cache->row_cache[i] = sig;
             unsigned y = 61 + i * 30;
             paint_fill(8, y, 224, 20, BACK);
             text(8, y + 4, labels[i], 1, TEXT, BACK);
-            text(146, y, names[i], 2, i && i < 3 && !on ? DIM : ACCENT, BACK);
+            text(146, y, names[i], 2, i && !on ? DIM : ACCENT, BACK);
         }
         const char *audio = !on || !values[1] ? "AUDIO OFF" : frame_radio.audio_playing ? "AUDIO PLAYING"
             : frame_radio.audio_connected ? "AUDIO CONNECTED" : "AUDIO WAITING FOR CONNECTION";
@@ -1269,6 +1282,7 @@ static void draw(const struct fm1_ble_status *ble)
         fm1_bluetooth_get_status(&frame_radio);
         frame_radio_flags = groove_settings_radio_flags();
         frame_radio_role = groove_settings_role_value();
+        frame_balance = groove_settings_balance_value();
         memset(frame_devices, 0, sizeof frame_devices);
         for (unsigned i = 0; i < ble->count && i < FM1_BLE_MAX_DEVICES; ++i)
             fm1_ble_get_device(i, &frame_devices[i]);
@@ -1385,6 +1399,9 @@ static void ble_controls(const struct fm1_controls *controls, uint32_t pressed, 
         }
         if (controls->encoders[4])
             role = (unsigned)clamp((int)role + controls->encoders[4], FM1_BLE_PERIPHERAL, FM1_BLE_CENTRAL);
+        if (controls->encoders[5])
+            groove_settings_balance(clamp(groove_settings_balance_value() + controls->encoders[5],
+                                          -FM1_BALANCE_MAX, FM1_BALANCE_MAX));
         if (flags != groove_settings_radio_flags() || role != groove_settings_role_value())
             ble_result = groove_settings_radio(flags, role);
         if (pressed & BUTTON(SAVE)) {

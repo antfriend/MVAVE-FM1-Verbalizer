@@ -4,7 +4,7 @@
  *
  * M-VAVE's library still calls the application's project, sample-bank and
  * DX7-library entry points, so they exist here and do nothing. The one thing
- * kept is the Bluetooth settings (on/off, audio, MIDI role), in a sector of
+ * kept is the Bluetooth settings (on/off, audio, MIDI role, balance), in a sector of
  * their own; the Verbalizer's knobs are stored by fm1_verbalizer.c.
  *
  * No stock data is touched: projects, the sample bank and the DX7 banks stay
@@ -15,6 +15,7 @@
 #include "instrument.h"
 #include "fm_patch.h"
 #include "fm1_device.h"
+#include "audio_output.h"
 #include <string.h>
 
 #define SETTINGS_MAGIC 0x31534256U /* "VBS1" */
@@ -24,10 +25,11 @@ struct stored {
     uint32_t magic;
     /* `scheme` held the screen's colour scheme, which FX used to swap. It
      * stays in the record so that records written then still check. */
-    uint8_t radio_off, role, scheme, spare;
+    uint8_t radio_off, role, scheme;
+    int8_t balance; /* was spare, always 0, up to 1.4: 0 is the middle */
     uint32_t check;
 };
-static struct { uint8_t radio_off, role; } settings;
+static struct { uint8_t radio_off, role; int8_t balance; } settings;
 static uint8_t load_pending, role_pending, settings_dirty, settings_replace;
 static uint32_t settings_changed;
 static int settings_result;
@@ -36,7 +38,8 @@ static struct groove_project scratch;
 static uint32_t check_of(const struct stored *record)
 {
     return ~(record->magic ^ ((uint32_t)record->radio_off | (uint32_t)record->role << 8 |
-                              (uint32_t)record->scheme << 16));
+                              (uint32_t)record->scheme << 16 |
+                              (uint32_t)(uint8_t)record->balance << 24));
 }
 static int settings_load(void)
 {
@@ -44,9 +47,11 @@ static int settings_load(void)
     int result = fm1_flash_read(GROOVE_SETTINGS_OFFSET, &record, sizeof record);
     if (result) return result;
     if (record.magic == SETTINGS_MAGIC && record.check == check_of(&record) &&
-        record.radio_off <= GROOVE_RADIO_ALL && record.role <= FM1_BLE_CENTRAL) {
+        record.radio_off <= GROOVE_RADIO_ALL && record.role <= FM1_BLE_CENTRAL &&
+        record.balance >= -FM1_BALANCE_MAX && record.balance <= FM1_BALANCE_MAX) {
         settings.radio_off = record.radio_off;
         settings.role = record.role;
+        settings.balance = record.balance;
     }
     return 0;
 }
@@ -65,6 +70,7 @@ static int settings_save(void)
     record.magic = SETTINGS_MAGIC;
     record.radio_off = settings.radio_off;
     record.role = settings.role;
+    record.balance = settings.balance;
     record.check = check_of(&record);
     result = fm1_flash_erase(GROOVE_SETTINGS_OFFSET);
     return result ? result : fm1_flash_write(GROOVE_SETTINGS_OFFSET, &record, sizeof record);
@@ -73,6 +79,18 @@ static int settings_save(void)
 /* BLE MIDI follows the radio master switch, as on the stock firmware. */
 unsigned groove_settings_radio_flags(void) { return (GROOVE_RADIO_ALL ^ settings.radio_off) | GROOVE_RADIO_MIDI; }
 unsigned groove_settings_role_value(void) { return settings.role; }
+int groove_settings_balance_value(void) { return settings.balance; }
+/* Bluetooth audio against the Verbalizer (fm1_output_balance): heard at once,
+ * stored like the rest, without touching the radio. */
+void groove_settings_balance(int balance)
+{
+    if (balance < -FM1_BALANCE_MAX || balance > FM1_BALANCE_MAX || balance == settings.balance) return;
+    settings.balance = (int8_t)balance;
+    fm1_output_balance(balance);
+    settings_dirty = 1;
+    settings_changed = fm1_millis();
+    settings_result = 0;
+}
 int groove_settings_status(void) { return settings_result; }
 /* The player replaced stock data in the knob sector (SAVE twice); write the
  * settings over whatever is in theirs too, at once. */
@@ -119,6 +137,7 @@ void groove_project_poll(void)
     if (load_pending) {
         if (settings_load() == FM1_FLASH_BUSY) return;
         load_pending = 0;
+        fm1_output_balance(settings.balance);
     }
     if (role_pending == 2) {
         unsigned flags = groove_settings_radio_flags();

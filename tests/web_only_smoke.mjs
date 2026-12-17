@@ -269,6 +269,34 @@ peak(2.0);
 saved = flashCopy();
 check('and so is the Bluetooth setting', saved[SETTINGS + 4] === 3, `flags ${saved[SETTINGS + 4]}`);
 
+// KNOB 4 there is BALANCE, Bluetooth audio against the Verbalizer: to the right
+// the Verbalizer gets quieter, to the left it stays (the simulator has no
+// Bluetooth audio to turn down). It is stored in the byte that was spare, so a
+// record from 1.4 (0 there) starts in the middle.
+{
+  start();
+  peak(0.3);
+  const sung = () => { midi(0x90, 60, 127); const v = peak(0.5); midi(0x80, 60, 0); peak(0.5); return v; };
+  const even = sung();
+  press(ARP);
+  turn(KNOB4, 5); peak(0.2);
+  const half = sung();
+  check('BALANCE half-way right turns the Verbalizer down to a quarter', Math.abs(half / even - 0.25) < 0.05, (half / even).toFixed(3));
+  turn(KNOB4, 20); peak(2.0);
+  check('all the way right it is silent', sung() < SILENT, 'peak');
+  const kept = flashCopy();
+  check('the balance is stored', kept[SETTINGS + 7] === 10, `${kept[SETTINGS + 7]}`);
+  check('and Bluetooth is still on', kept[SETTINGS + 4] === 0, `flags ${kept[SETTINGS + 4]}`);
+  start(kept);
+  peak(0.3);
+  check('it is back after a restart', sung() < SILENT, 'peak');
+  press(ARP);
+  turn(KNOB4, -20); peak(2.0);
+  const left = sung();
+  check('all the way left the Verbalizer is at full level', Math.abs(left / even - 1) < 0.05, (left / even).toFixed(3));
+  check('stored as -10', flashCopy()[SETTINGS + 7] === 246, `${flashCopy()[SETTINGS + 7]}`);
+}
+
 // Stock data in either sector (a sample bank reaching that far) is never
 // overwritten.
 const foreign = saved.slice();
