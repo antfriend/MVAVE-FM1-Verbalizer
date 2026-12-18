@@ -243,11 +243,12 @@ Checked on a PC:
 - **REGGAE and LOUNGE, 2026-12-17:** with the same build, both play on the FM-1.
 - **BALANCE, 2026-12-17:** with the same build, BALANCE on the Bluetooth page works on the FM-1. That it is kept across a restart is checked in the simulator.
 - **The six words, 2026-12-17:** with the same build, JAH, DOO, SOUND-SYSTEM, RASTA, CHANT and BABYLON sound right on the FM-1.
+- **The song order, 2026-12-17:** with the same build, SONG's whole order (SEQ 1–4, REGGAE, LOUNGE, ARR 1–6, SEVEN, HYMN) plays on the FM-1.
 
 Not checked yet:
 
 - **The rest of the 2026-12-14 controls on the device**: SEL's title page, REC opening Parts and writing notes at POSITION, the keys singing the part on Parts, ALGORITHM as T/S/R and as SINGS, and the FORMANT phoneme. They are installed on Dan's FM-1 but have only been tested in the simulator.
-- **The whole new song order** (SEQ 1–4, REGGAE, LOUNGE, ARR 1–6, SEVEN, HYMN; 2026-12-17): checked in the desktop tests and the simulator; from the device, only the sequences and the templates have been reported. Of the sequences, only their playing has been reported from the device: not which way their notes were written (key by key while stopped, or in time while playing).
+- **How the sequences' notes were written on the device** (2026-12-17): only their playing has been reported, not which way their notes were written (key by key while stopped, or in time while playing).
 - **REGGAE and LOUNGE beyond playing** (2026-12-17): their Template and Voices pages, REC writing the player's own lead, and SEQ held with REC bringing it back, are checked in the simulator only. Their levels were set by measurement, not by ear: about as loud as the hymn, the bass over the other voices.
 - **The battery icon's middle steps.** The raw reading (0..1023, from the battery divider; `battery_adc` in `tools/fm1_stats.ps1`) is 632-633 fully charged on battery, 636-637 with USB plugged in, and 516-520 when the battery is nearly empty. The thresholds for four, three, two and one bars (601, 579, 564, 533; going down, each bar goes out 6 lower) are estimates from a typical lithium cell, meant to fall at about 75%, 50%, 25% and 5% of the charge. A log of one whole run-down would check them, and would also measure the battery life, expected to be about 10 hours.
 
