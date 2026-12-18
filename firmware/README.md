@@ -238,6 +238,7 @@ Checked on a PC:
 
 - **The mono fallback, 2026-12-14:** every late or dropped block calls it (`app/board/audio.c`), so it ran on each of the blocks the first song-change version dropped; the FM-1 carried on in mono and came back to stereo, with no restart. The one block dropped at start-up, probably the first block building the lookup tables, triggers it too; it is inaudible and not worth chasing.
 - **SONG changes while one plays, 2026-12-14:** the first version started the new song over the four sounding voices, and each change dropped an audio block (`overruns` 1 to 5 over three or four changes; no restart). Now the old song fades out for about 21 ms and the new one starts from silence: three changes (hymn to an arrangement, arrangement to arrangement, back to a demo), logged every 3 seconds, left `overruns` at the start-up 1, and `blocks` kept real time.
+- **MASTER without the popup, 2026-12-17:** installed from a local install page (the firmware of `60d37d6`), turning MASTER no longer opens the knob popup on the FM-1.
 
 Not checked yet:
 
