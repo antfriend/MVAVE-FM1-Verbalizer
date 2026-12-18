@@ -73,7 +73,7 @@ Each key says the chosen word at its pitch. The word ends on its own; holding th
 
 Up to 1.4.0 there were eighteen words, each 15 of the knob wide. A sound saved by those versions keeps its word, but a score's `pot 0` or a MIDI controller 102 set for them now picks another one.
 
-"blah" is the original's one word, and knob 0 did nothing in the original. The other twenty-three are additions; "seven" is the word Chip Gracey tuned the vocal tract on. In them the duration knob stretches the vowels and glides and leaves the consonants as they are, and each has a small rise or fall of pitch built in. They have been balanced for loudness and checked on spectrograms, but **not yet tuned by ear**: expect some to need work.
+"blah" is the original's one word, and knob 0 did nothing in the original. The other twenty-three are additions; "seven" is the word Chip Gracey tuned the vocal tract on. In them the duration knob stretches the vowels and glides and leaves the consonants as they are, and each has a small rise or fall of pitch built in. They have been balanced for loudness and checked on spectrograms, but most are **not yet tuned by ear**: expect some to need work. The last six, jah to babylon, have been heard on the FM-1 and sound right.
 
 A build can leave the additions out (`VB_NO_EXTRAS`, see `engine/vb_platform.h`); then "blah" is the only word. The FM-1 firmware keeps them.
 

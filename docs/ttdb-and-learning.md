@@ -55,7 +55,7 @@ Parsing alone takes 1.65 KB, and 2.5 KB with record ids, of the 3.4 KB free. Tha
 The phonemes and words in [voice.c](../engine/voice.c) become TTDB records, one per phoneme or word. Each record holds:
 
 - the frame values
-- an `[ew]` block whose `conf` says how settled the record is: high for Chip Gracey's originals, low for the 23 added words, which are "not yet tuned by ear" ([controls.md](controls.md))
+- an `[ew]` block whose `conf` says how settled the record is: high for Chip Gracey's originals, low for the added words "not yet tuned by ear" ([controls.md](controls.md))
 - edges: `revises>` for the vowels [phonemes.md](phonemes.md) corrects, and `derived_from>` for a recording or a fit
 
 A generator in `tools/` writes the C table, as `tools/monks_ref.py` already does for the hymn.
@@ -69,9 +69,9 @@ A generator in `tools/` writes the C table, as `tools/monks_ref.py` already does
 - [engine/phonemes.ttdb.md](../engine/phonemes.ttdb.md) has 72 records: one for each phoneme (36 records for the 37 numbers, since silence is both 0 and 2), one for each of the 13 sounds only the words use, and one for each of words 1–23. Blah is phoneme 34 and word 0 in one record. Each record has its values on machine lines (`**SOUND** id:M slot:0 f1_hz:250 …`), prose for people, and an `[ew]` block.
 - `conf` says how settled a sound is by ear:
   - 230: Chip Gracey's values, as he had them (10 records)
-  - 200: his values with the port's correction, or the port's own and checked on the FM-1 (12)
-  - 110: added in the port, not yet tuned by ear (43)
-  - 90: added and not yet heard on the FM-1: ZH and the six words added on 2026-12-17 (7)
+  - 200: his values with the port's correction, or the port's own and checked on the FM-1 (18: since 2026-12-17 also the six words added that day, which sound right on the FM-1)
+  - 110: added in the port, not yet tuned by ear (44)
+  - 90: added and not yet heard on the FM-1 (none now: ZH and the six words added on 2026-12-17 were heard on the FM-1 that day, ZH as the j of jah)
 - Edges:
   - `uses>` goes from a word to each sound it is made of.
   - `derived_from>` goes from six of the words' vowels to the table vowels whose formants they copy.

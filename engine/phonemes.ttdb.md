@@ -953,12 +953,12 @@ touched:1797465600
 
 ---
 
-@LAT-49LON16 | created:1797465600 | updated:1797465600 | relates:
+@LAT-49LON16 | created:1797465600 | updated:1797552852 | relates:
 [ew]
-conf:90
-rev:0
+conf:110
+rev:1
 sal:0
-touched:1797465600
+touched:1797552852
 [/ew]
 
 ## zh (word)
@@ -968,7 +968,7 @@ touched:1797465600
 **SOUND** id:ZH slot:26 f1_hz:300 f2_hz:2000 f3_hz:2500 f4_hz:3400 voice:14 aa:0 fa:10 ff_hz:2700 na:0 nf_hz:0
 
 - **Class:** fricative, postalveolar
-- Added in the port: checked on spectrograms and balanced for loudness, not yet tuned by ear. Added 2026-12-17 with the six new words; not yet heard on the FM-1.
+- Added in the port: checked on spectrograms and balanced for loudness, not yet tuned by ear on its own. Added 2026-12-17 with the six new words, and heard on the FM-1 the same day as the j of jah, which sounds right.
 
 ---
 
@@ -1430,12 +1430,12 @@ touched:1797465600
 
 ---
 
-@LAT0LON60 | created:1797465600 | updated:1797465600 | relates:uses>@LAT-35LON0,uses>@LAT-49LON16,uses>@LAT5LON40
+@LAT0LON60 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-35LON0,uses>@LAT-49LON16,uses>@LAT5LON40
 [ew]
-conf:90
-rev:0
+conf:200
+rev:1
 sal:0
-touched:1797465600
+touched:1797552852
 [/ew]
 
 ## jah
@@ -1449,16 +1449,16 @@ touched:1797465600
 **STEP** sound:AH time:len90 pitch:0
 
 - **Class:** word
-- Added in the port: checked on spectrograms and balanced for loudness, not yet tuned by ear. Added 2026-12-17; not yet heard on the FM-1.
+- Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
 
 ---
 
-@LAT0LON70 | created:1797465600 | updated:1797465600 | relates:uses>@LAT-35LON0,uses>@LAT53LON66
+@LAT0LON70 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-35LON0,uses>@LAT53LON66
 [ew]
-conf:90
-rev:0
+conf:200
+rev:1
 sal:0
-touched:1797465600
+touched:1797552852
 [/ew]
 
 ## doo
@@ -1472,16 +1472,16 @@ touched:1797465600
 **STEP** sound:OO time:len90 pitch:0
 
 - **Class:** word
-- Added in the port: checked on spectrograms and balanced for loudness, not yet tuned by ear. Added 2026-12-17; not yet heard on the FM-1.
+- Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
 
 ---
 
-@LAT0LON80 | created:1797465600 | updated:1797465600 | relates:uses>@LAT-50LON0,uses>@LAT5LON40,uses>@LAT53LON66,uses>@LAT-20LON0,uses>@LAT36LON-55,uses>@LAT-80LON0,uses>@LAT-34LON1,uses>@LAT26LON-44,uses>@LAT-20LON-40
+@LAT0LON80 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-50LON0,uses>@LAT5LON40,uses>@LAT53LON66,uses>@LAT-20LON0,uses>@LAT36LON-55,uses>@LAT-80LON0,uses>@LAT-34LON1,uses>@LAT26LON-44,uses>@LAT-20LON-40
 [ew]
-conf:90
-rev:0
+conf:200
+rev:1
 sal:0
-touched:1797465600
+touched:1797552852
 [/ew]
 
 ## sound-system
@@ -1507,16 +1507,16 @@ touched:1797465600
 **STEP** sound:M time:50 pitch:-3
 
 - **Class:** word
-- Added in the port: checked on spectrograms and balanced for loudness, not yet tuned by ear. Added 2026-12-17; not yet heard on the FM-1.
+- Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
 
 ---
 
-@LAT0LON90 | created:1797465600 | updated:1797465600 | relates:uses>@LAT35LON30,uses>@LAT5LON40,uses>@LAT-50LON0,uses>@LAT-80LON0,uses>@LAT-34LON1
+@LAT0LON90 | created:1797465600 | updated:1797552852 | relates:uses>@LAT35LON30,uses>@LAT5LON40,uses>@LAT-50LON0,uses>@LAT-80LON0,uses>@LAT-34LON1
 [ew]
-conf:90
-rev:0
+conf:200
+rev:1
 sal:0
-touched:1797465600
+touched:1797552852
 [/ew]
 
 ## rasta
@@ -1535,16 +1535,16 @@ touched:1797465600
 **STEP** sound:AH time:len50 pitch:-2
 
 - **Class:** word
-- Added in the port: checked on spectrograms and balanced for loudness, not yet tuned by ear. Added 2026-12-17; not yet heard on the FM-1.
+- Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
 
 ---
 
-@LAT0LON100 | created:1797465600 | updated:1797465600 | relates:uses>@LAT-80LON0,uses>@LAT-34LON1,uses>@LAT-50LON15,uses>@LAT11LON-29,uses>@LAT-20LON0
+@LAT0LON100 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-80LON0,uses>@LAT-34LON1,uses>@LAT-50LON15,uses>@LAT11LON-29,uses>@LAT-20LON0
 [ew]
-conf:90
-rev:0
+conf:200
+rev:1
 sal:0
-touched:1797465600
+touched:1797552852
 [/ew]
 
 ## chant
@@ -1565,16 +1565,16 @@ touched:1797465600
 **STEP** sound:QUIET time:20 pitch:0
 
 - **Class:** word
-- Added in the port: checked on spectrograms and balanced for loudness, not yet tuned by ear. Added 2026-12-17; not yet heard on the FM-1.
+- Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
 
 ---
 
-@LAT0LON110 | created:1797465600 | updated:1797465600 | relates:uses>@LAT-35LON-40,uses>@LAT11LON-29,uses>@LAT36LON-55,uses>@LAT42LON55,uses>@LAT5LON40,uses>@LAT-20LON0
+@LAT0LON110 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-35LON-40,uses>@LAT11LON-29,uses>@LAT36LON-55,uses>@LAT42LON55,uses>@LAT5LON40,uses>@LAT-20LON0
 [ew]
-conf:90
-rev:0
+conf:200
+rev:1
 sal:0
-touched:1797465600
+touched:1797552852
 [/ew]
 
 ## babylon
@@ -1596,4 +1596,4 @@ touched:1797465600
 **STEP** sound:N time:60 pitch:-3
 
 - **Class:** word
-- Added in the port: checked on spectrograms and balanced for loudness, not yet tuned by ear. Added 2026-12-17; not yet heard on the FM-1.
+- Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
