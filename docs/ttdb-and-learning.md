@@ -120,7 +120,7 @@ A fitted frame changes how that phoneme sounds, so each change is Dan's decision
 [tools/phoneme_fit.py](../tools/phoneme_fit.py) fits f1–f4 to a sung vowel in a WAV file at any sample rate:
 
 1. It reads the pitch and renders reference vowels at that pitch, which measures the tract's glottal source harmonic by harmonic.
-2. It searches a model of the tract's filter. Each formant is a complex one-pole resonator with a pole radius of 0.9842, about 101 Hz wide, so the model can try every pair of formants. Down to 60 dB below the strongest harmonic, the model agrees with the real tract within 0.1 dB.
+2. It searches a model of the tract's filter. Each formant is a complex one-pole resonator with a pole radius of 0.9842, about 101 Hz wide. Down to 60 dB below the strongest harmonic, the model agrees with the real tract within 0.1 dB. Stage 1's runs and the recording test below searched every pair of formants from four starting vowels; the search changed with the tilt allowance, further below.
 3. It refines the best vowel through the real, bit-exact tract (`vt_script`).
 
 It compares the level of each harmonic, not a smoothed spectrum. The probe's smoothing blurred F1 and F2 together in the back vowels, which is why /o/ and /u/ failed there.
@@ -136,9 +136,38 @@ Stage 1, with its details fixed before the run (in the tool's help): phonemes 3�
 
 A recording of the whole instrument: the probe's six Formants-mode vowels, rendered by `verbalize` at 44.1 kHz through the resampler and the spatializer, all come back exactly, /o/ and /u/ included. With the voice knob at its top (`ga` 79, as the probe set it), the four with close formants saturate inside the tract and fit badly. The tool reports a 6.5 dB RMS mismatch for them, against 0.0 for a clean vowel.
 
+**The tilt allowance (2026-12-17).** A human voice's source is not the tract's: it is brighter or darker, and its spectrum bends at another frequency. Before comparing, the tool now moves its prediction by a smooth curve in log frequency, fitted by least squares: the level only (order 0, as in the runs above), a tilt (order 1), or a tilt and a curvature (order 2). The curve takes up the difference in source; a formant, a peak about 100 Hz wide, it cannot take up. The tool reports the tilt it took up, in dB per octave brighter or darker than the tract's voice.
+
+Building it exposed a fault in the search. With an allowance, the four starting vowels led it to a vowel with every formant moved up one place. On one development vowel, the true formants scored 0.00 and the search returned 7.7 to 38. The search now ranks every vowel on a 3-unit grid at once: without the negative-frequency term, a vowel's response in dB is the sum of its formants' own, so with the allowance projected out, the cost of every (F1, F2) beside every (F3, F4) is one matrix product. The best three, apart from each other, are then improved a pair of formants at a time. The model search takes 0.1 s instead of 2.9 s, and with no allowance stage 1 still scores 136 of 136 (A4 68 of 68).
+
+The test was fixed before it was run, in the tool's help (`--tilt-test`). It uses the stage-1 vowels at A2 and A3, voiced unlike the tract:
+
+- **T1:** rendered through the tract, then tilted by −6 and +6 dB per octave (272 formants).
+- **T2:** through the model of the tract's filter, voiced by a smooth source that is flat to a corner at the pitch and falls 3, 6 or 9 dB per octave above it, as human voices do (408 formants).
+
+Each passes if at least 90% of its formants come back within 2 units with the default allowance, and stage 1 must still pass with it.
+
+The order was chosen first, on 10 other random vowels (seed 2), by a rule set before that run: the lowest order within one point of the best.
+
+| Development set (80 formants a row) | Order 0 | 1 | 2 | 3 |
+|---|---|---|---|---|
+| The tract's own voice | 80 | 80 | 80 | 80 |
+| Tilted −6 / +6 dB per octave | 20 / 6 | 80 / 80 | 80 / 80 | 80 / 80 |
+| Smooth source falling 3 / 6 / 9 dB per octave | 1 / 6 / 27 | 48 / 52 / 49 | 77 / 78 / 80 | 77 / 80 / 80 |
+| All | 29.2% | 81.0% | 99.0% | 99.4% |
+
+A tilt alone is not enough. The tract's own source falls about 4 dB per octave up to about eight times the pitch, and about 19 dB per octave above that, and no straight line follows that bend. Order 2 became the default.
+
+| Run, with order 2 | Result |
+|---|---|
+| T1 | 272 of 272: **PASS**. With no allowance, 52 of 272. |
+| T2 | 401 of 408, 98.3%: **PASS**. With no allowance, 67 of 408. The seven misses are all at A2, by 3 or 4 units, five of them with the brightest source (−3 dB per octave). |
+| Stage 1 | 136 of 136: still **PASS**. At A4, not judged, 67 of 68: SOAP's F1 came back 14 units low, which it did not without the allowance. With 12 harmonics at A4, the allowance's three degrees of freedom can trade against F1. |
+| Held out (40 random vowels, seed 1) | 316 of 320, as before, and 156 of 160 at A4 (155 before). The misses are the same vowel, which wrapped round. |
+
 Not yet:
 
-- **A real voice.** Its glottal source is not the tract's, so the fit will need an allowance for spectral tilt.
+- **A real voice.** The test's voices differ from the tract's only in their source. A singer also brings formants wider or narrower than the tract's fixed 101 Hz, breath noise, jitter and vibrato, none of which the allowance takes up. High notes fit less surely: at A4 there are only 12 harmonics below 5.5 kHz.
 - **Stage 2.** It needs recordings, which are Dan's decision (below).
 - **Other sounds.** The tool fits steady vowels only: no nasals, frication or glides.
 
@@ -217,7 +246,7 @@ Option 4 fits only at the cost of most of the free space. Ways to make room, eac
 
 ## Recommendation
 
-1. **Start with option 3, with option 2 as its record-keeping.** First generate today's tables from a TTDB source, byte for byte (no change in sound; done 2026-12-17). Then build the fitting tool against stage 1 (done 2026-12-17: PASS), and bring Dan fitted words to hear against stage 2.
+1. **Start with option 3, with option 2 as its record-keeping.** First generate today's tables from a TTDB source, byte for byte (no change in sound; done 2026-12-17). Then build the fitting tool against stage 1 (done 2026-12-17: PASS), give it an allowance for a real voice's source (done 2026-12-17: its test passes), and bring Dan fitted words to hear against stage 2.
 2. **Try option 4 only on the desktop**, and only if its test passes. Then decide how to make room for it.
 3. **Do not port the TTDB reader to the FM-1**, and do not build the Dream Cycle or the ignition filter here.
 4. **Options 6, 7 and 8 can wait.** 6 needs a measurement first. 7 and 8 belong to robot_team and the grimoire.

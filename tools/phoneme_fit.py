@@ -5,6 +5,7 @@ Fit a Verbalizer vowel to a recording: analysis by synthesis.
     python tools/phoneme_fit.py voice.wav --at 0.50-0.65   # fit the vowel sung there
     python tools/phoneme_fit.py --stage1                   # the round-trip test
     python tools/phoneme_fit.py --held-out                 # the same on random vowels
+    python tools/phoneme_fit.py --tilt-test                # voices whose source is not the tract's
 
 The tool reads the harmonics of a sung vowel and finds the f1-f4 (in the
 tract's 19.53 Hz units) for which the Verbalizer's own tract makes the most
@@ -13,18 +14,26 @@ similar spectrum at the same pitch:
   1. The pitch, from the recording, gives gp; the tract renders reference
      vowels at that gp, and so measures its glottal source, harmonic by
      harmonic.
-  2. A model of the tract's filter searches every pair of formants
-     exhaustively, from several starting vowels. Each formant is a complex
-     one-pole resonator (engine/vocal_tract.c): pole radius 0.59765625 times
-     the cordic's gain, 0.9842, so about 101 Hz wide; the four are in series
-     and the output is the real part.
+  2. A model of the tract's filter finds the vowel whose spectrum lies
+     closest. Each formant is a complex one-pole resonator
+     (engine/vocal_tract.c): pole radius 0.59765625 times the cordic's gain,
+     0.9842, so about 101 Hz wide; the four are in series and the output is
+     the real part. Every vowel on a grid of 3 units is ranked at once,
+     roughly, and the best few, apart from each other, are improved a pair
+     of formants at a time, each pair tried at every value within 12 units.
   3. The best candidates are rendered through the real, bit-exact tract and
      refined by its own spectrum.
 
-Spectra are compared as the level of each harmonic in dB, up to 5.5 kHz, with
-the overall level removed and valleys floored: at the recording's noise
-between its harmonics, plus 10 dB, and never more than 70 dB below its
-strongest harmonic. The prediction is floored as deep. Floats are fine here: this runs on a computer, never on the FM-1.
+Spectra are compared as the level of each harmonic in dB, up to 5.5 kHz.
+Valleys are floored at the recording's noise between its harmonics, plus
+10 dB, and never more than 70 dB below its strongest harmonic; a harmonic
+below the floor counts only where the prediction rises above it. Before the
+comparison the prediction is moved by an allowance fitted by least squares,
+a smooth curve in log frequency: its level (--allowance 0), a tilt (1), or a
+tilt and a curvature (2, the default). A real voice's source is not the
+tract's: brighter or darker, and with its corner elsewhere. The allowance
+takes that up, where a formant, a peak about 100 Hz wide, it cannot. Floats
+are fine here: this runs on a computer, never on the FM-1.
 
 The real tract is the desktop tool vt_script: build/vt_script from CMake, or a
 WASI build run with node (no host compiler needed), which the tool finds at
@@ -44,6 +53,20 @@ for the key (ga_wrapper in voice.c: 30 less half the key above 12). The
 first run used 30 at every key, as first written here; R wrapped round at
 all three pitches there (the instrument never plays it so loud), and the
 run still passed, 133 of 136.
+
+--tilt-test checks the allowance on the same vowels at A2 and A3, with its
+criteria fixed before its first run:
+
+  T1: rendered through the tract as in stage 1, then tilted by -6 and
+      +6 dB per octave about 1 kHz (272 formants);
+  T2: through the model of the tract's filter, voiced by a smooth source,
+      flat to a corner at the pitch and falling 3, 6 or 9 dB per octave
+      above it, as human voices do (408 formants).
+
+Each passes if at least 90% of its formants come back within 2 units with
+the default allowance; the fit with none (order 0) is shown beside it, not
+judged. Stage 1 must still pass with the default allowance. The default was
+chosen beforehand on other vowels (10 random ones, seed 2).
 
 Needs numpy.
 """
@@ -71,13 +94,11 @@ FMAX = 5500.0                  # harmonics compared up to here
 MAX_DEPTH_DB = 70.0            # valleys floored at most this far below the peak
 NOISE_MARGIN_DB = 10.0         # and at least this far above the noise between harmonics
 FULL_SCALE = 32000 / 32768     # a render or recording this loud may have wrapped or clipped
+ALLOWANCE = 2                  # the allowance's order: 0 level, 1 tilt, 2 tilt and curvature
 
-# Inclusive ranges searched, in units, and the vowels the search starts from.
+# Inclusive ranges searched, in units.
 RANGES = [(5, 70), (10, 170), (40, 230), (80, 255)]
-STARTS = [(26, 77, 128, 179),  # neutral: 500, 1500, 2500, 3500 Hz
-          (14, 110, 150, 185), # close front
-          (16, 42, 125, 180),  # close back
-          (40, 62, 128, 179)]  # open
+GRID = 3                       # the coarse search's step, units
 # Vowels rendered to measure the glottal source. Not the test's vowels.
 REFERENCES = [(20, 60, 120, 170), (30, 90, 140, 190), (40, 70, 110, 160),
               (16, 100, 150, 200), (24, 50, 130, 180), (34, 80, 125, 215)]
@@ -231,13 +252,54 @@ def gp_of(f0):
     return int(round(100 + 48 * math.log2(f0 / 110.0)))
 
 
-def distance(target, pred, depth):
-    """Mean squared dB difference over the harmonics, valleys floored, level removed."""
-    t = np.maximum(target, target.max() - depth)
-    p = np.maximum(pred, pred.max(axis=-1, keepdims=True) - depth)
-    d = t - p
-    d = d - d.mean(axis=-1, keepdims=True)
-    return (d * d).mean(axis=-1)
+def allowance_basis(x, w, order):
+    """Polynomials in log frequency up to `order`, orthonormal over the weights w."""
+    basis = []
+    for j in range(order + 1):
+        v = x ** j
+        for b in basis:
+            v = v - (w * v * b).sum() * b
+        norm = math.sqrt((w * v * v).sum())
+        if norm < 1e-9:
+            break
+        basis.append(v / norm)
+    return np.array(basis)
+
+
+class Target:
+    """A recording's harmonics, and how closely a predicted spectrum lies over them.
+
+    Before it is compared, the prediction is moved by a smooth allowance,
+    fitted by least squares over the harmonics above the floor: its level
+    (order 0), a tilt in dB per octave (1), and a curvature as well (2). A
+    real voice's source is not the tract's, and the allowance takes up the
+    difference; a formant, a peak about 100 Hz wide, it cannot. Harmonics
+    below the floor count only where the prediction rises above it."""
+
+    def __init__(self, levels, freqs, depth, order):
+        self.t = np.asarray(levels, float)
+        self.floor = self.t.max() - depth
+        self.w = (self.t > self.floor).astype(float)
+        self.x = np.log2(np.asarray(freqs, float) / 1000.0)
+        self.basis = allowance_basis(self.x, self.w, order)
+
+    def adjust(self, pred):
+        """`pred` moved by the allowance that lays it best over the target."""
+        coef = ((self.t - pred) * self.w) @ self.basis.T
+        return pred + coef @ self.basis
+
+    def cost(self, pred):
+        """Mean squared difference in dB per harmonic, after the allowance."""
+        q = self.adjust(pred)
+        on = self.w * (self.t - q) ** 2
+        off = (1 - self.w) * np.maximum(0.0, q - self.floor) ** 2
+        return (on + off).mean(axis=-1)
+
+    def tilt(self, pred):
+        """The slope of the allowance taken up for `pred`, in dB per octave."""
+        q = self.adjust(pred) - pred
+        xm = (self.w * self.x).sum() / self.w.sum()
+        return float((self.w * (self.x - xm) * q).sum() / (self.w * (self.x - xm) ** 2).sum())
 
 
 # ---- the model of the tract's filter ---------------------------------------
@@ -250,6 +312,7 @@ class Model:
         c = POLE * np.exp(2j * np.pi * np.arange(256) / 1024)[:, None]
         self.pos = c / (1 - c * np.exp(-1j * omega)[None, :])
         self.neg = c / (1 - c * np.exp(1j * omega)[None, :])
+        self.single = 20 * np.log10(np.abs(self.pos))       # each unit's own response, dB
         self.source = np.asarray(source_db)
 
     def db(self, hp, hn):
@@ -260,14 +323,16 @@ class Model:
         u = list(units)
         return self.db(np.prod(self.pos[u], axis=0), np.prod(self.neg[u], axis=0))
 
-    def best_pair(self, target, depth, cur, a, b):
-        """Every value of formants a and b with the other two held: the best."""
+    def best_pair(self, target, cur, a, b, reach=12):
+        """Every value of formants a and b within `reach` units, the other two
+        held: the best."""
         others = [cur[i] for i in range(4) if i not in (a, b)]
         fp, fn = np.prod(self.pos[others], axis=0), np.prod(self.neg[others], axis=0)
-        ra, rb = np.arange(RANGES[a][0], RANGES[a][1] + 1), np.arange(RANGES[b][0], RANGES[b][1] + 1)
+        ra, rb = (np.arange(max(RANGES[i][0], cur[i] - reach), min(RANGES[i][1], cur[i] + reach) + 1)
+                  for i in (a, b))
         d = self.db(self.pos[ra][:, None, :] * self.pos[rb][None, :, :] * fp,
                     self.neg[ra][:, None, :] * self.neg[rb][None, :, :] * fn)
-        d = distance(target, d, depth)
+        d = target.cost(d)
         units = np.empty(d.shape + (4,), int)
         units[...] = cur
         units[..., a] = ra[:, None]
@@ -276,14 +341,53 @@ class Model:
         i, j = np.unravel_index(int(np.argmin(d)), d.shape)
         return tuple(int(v) for v in units[i, j]), float(d[i, j])
 
-    def search(self, target, depth):
+    def coarse(self, target, keep=1000):
+        """Every vowel on a grid of GRID units, ranked roughly at once, then the
+        best `keep` of them ranked exactly: best first.
+
+        Without the negative-frequency term, a vowel's response in dB is the
+        sum of its formants' own. With the allowance projected out, the cost
+        of every (f1, f2) beside every (f3, f4) is then one matrix product.
+        Harmonics below the floor are left out of it."""
+        g = [np.arange(lo, hi + 1, GRID) for lo, hi in RANGES]
+        pairs = []
+        for a, b in ((0, 1), (2, 3)):
+            ua, ub = np.meshgrid(g[a], g[b], indexing="ij")
+            pairs.append(np.stack([ua[ua < ub], ub[ua < ub]], axis=1))
+        u12, u34 = pairs
+        on = target.w > 0
+        basis = target.basis[:, on]
+
+        def projected(v):
+            v = v[:, on]
+            return v - (v @ basis.T) @ basis
+        x = projected(target.t - self.source - self.single[u12[:, 0]] - self.single[u12[:, 1]])
+        y = projected(self.single[u34[:, 0]] + self.single[u34[:, 1]])
+        rough = (x * x).sum(axis=1)[:, None] - 2 * x @ y.T + (y * y).sum(axis=1)[None, :]
+        rough[u12[:, 1][:, None] >= u34[:, 0][None, :]] = np.inf
+        i, j = np.unravel_index(np.argpartition(rough, keep, axis=None)[:keep], rough.shape)
+        units = np.concatenate([u12[i], u34[j]], axis=1)
+        exact = target.cost(self.db(np.prod(self.pos[units.T], axis=0), np.prod(self.neg[units.T], axis=0)))
+        return units[np.argsort(exact)]
+
+    def search(self, target, starts=3, apart=6):
+        """From the coarse grid's best vowels, `apart` units from each other in
+        some formant, each pair of formants in turn set to its best nearby while
+        that helps; the best vowel reached."""
+        chosen = []
+        for u in self.coarse(target):
+            if all(np.abs(u - c).max() > apart for c in chosen):
+                chosen.append(u)
+                if len(chosen) == starts:
+                    break
         best = None
-        for start in STARTS:
-            cur, cost = tuple(start), float(distance(target, self.predict(start), depth))
+        for start in chosen:
+            cur = tuple(int(v) for v in start)
+            cost = float(target.cost(self.predict(cur)))
             for _ in range(12):
                 before = cur
                 for a, b in ((0, 1), (2, 3), (1, 2), (0, 2), (1, 3), (0, 3)):
-                    cur, cost = self.best_pair(target, depth, cur, a, b)
+                    cur, cost = self.best_pair(target, cur, a, b)
                 if cur == before:
                     break
             if best is None or cost < best[1]:
@@ -316,20 +420,22 @@ class Fitter:
         renders = self.tract.render([frame(gp, u) for u in units_list])
         return [None if clipped(r) else harmonics_db(r[SETTLE:], FS, f0, count) for r in renders]
 
-    def fit(self, x, fs):
+    def fit(self, x, fs, order=None):
+        order = ALLOWANCE if order is None else order
         f0 = estimate_f0(x, fs)
         gp = gp_of(f0)
         tract_f0, source, _ = self.source(gp)
         count = min(len(source), int(min(FMAX, 0.45 * fs) / f0))
-        target = harmonics_db(x, fs, f0, count)
-        depth = depth_db(x, fs, f0, count, target)
+        levels = harmonics_db(x, fs, f0, count)
+        depth = depth_db(x, fs, f0, count, levels)
+        target = Target(levels, np.arange(1, count + 1) * f0, depth, order)
         model = Model(np.arange(1, count + 1) * f0, source[:count])
-        model_units, model_cost = model.search(target, depth)
+        model_units, model_cost = model.search(target)
 
         # Through the real tract: move one formant at a time while it helps.
         cur = model_units
-        h = self.measure(gp, [cur], count)[0]
-        cost = math.inf if h is None else float(distance(target, h, depth))
+        h = best_h = self.measure(gp, [cur], count)[0]
+        cost = math.inf if h is None else float(target.cost(h))
         for _ in range(8):
             cands = []
             for i in range(4):
@@ -338,14 +444,15 @@ class Fitter:
                     u[i] += step
                     if RANGES[i][0] <= u[i] <= RANGES[i][1] and all(np.diff(u) > 0):
                         cands.append(tuple(u))
-            costs = [math.inf if h is None else float(distance(target, h, depth))
-                     for h in self.measure(gp, cands, count)]
+            hs = self.measure(gp, cands, count)
+            costs = [math.inf if h is None else float(target.cost(h)) for h in hs]
             i = int(np.argmin(costs))
             if costs[i] >= cost:
                 break
-            cur, cost = cands[i], costs[i]
+            cur, cost, best_h = cands[i], costs[i], hs[i]
         return dict(f0=f0, gp=gp, tract_f0=tract_f0, units=cur, cost=cost, depth=depth,
-                    harmonics=count, model_units=model_units, model_cost=model_cost)
+                    harmonics=count, model_units=model_units, model_cost=model_cost,
+                    order=order, tilt=None if best_h is None or order < 1 else target.tilt(best_h))
 
 
 # ---- the tests ----------------------------------------------------------------
@@ -379,6 +486,27 @@ def held_out_vowels(count=40, seed=1):
     return out
 
 
+def tilted(x, slope):
+    """`x` with its spectrum tilted by `slope` dB per octave about 1 kHz (flat below 50 Hz)."""
+    spec = np.fft.rfft(x - x.mean())
+    f = np.maximum(np.fft.rfftfreq(len(x), 1.0 / FS), 50.0)
+    return np.fft.irfft(spec * 10 ** (slope * np.log2(f / 1000.0) / 20), len(x))
+
+
+def other_source(units, gp, slope, seed=0):
+    """A vowel through the model of the tract's filter, voiced by a smooth source
+    unlike the tract's: flat to a corner at the pitch, then falling `slope` dB per
+    octave (a radiated human voice falls about 6). Harmonics in fixed random phases."""
+    f0 = 110 * 2 ** ((gp - 100) / 48)
+    k = np.arange(1, int(0.45 * FS / f0) + 1)
+    level = Model(k * f0, 0.5 * slope * np.log2(1 + k * k)).predict(units)
+    amp = 10 ** ((level - level.max()) / 20)
+    phase = np.random.default_rng(seed).uniform(0, 2 * np.pi, len(k))
+    n = np.arange(WINDOW)
+    y = (amp[:, None] * np.cos(2 * np.pi * np.outer(k * f0, n) / FS + phase[:, None])).sum(axis=0)
+    return 0.5 * y / np.abs(y).max()
+
+
 def round_trip(fitter, vowels, judged, shown, title):
     print(title)
     within = {gp: [0, 0] for gp in judged + shown}
@@ -408,7 +536,46 @@ def round_trip(fitter, vowels, judged, shown, title):
     print("  %d renders through the tract" % fitter.tract.renders)
 
 
+def tilt_test(fitter):
+    print("Tilt test: the stage-1 vowels, unlike the tract's voice, fitted with allowance %d and with none" % ALLOWANCE)
+    vowels = ttdb_vowels()
+    orders = (ALLOWANCE, 0)
+    score = {}
+    for gp in (100, 148):
+        renders = fitter.tract.render([frame(gp, u, aa, instrument_ga(gp)) for _, _, u, aa in vowels],
+                                      SETTLE + WINDOW + 1024)
+        for (n, name, want, _), r in zip(vowels, renders):
+            targets = [("T1", "tilted %+d dB/octave" % s, tilted(r, s)[SETTLE:SETTLE + WINDOW]) for s in (-6, 6)]
+            targets += [("T2", "source falling %d dB/octave" % -s, other_source(want, gp, s, seed=n))
+                        for s in (-3, -6, -9)]
+            for test, cond, x in targets:
+                for order in orders:
+                    res = fitter.fit(x, FS, order)
+                    err = tuple(a - b for a, b in zip(res["units"], want))
+                    ok = sum(abs(e) <= 2 for e in err)
+                    for key in ((test, cond, order), (test, None, order)):
+                        score.setdefault(key, [0, 0])
+                        score[key][0] += ok
+                        score[key][1] += 4
+                    if order == ALLOWANCE and ok < 4:
+                        print("  miss: gp %d %-6s %-28s set %-20s fitted %-20s error %s%s%s" % (
+                            gp, name, cond, want, res["units"], err,
+                            "" if res["gp"] == gp else "   (pitch read as gp %d)" % res["gp"],
+                            "   (the render reached full scale)" if test == "T1" and clipped(r) else ""))
+    verdicts = []
+    for test in ("T1", "T2"):
+        print("\n  %s" % test)
+        for cond in sorted({c for t, c, _ in score if t == test and c}):
+            print("    %-28s %s" % (cond, "   ".join("order %d: %3d/%d" % (o, *score[(test, cond, o)]) for o in orders)))
+        hit, total = score[(test, None, ALLOWANCE)]
+        verdicts.append("%s %s" % (test, "PASS" if hit >= 0.9 * total else "FALSIFIED"))
+        print("    with allowance %d: %d of %d, %.1f%%: %s (needs at least 90%%); with none: %d of %d" % (
+            ALLOWANCE, hit, total, 100.0 * hit / total, verdicts[-1].split()[1], *score[(test, None, 0)]))
+    print("\n  %s; %d renders through the tract" % (", ".join(verdicts), fitter.tract.renders))
+
+
 def main():
+    global ALLOWANCE
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog=__doc__.split("\n\n", 1)[1])
@@ -416,8 +583,13 @@ def main():
     ap.add_argument("--at", help="the part to fit, in seconds: START-END (default: all of it)")
     ap.add_argument("--stage1", action="store_true", help="the round trip of the TTDB's vowels")
     ap.add_argument("--held-out", action="store_true", help="the round trip of 40 random vowels")
+    ap.add_argument("--tilt-test", action="store_true", help="the allowance on voices unlike the tract's")
+    ap.add_argument("--allowance", type=int, choices=(0, 1, 2, 3),
+                    help="the allowance's order (default %d)" % ALLOWANCE)
     ap.add_argument("--vt-script", help="vt_script to render with (default: build/ or out/vt_script.wasm)")
     args = ap.parse_args()
+    if args.allowance is not None:
+        ALLOWANCE = args.allowance
     fitter = Fitter(Tract(args.vt_script or find_vt_script()))
 
     if args.stage1:
@@ -426,6 +598,8 @@ def main():
     elif args.held_out:
         round_trip(fitter, held_out_vowels(), [100, 148], [196],
                    "Held out: 40 random vowels (seed 1), rendered through the tract and fitted blind")
+    elif args.tilt_test:
+        tilt_test(fitter)
     elif args.wav:
         x, fs = read_wav(args.wav)
         if args.at:
@@ -439,9 +613,15 @@ def main():
         print("f1-f4: %d %d %d %d units = %s Hz" % (u + (", ".join("%.0f" % (v * UNIT_HZ) for v in u),)))
         rms = math.sqrt(r["cost"])
         print("match: %.1f dB RMS over %d harmonics, valleys floored %.0f dB down" % (rms, r["harmonics"], r["depth"]))
+        if r["tilt"] is not None and abs(r["tilt"]) < 0.05:
+            print("allowance %d: the recording is as bright as the tract's voice" % r["order"])
+        elif r["tilt"] is not None:
+            print("allowance %d: the recording is %.1f dB per octave %s than the tract's voice" % (
+                r["order"], abs(r["tilt"]), "brighter" if r["tilt"] > 0 else "darker"))
         if rms > 1.0:
-            print("  (the tract's own vowels match within 0.1 dB: a larger difference means an overdriven or"
-                  " noisy recording, or a sound the tract cannot make)")
+            print("  (the tract's own vowels match within 0.1 dB; a human voice leaves a few dB that the"
+                  " allowance cannot take up; much more means an overdriven or noisy recording, or a"
+                  " sound the tract cannot make)")
         # Hz that the engine's HZ()/setformants() turn back into these units
         print("for the TTDB: f1_hz:%d f2_hz:%d f3_hz:%d f4_hz:%d" % tuple(
             int(math.ceil(v * 19.53)) for v in u))
