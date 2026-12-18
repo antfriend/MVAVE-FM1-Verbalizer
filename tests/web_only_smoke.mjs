@@ -1189,6 +1189,15 @@ const REC = 13;
   check('and settles there', same(settled, area(116, 8, 116, 116)), 'window compared');
   peak(2.5);
   check('the popup goes 2 s after the last turn', red() < 100 && vbPage() === 0, `${red()} red pixels`);
+  // MASTER opens no popup: it names its level on the bottom line instead.
+  const bottom = () => area(6, 231, 228, 7);
+  const hint = bottom();
+  c.sim_control(3, 0, 512);                  // MASTER down from the simulator's 1023
+  peak(0.3);
+  check('MASTER opens no popup', red() < 100 && vbPage() === 0, `${red()} red pixels, page ${vbPage()}`);
+  check('and shows its level on the bottom line', !same(hint, bottom()), 'bottom line compared');
+  c.sim_control(3, 0, 1023);
+  peak(1.5);
   turn(SELECT, 1);
   peak(0.3);
   check('SELECT turns the bank, with the popup', vbPage() === 1 && red() > 800, `page ${vbPage()} red ${red()}`);

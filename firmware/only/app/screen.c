@@ -25,7 +25,7 @@
  *   - PRESETS, the song, and ALGORITHM, the word (T/S/R first, which opens
  *     the Trigger page; on a song's pages it is SINGS or LEAD), on every page; SELECT turns
  *     through the banks of KNOB 1-4;
- *   - the knob popup, while any encoder or MASTER turns;
+ *   - the knob popup, while any encoder turns;
  *   - the page buttons: HOME opens Words, ENV steps through Trigger, Sustain
  *     and Release, LFO opens Vibrato, EDIT steps through Formant 1-4, FX
  *     opens Space, GLO Clock, and a tap on SEQ steps through Parts, Mix and
@@ -35,7 +35,8 @@
  *     G#3 muting the four parts and A3 to C4 cueing phrases 1 to 4;
  *   - the Bluetooth page, on ARP (ARP again goes back);
  *   - the keys, which play the Verbalizer, and OCT - / OCT +;
- *   - MASTER, which is still the stock output level;
+ *   - MASTER, which is still the stock output level (its level shows on the
+ *     bottom line, with no popup);
  *   - green CRT colours.
  */
 #include "instrument.h"
@@ -946,7 +947,7 @@ static __attribute__((noinline, cold, minsize)) void monks_draw(void)
     text(6, 231, hint, 1, DIM, BACK);
 }
 /*
- * The knob popup. While an encoder (or MASTER) turns, a window covers the
+ * The knob popup. While an encoder turns, a window covers the
  * page: the eye, three times the header's, looks where the knob would point
  * on a dial drawn around it (lower left is the bottom of the scale, lower
  * right the top); right of it a rounded, inset window lists the value
@@ -957,7 +958,7 @@ static __attribute__((noinline, cold, minsize)) void monks_draw(void)
  * The popup's state is gathered in popup_update(), once a frame, so that
  * every band of a frame draws the same thing.
  */
-enum { POP_SELECT = 0, POP_MASTER = 7, POP_MS = 2000U, POP_STEP_MS = 33U };
+enum { POP_SELECT = 0, POP_MS = 2000U, POP_STEP_MS = 33U };
 enum { BIG_X = 58, BIG_Y = 66, BIG_S = 3, IRIS_REACH = 12, DIAL_R = 46, DIAL_BOX = 50,
        WIN_X = 116, WIN_Y = 8, WIN_S = 116, WIN_R = 10, ROW_PITCH = 30,
        WIN_FILL = 0x0240, WIN_BAND = 0x0340, NO_ANGLE = 999 };
@@ -983,16 +984,13 @@ static int isin(int degrees)
     if (i < 18) v += (sine_5[i + 1] - sine_5[i]) * (degrees % 5) / 5;
     return sign * v;
 }
-/* What SELECT, MASTER or a slot shows at position `at`. */
+/* What SELECT or a slot shows at position `at`. */
 static void pop_text_at(int at, char out[12])
 {
     out[0] = 0;
     if (pop_encoder == POP_SELECT) {
         const char *name = fm1_vb_page_name(fm1_vb_page_at((unsigned)at));
         memcpy(out, name, strlen(name) + 1);
-    } else if (pop_encoder == POP_MASTER) {
-        if (at) decimal(out, at, 1);
-        else memcpy(out, "MUTED", 6);
     } else {
         fm1_vb_scale_text(vb_page, pop_encoder - 1, at, out);
     }
@@ -1018,12 +1016,6 @@ static void pop_scale(fm1_vb_scale *scale)
             if (pop_knobs[0]) strcat(pop_knobs, "  ");
             strcat(pop_knobs, label);
         }
-    } else if (pop_encoder == POP_MASTER) {
-        sc.at = (int)((fm1_engine_output_level() * 100U + 63U) / 127U);
-        sc.hi = 100;
-        pop_name = "MASTER";
-        pop_help = "THE OUTPUT LEVEL, 0 TO 100: THE PANEL'S ONE ANALOGUE KNOB.";
-        strcpy(pop_where, "MASTER");
     } else {
         unsigned slot = pop_encoder - 1;
         (void)fm1_vb_scale_of(vb_page, slot, &sc);
@@ -1842,7 +1834,6 @@ void groove_screen_control(void)
         notice = master_notice;
         notice_until = now + 1200U;
     }
-    if (master_changed && page == VERBALIZER) popup_open(POP_MASTER, now);
     if (pressed) pop_open = 0; /* a button closes the knob popup */
     if (now - health_at >= 500U) {
         struct fm1_audio_stats dma;
