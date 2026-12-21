@@ -79,7 +79,7 @@ int fm1_verbalizer_set_crackle(unsigned on);
  *
  * There are FM1_VERBALIZER_SEQUENCES sequences, loops written from the keys
  * (arr_pattern), empty at first; FM1_VERBALIZER_TEMPLATES song templates
- * (song_template.h), of which the first, REGGAE, is what a fresh FM-1
+ * (song_template.h), of which the first, SHANTY, is what a fresh FM-1
  * starts with; and FM1_VERBALIZER_SONGS arrangements of
  * the hymn. _song() is what PLAY plays: FM1_SONG_SEQUENCE + n, sequence n;
  * FM1_SONG_TEMPLATE + n, template n;

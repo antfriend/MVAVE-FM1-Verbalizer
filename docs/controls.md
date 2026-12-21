@@ -64,16 +64,16 @@ Each key says the chosen word at its pitch. The word ends on its own; holding th
 | 30–39 | why | | 150–159 | hello |
 | 40–49 | you | | 160–169 | robot |
 | 50–59 | oh | | 170–179 | seven |
-| 60–69 | la | | 180–189 | jah |
-| 70–79 | ah-oo | | 190–199 | doo |
-| 80–89 | really | | 200–209 | sound-system (SND-SYS on the screen) |
-| 90–99 | mama | | 210–219 | rasta |
-| 100–109 | no | | 220–229 | chant |
-| 110–119 | now | | 230–255 | babylon |
+| 60–69 | la | | 180–189 | doo |
+| 70–79 | ah-oo | | 190–199 | sound-system (SND-SYS on the screen) |
+| 80–89 | really | | 200–209 | chant |
+| 90–99 | mama | | 210–219 | heave |
+| 100–109 | no | | 220–229 | ho |
+| 110–119 | now | | 230–255 | away |
 
 Up to 1.4.0 there were eighteen words, each 15 of the knob wide. A sound saved by those versions keeps its word, but a score's `pot 0` or a MIDI controller 102 set for them now picks another one.
 
-"blah" is the original's one word, and knob 0 did nothing in the original. The other twenty-three are additions; "seven" is the word Chip Gracey tuned the vocal tract on. In them the duration knob stretches the vowels and glides and leaves the consonants as they are, and each has a small rise or fall of pitch built in. They have been balanced for loudness and checked on spectrograms, but most are **not yet tuned by ear**: expect some to need work. The last six, jah to babylon, have been heard on the FM-1 and sound right.
+"blah" is the original's one word, and knob 0 did nothing in the original. The other twenty-three are additions; "seven" is the word Chip Gracey tuned the vocal tract on. In them the duration knob stretches the vowels and glides and leaves the consonants as they are, and each has a small rise or fall of pitch built in. They have been balanced for loudness and checked on spectrograms, but most are **not yet tuned by ear**: expect some to need work. Doo, sound-system and chant have been heard on the FM-1 and sound right; heave, ho and away (2026-12-20, for SHANTY; they replaced jah, rasta and babylon) have not been heard on the FM-1 yet.
 
 A build can leave the additions out (`VB_NO_EXTRAS`, see `engine/vb_platform.h`); then "blah" is the only word. The FM-1 firmware keeps them.
 

@@ -6,7 +6,7 @@
 //
 // screen is one of: title (the default), words, trigger, parts, rec,
 // sequence (two tracks written, REC on), playing (the same, looping),
-// template and voices (REGGAE's two pages, playing), lead (REC on, writing
+// template and voices (SHANTY's two pages, playing), lead (REC on, writing
 // one's own), lounge (LOUNGE, playing).
 // The default scale is 4 (960 x 960) and the default simulator is
 // ../fm1_open_only/build/web/simulator.wasm, as for tests/web_only_smoke.mjs.
@@ -34,7 +34,7 @@ const turn = (encoder, detents) => { for (let i = 0; i < Math.abs(detents); i++)
 const SCL = 3, HOME = 8, SEQ = 11, REC = 13, PRESETS = 6;
 
 run(0.5);
-if (!['title', 'template', 'voices', 'lead', 'lounge'].includes(screen)) turn(PRESETS, 20);   // from REGGAE to HYMN
+if (!['title', 'template', 'voices', 'lead', 'lounge'].includes(screen)) turn(PRESETS, 20);   // from SHANTY to HYMN
 switch (screen) {
   case 'title': press(SCL); break;
   case 'words': press(HOME); break;

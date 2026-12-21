@@ -66,12 +66,12 @@ A generator in `tools/` writes the C table, as `tools/monks_ref.py` already does
 
 **Progress (2026-12-17): stage 1 is built, and the sound does not change.**
 
-- [engine/phonemes.ttdb.md](../engine/phonemes.ttdb.md) has 72 records: one for each phoneme (36 records for the 37 numbers, since silence is both 0 and 2), one for each of the 13 sounds only the words use, and one for each of words 1–23. Blah is phoneme 34 and word 0 in one record. Each record has its values on machine lines (`**SOUND** id:M slot:0 f1_hz:250 …`), prose for people, and an `[ew]` block.
+- [engine/phonemes.ttdb.md](../engine/phonemes.ttdb.md) has 71 records: one for each phoneme (36 records for the 37 numbers, since silence is both 0 and 2), one for each of the 12 sounds only the words use, and one for each of words 1–23. Blah is phoneme 34 and word 0 in one record. Each record has its values on machine lines (`**SOUND** id:M slot:0 f1_hz:250 …`), prose for people, and an `[ew]` block.
 - `conf` says how settled a sound is by ear:
   - 230: Chip Gracey's values, as he had them (10 records)
-  - 200: his values with the port's correction, or the port's own and checked on the FM-1 (18: since 2026-12-17 also the six words added that day, which sound right on the FM-1)
-  - 110: added in the port, not yet tuned by ear (44)
-  - 90: added and not yet heard on the FM-1 (none now: ZH and the six words added on 2026-12-17 were heard on the FM-1 that day, ZH as the j of jah)
+  - 200: his values with the port's correction, or the port's own and checked on the FM-1 (15: since 2026-12-17 also the words added that day, which sound right on the FM-1; jah, rasta and babylon, and ZH with jah, were taken out on 2026-12-20)
+  - 110: added in the port, not yet tuned by ear (43)
+  - 90: added and not yet heard on the FM-1 (3: heave, ho and away, added on 2026-12-20 for SHANTY)
 - Edges:
   - `uses>` goes from a word to each sound it is made of.
   - `derived_from>` goes from six of the words' vowels to the table vowels whose formants they copy.

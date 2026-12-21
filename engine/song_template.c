@@ -12,7 +12,7 @@
 
 /* The words, as voice.c numbers them (0 is BLAH). */
 enum { YEAH = 1, WOW, WHY, YOU, OH, LA, AHOO, REALLY, MAMA, NO, NOW, ONE, AMEN, YES, HELLO, ROBOT,
-       SEVEN, JAH, DOO, SOUND_SYSTEM, RASTA, CHANT, BABYLON };
+       SEVEN, DOO, SOUND_SYSTEM, CHANT, HEAVE, HO, AWAY };
 
 /* A chord: its root in semitones above the tonic, and its kind: a triad,
  * major if it does not say, or with a seventh. */
@@ -32,31 +32,32 @@ typedef struct {
     char    tune[TPL_BARS][ARR_BAR_STEPS + 1];
 } progression;
 
-static const progression reggae[TPL_CHORDS] = {
-    /* ROOTS: Am Am G G, Am Am F G */
-    {{0 | MINOR, 0 | MINOR, 10, 10, 0 | MINOR, 0 | MINOR, 8, 10},
-     {"..0-3-0-5-3-0---", "..0-3-0-y-----..", "..2-5-2-y-2-y---", "................",
-      "..7-5-3-5-3-0---", "..7-5-3-0-----..", "..8-7-5-3-5-3---", "2---y---........"}},
-    /* DUB: Am for four bars, Dm, Am: room for the echo */
-    {{0 | MINOR, 0 | MINOR, 0 | MINOR, 0 | MINOR, 5 | MINOR, 5 | MINOR, 0 | MINOR, 0 | MINOR},
-     {"0---..3---0-....", "..7-----5-3-....", "0---..3---5-....", "................",
-      "5---..8---5-....", "..c-----a-8-....", "7---..5---3-....", "0-----.........."}},
-    /* LIONS: Am F C G */
-    {{0 | MINOR, 8, 3, 10, 0 | MINOR, 8, 3, 10},
-     {"0-0-3---5-3-....", "3-3-0---3-0-....", "7-7-a---7-5-3-..", "................",
-      "0-3-5-7---5-3-..", "8---7-5-3-5-3-..", "7---5-3-7------.", "5-2---.........."}},
-    /* SUNNY: A A D E */
-    {{0, 0, 5, 7, 0, 0, 5, 7},
-     {"..4-4-2-0---2---", "..4-4-7-4-2-0-..", "..5-5-4-5---9---", "................",
-      "..7-7-4-7---9---", "..c---9-7-4-....", "..9-9-7-5---4---", "2---v---........"}},
-    /* LOVERS: A F#m Bm E */
-    {{0, 9 | MINOR, 2 | MINOR, 7, 0, 9 | MINOR, 2 | MINOR, 7},
-     {"4---4-5-4---0---", "0---0-2-0---x---", "5---5-7-5---2---", "................",
-      "7---7-9-7---4---", "4---4-5-4---0---", "9-7-5---2-5-2---", "z---2---........"}},
-    /* COAST: A G D A */
-    {{0, 10, 5, 0, 0, 10, 5, 0},
-     {"0-4-7---4-7-....", "5-2-a---5-2-....", "9-7-5---9-7-5---", "................",
-      "c---7-4-7---....", "a---5-2-5---....", "9---5-0-5-7-9---", "7---4---........"}}
+/* In bars four and eight the lead calls once and the crew answers. */
+static const progression shanty[TPL_CHORDS] = {
+    /* BOSUN: Dm Dm C C, Dm Dm Am Dm */
+    {{0 | MINOR, 0 | MINOR, 10, 10, 0 | MINOR, 0 | MINOR, 7 | MINOR, 0 | MINOR},
+     {"0---0-3-7---7---", "5-3-2-3-0-------", "2---2-0-y---5---", "2---............",
+      "7---7-5-3---7---", "a---8-7-5-3-....", "7-5-3-2-0---2---", "0---............"}},
+    /* TIDE: Dm F C Dm, twice */
+    {{0 | MINOR, 3, 10, 0 | MINOR, 0 | MINOR, 3, 10, 0 | MINOR},
+     {"7---5-3-0---3---", "7---7-a-7---3---", "5---2-y-2---5---", "0---............",
+      "7---5-3-0---3---", "a---c-a-7---3---", "5---7-5-2---y---", "0---............"}},
+    /* ANCHOR: Dm G Dm C, Dm G Am Dm */
+    {{0 | MINOR, 5, 0 | MINOR, 10, 0 | MINOR, 5, 7 | MINOR, 0 | MINOR},
+     {"0-0-3-5-7---3---", "5-5-9-7-5---0---", "3-3-2-0-3---7---", "5---............",
+      "7-7-a-9-7---3---", "5-5-9-c-9---5---", "7---5-3-2---y---", "0---............"}},
+    /* HARBOR: D G D A, D G A D */
+    {{0, 5, 0, 7, 0, 5, 7, 0},
+     {"0---4-7-c---7---", "9---7-5-9---5---", "4---2-0-4---7---", "2---............",
+      "7-7-4-7-c---9---", "9-9-5-9-c---9---", "7---4-2-z---2---", "0---............"}},
+    /* GALE: Dm Bb C Dm, Dm Bb C A */
+    {{0 | MINOR, 8, 10, 0 | MINOR, 0 | MINOR, 8, 10, 7},
+     {"c---a-8-7---3---", "8---7-3-0---3---", "2---5-7-5---2---", "0---............",
+      "7-7-c-a-7---3---", "8-8-7-5-3---0---", "2---5-2-y---2---", "z---............"}},
+    /* LANTERN: D Bm G A, twice */
+    {{0, 9 | MINOR, 5, 7, 0, 9 | MINOR, 5, 7},
+     {"4---2-0-4---7---", "9---7-4-0---4---", "9---7-5-4---2---", "2---............",
+      "4-4-7-9-c---9---", "9-9-7-4-0---4---", "5---9-7-5---4---", "2---............"}}
 };
 
 static const progression lounge[TPL_CHORDS] = {
@@ -98,12 +99,12 @@ typedef struct {
     uint8_t swing;
 } groove;
 
-static const groove reggae_groove[TPL_GROOVES] = {
-    {{"....1---..5-1-..", "....1-----3-5-.."}, "......x.......x.", 0},    /* ONE DROP */
-    {{"1---..1-3---5-..", "1---..1-5---3-.."}, "..x...x...x...x.", 0},    /* SKANK */
-    {{"1-1-..3-5-..5-3-", "1-1-..5-8-..5-3-"}, "..x...x...x...xx", 0},    /* ROCKERS */
-    {{"1---1---1-3-5-3-", "1---1---8-5-3-5-"}, "..x...xx..x...xx", 0},    /* STEPPERS */
-    {{"1-1-3-5-8-5-3-5-", "1-1-5-3-1-3-5-8-"}, "..xx..xx..xx..xx", 0}     /* BUBBLE */
+static const groove shanty_groove[TPL_GROOVES] = {
+    {{"1---------------", "5-----------a---"}, "x-----------....", 0},    /* DRIFT */
+    {{"1-------5-------", "1-------5---a---"}, "....x-......x-..", 0},    /* CAPSTAN */
+    {{"1---..5-1---..5-", "1---..5-8---..a-"}, "..x-..x-..x-..x-", 4},    /* JIG */
+    {{"1-..5-..1-..5-..", "1-..5-..3-..a-.."}, "..x...x...x...x.", 0},    /* HAUL */
+    {{"1-1-5-5-1-1-5-5-", "1-1-5-5-3-3-a-a-"}, "..xx..xx..xx..xx", 0}     /* STORM */
 };
 
 static const groove lounge_groove[TPL_GROOVES] = {
@@ -127,10 +128,10 @@ static const struct {
     uint8_t tempo, key, groove, echo;       /* as the settings start */
     uint8_t backing_sings, backing, lead;
 } kinds[TPL_KINDS] = {
-    /* the bass heavy, the lead next, the backing voices' chops about as loud
-     * but short. At 73 BPM the original's 204 ms echo is a sixteenth. */
-    {reggae, reggae_groove, {0, 1, 2}, 8, 6,
-     {255, 200, 255, 255}, {34, 22, 22, 22}, {0, 0, 0, 0}, 73, 9, 1, 6, ARR_WORD, JAH, YEAH},
+    /* an oom-pah bass, the crew's HO on the off-beats and held in bars four
+     * and eight, the lead in front with a little vibrato */
+    {shanty, shanty_groove, {0, 1, 2}, 4, 10,
+     {230, 200, 200, 255}, {30, 24, 24, 24}, {0, 0, 0, 4}, 100, 9, 1, 3, ARR_WORD, HO, HEAVE},
     /* the lead in front, the choir soft */
     {lounge, lounge_groove, {3, 4, 2}, 0, 14,
      {255, 110, 130, 255}, {28, 36, 36, 30}, {0, 3, 3, ARR_SLIDE | 8}, 88, 5, 2, 3, ARR_VOWEL, DOO, YOU}
@@ -141,10 +142,10 @@ static const struct {
 #define LINE 6
 #define SHEETS 5
 static const uint8_t lyrics[SHEETS][TPL_BARS][LINE] = {
-    {{YES, RASTA, CHANT, NOW, YEAH, OH}, {CHANT, BABYLON, NO, NO, OH, OH},
-     {ONE, SOUND_SYSTEM, CHANT, NOW, YEAH, OH}, {JAH, YEAH, OH, OH, OH, OH},
-     {YOU, RASTA, CHANT, NOW, YEAH, OH}, {WHY, BABYLON, WHY, NO, NO, OH},
-     {ONE, MAMA, ONE, JAH, YEAH, OH}, {YES, JAH, OH, OH, OH, OH}},
+    {{HEAVE, HO, AWAY, NOW, HEAVE, HO}, {AWAY, AWAY, HO, OH, OH, OH},
+     {HELLO, MAMA, AWAY, NOW, HO, HO}, {HEAVE, HO, OH, OH, OH, OH},
+     {ONE, SEVEN, HEAVE, HO, AWAY, HO}, {AWAY, AWAY, NOW, OH, OH, OH},
+     {HEAVE, HO, HEAVE, HO, AWAY, HO}, {AWAY, HO, OH, OH, OH, OH}},
     {{HELLO, YOU, OH, YOU, YEAH, OH}, {WHY, WHY, NO, NOW, OH, OH},
      {REALLY, YOU, REALLY, YOU, OH, OH}, {OH, YEAH, OH, OH, OH, OH},
      {MAMA, YES, MAMA, NOW, YEAH, OH}, {WOW, YOU, WOW, YOU, OH, OH},

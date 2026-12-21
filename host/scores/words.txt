@@ -171,45 +171,45 @@ off 49
 off 52
 wait 300
 
-# the words added after 1.4: jah, doo, sound-system, rasta, chant, babylon
+# the words added after 1.4: doo, sound-system, chant (2026-12-17), heave, ho, away (2026-12-20)
 pot 1 40
 
-# jah
+# doo
 pot 0 185
 on 45
 wait 1100
 off 45
 wait 300
 
-# doo
+# sound-system
 pot 0 195
 on 45
 wait 1100
 off 45
 wait 300
 
-# sound-system
+# chant
 pot 0 205
 on 45
 wait 1100
 off 45
 wait 300
 
-# rasta
+# heave
 pot 0 215
 on 45
 wait 1100
 off 45
 wait 300
 
-# chant
+# ho
 pot 0 225
 on 45
 wait 1100
 off 45
 wait 300
 
-# babylon
+# away
 pot 0 235
 on 45
 wait 1100

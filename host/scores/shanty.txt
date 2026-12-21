@@ -1,0 +1,29 @@
+# The SHANTY song template, two rounds as written (eight bars at 100 BPM is
+# 19.2 s), then a round of each of its other chords and grooves. Render with:
+#   verbalize host/scores/shanty.txt shanty.wav 44100
+
+wait 300
+template shanty
+arrange
+wait 38400
+
+# the other chord progressions, eight bars each, the groove changing
+template chords 1
+template groove 0
+wait 19200
+template chords 2
+template groove 2
+template lead 2
+wait 19200
+template chords 3
+template groove 3
+wait 19200
+template chords 4
+template lead 3
+template groove 1
+wait 19200
+template chords 5
+template groove 4
+wait 19200
+arrange off
+wait 3000

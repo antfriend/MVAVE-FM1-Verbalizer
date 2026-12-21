@@ -9,9 +9,10 @@
  *   part 2  a backing voice, right: its fifth, or seventh if it has one
  *   part 3  the lead
  *
- * REGGAE: slow, the backing voices chopping on the off-beats. The lead calls
- * for three bars; in the fourth it rests and the backing voices answer with
- * a long chord.
+ * SHANTY: a sea shanty, an old-timey march. The bass goes oom-pah, the
+ * backing voices are the crew, chanting HO on the off-beats; the lead calls
+ * for three bars, and in the fourth it sings one note and the crew answers
+ * with a long chord.
  *
  * LOUNGE: swung, the bass walking through seventh chords, the backing voices
  * a soft choir on the third and the seventh, and a crooning lead that slides
@@ -30,7 +31,7 @@
 extern "C" {
 #endif
 
-typedef enum { TPL_REGGAE, TPL_LOUNGE, TPL_KINDS } tpl_kind;
+typedef enum { TPL_SHANTY, TPL_LOUNGE, TPL_KINDS } tpl_kind;
 
 #define TPL_BARS     ARR_PATTERN_BARS
 #define TPL_STEPS    ARR_PATTERN_STEPS

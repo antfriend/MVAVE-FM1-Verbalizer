@@ -50,7 +50,7 @@ VB_COLD_CODE void arr_default(arrangement *a, monks_piece piece)
 }
 
 /* Words-mode words by number, as voice.c lists them. */
-enum { W_YEAH = 1, W_WOW = 2, W_OH = 5, W_LA = 6, W_AMEN = 13, W_HELLO = 15, W_ROBOT = 16, W_DOO = 19 };
+enum { W_YEAH = 1, W_WOW = 2, W_OH = 5, W_LA = 6, W_AMEN = 13, W_HELLO = 15, W_ROBOT = 16, W_DOO = 18 };
 
 VB_COLD_CODE static void loop_all(arrangement *a)
 {

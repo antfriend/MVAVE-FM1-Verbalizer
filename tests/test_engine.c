@@ -2873,19 +2873,20 @@ static void test_template(void)
     unsigned key, chords, groove, i, k, part, bad = 0;
     int32_t loudest = 0;
 
-    tpl_default(&t, &a, TPL_REGGAE);
+    tpl_default(&t, &a, TPL_SHANTY);
     tpl_expand(&t, &a, &first);
-    CHECK(a.tempo == 73 && first.bars == 8 && a.part[0].sings == ARR_WORD && a.part[3].level == 255);
-    /* A minor: the bass on A1, the backing on C4 and E4, the lead from A3 */
-    CHECK(first.step[0][0] == (33 - 20) * 4 && first.step[1][2] == (60 - 20) * 4 &&
-          first.step[2][2] == (64 - 20) * 4 && first.step[3][2] == (57 - 20) * 4);
-    /* a word a note: YES, RASTA; none elsewhere */
-    CHECK(first.say[2] == 14 + 1 && first.say[4] == 21 + 1 && first.say[3] == 0);
-    /* bar four: the lead rests, the backing holds its answer */
-    for (k = 48; k < 64; k++)
+    CHECK(a.tempo == 100 && first.bars == 8 && a.part[0].sings == ARR_WORD && a.part[3].level == 255);
+    /* A minor: the bass on A1, the crew on C4 and E4, the lead from A3 */
+    CHECK(first.step[0][0] == (33 - 20) * 4 && first.step[1][4] == (60 - 20) * 4 &&
+          first.step[2][4] == (64 - 20) * 4 && first.step[3][0] == (57 - 20) * 4);
+    /* a word a note: HEAVE, HO; none elsewhere */
+    CHECK(first.say[0] == 21 + 1 && first.say[4] == 22 + 1 && first.say[2] == 0);
+    /* bar four: the lead calls once, then rests while the crew holds its answer */
+    for (k = 52; k < 64; k++)
         bad += first.step[3][k] != ARR_TAKE_REST;
-    CHECK(!bad && first.step[1][56] != ARR_TAKE_TIE && first.step[1][61] == ARR_TAKE_TIE &&
-          first.step[1][62] != ARR_TAKE_TIE);
+    CHECK(!bad && first.step[3][48] != ARR_TAKE_REST && first.step[3][51] == ARR_TAKE_TIE &&
+          first.step[1][52] != ARR_TAKE_TIE && first.step[1][61] == ARR_TAKE_TIE &&
+          first.step[1][62] == ARR_TAKE_REST);
     for (kind = 0; kind < TPL_KINDS; kind++)
     for (key = 0; key < 12; key++)
         for (chords = 0; chords < TPL_CHORDS; chords++)
@@ -2914,10 +2915,10 @@ static void test_template(void)
     CHECK(bad == 0);
 
     /* the balance takes from one side, never from the bass */
-    tpl_default(&t, &a, TPL_REGGAE);
+    tpl_default(&t, &a, TPL_SHANTY);
     t.balance = TPL_BALANCE;
     tpl_expand(&t, &a, &pat);
-    CHECK(a.part[0].level == 255 && a.part[1].level == 0 && a.part[2].level == 0 && a.part[3].level == 255);
+    CHECK(a.part[0].level == 230 && a.part[1].level == 0 && a.part[2].level == 0 && a.part[3].level == 255);
     t.balance = -5;
     tpl_expand(&t, &a, &pat);
     CHECK(a.part[1].level == 200 && a.part[3].level == 127);
@@ -2934,7 +2935,7 @@ static void test_template(void)
     tpl_own_keep(&t, &pat);
     tpl_expand(&t, &a, &pat);
     CHECK(t.own && t.lead == TPL_LEAD_LYRIC && pat.step[3][4] == (60 - 20) * 4 && pat.step[3][7] == ARR_TAKE_TIE &&
-          pat.step[3][2] == ARR_TAKE_REST && pat.say[4] == 14 + 1);
+          pat.step[3][2] == ARR_TAKE_REST && pat.say[4] == 21 + 1);
     t.key = 11;
     tpl_expand(&t, &a, &pat);
     CHECK(pat.step[3][4] == (62 - 20) * 4);
@@ -2953,8 +2954,8 @@ static void test_template(void)
     tpl_expand(&t, &a, &pat);
     CHECK(t.key < 12 && t.chords < TPL_CHORDS && t.groove < TPL_GROOVES && t.lead <= TPL_LEAD_SUNG);
 
-    /* it plays: a loop is 8 bars at 73 BPM, 26.3 s */
-    tpl_default(&t, &a, TPL_REGGAE);
+    /* it plays: a loop is 8 bars at 100 BPM, 19.2 s */
+    tpl_default(&t, &a, TPL_SHANTY);
     tpl_expand(&t, &a, &pat);
     vb_init(&vb);
     vb_render_stereo(&vb, left, right, VB_SAMPLE_RATE / 10);
@@ -2969,7 +2970,7 @@ static void test_template(void)
                 loudest = right[k];
         }
         if (i == 12)
-            CHECK(vb.arr.v[3].say == 21 + 1 || vb.arr.v[3].say == 22 + 1);
+            CHECK(vb.arr.v[3].say == 23 + 1 || vb.arr.v[3].say == 11 + 1);
     }
     CHECK(vb_arrange_playing(&vb) && vb.arr.notes[3] > 35 && vb.arr.cap.lost == 0 && total_dropped(&vb) == 0);
     CHECK(loudest > 0x10000000 && loudest < 0x7FFFFFFF);

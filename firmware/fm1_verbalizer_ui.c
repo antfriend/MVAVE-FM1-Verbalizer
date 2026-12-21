@@ -133,7 +133,7 @@ static const char *const help[LABELS][2] = {
     [L_PAN]    = {"PAN", "WHERE THE PART SITS, FROM -50 AT THE LEFT TO +50 AT THE RIGHT."},
     [L_PLAYS]  = {"PLAYS", "ON, MUTE OR SOLO. ONCE ANY PART IS SOLOED ONLY THE SOLOED PARTS SING. "
                   "SEQ HELD WITH F3 TO G#3 MUTES PARTS AS IT PLAYS."},
-    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, LOOPS YOU WRITE FROM THE KEYS (REC); REGGAE "
+    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, LOOPS YOU WRITE FROM THE KEYS (REC); SHANTY "
                   "AND LOUNGE, SONGS TO BEND; ARR 1 TO 6, ARRANGEMENTS OF THE HYMN; SEVEN AND HYMN AS CHIP GRACEY'S PROPELLER SANG THEM. "
                   "SEQ (BUTTON) OPENS ITS PAGES."},
     [L_CHAIN]  = {"CHAIN SLOT", "WHICH STEP OF THE ARRANGEMENT'S CHAIN PHRASE EDITS, OF UP TO SIXTEEN. "
@@ -160,7 +160,7 @@ static const char *const help[LABELS][2] = {
     [L_KEY]    = {"KEY", "THE KEY OF THE WHOLE SONG, YOUR OWN LEAD TOO."},
     [L_CHORDS] = {"CHORDS", "SIX CHORD PROGRESSIONS, EACH WITH ITS OWN TUNE."},
     [L_GROOVE] = {"GROOVE", "FROM SPARSE TO BUSY: THE BASS LINE, WHERE THE BACKING VOICES SING AND, IN "
-                  "LOUNGE, HOW HARD IT SWINGS."},
+                  "JIG AND LOUNGE, HOW HARD IT SWINGS."},
     [L_LEAD]   = {"LEAD VOICE", "WHAT THE LEAD SINGS: OFF, TO PLAY IT YOURSELF; LYRIC 1 TO 3, A WORD A "
                   "NOTE; OR ONE SOUND ON EVERY NOTE. ON THESE PAGES THE KEYS SING IT. REC WRITES A "
                   "LEAD OF YOUR OWN."},
@@ -282,12 +282,12 @@ static const struct {
 static const char sync_names[3][5] = {"AUTO", "INT", "EXT"};
 static const char plays_names[3][5] = {"ON", "MUTE", "SOLO"};
 static const char key_names[12][3] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const char template_names[TPL_KINDS][7] = {"REGGAE", "LOUNGE"};
+static const char template_names[TPL_KINDS][7] = {"SHANTY", "LOUNGE"};
 static const char chords_names[TPL_KINDS][TPL_CHORDS][8] = {
-    {"ROOTS", "DUB", "LIONS", "SUNNY", "LOVERS", "COAST"},
+    {"BOSUN", "TIDE", "ANCHOR", "HARBOR", "GALE", "LANTERN"},
     {"MOON", "VELVET", "SMOKE", "NEON", "MARTINI", "RAIN"}};
 static const char groove_names[TPL_KINDS][TPL_GROOVES][9] = {
-    {"ONE DROP", "SKANK", "ROCKERS", "STEPPERS", "BUBBLE"},
+    {"DRIFT", "CAPSTAN", "JIG", "HAUL", "STORM"},
     {"STRAIGHT", "EASY", "SWING", "SHUFFLE", "HARD"}};
 
 /* Phonemes by name (docs/phonemes.md), five characters each. Below 3 is
@@ -314,7 +314,7 @@ static const char phonemes[] =
 static const char words[VB_WORDS][7] = {
     "BLAH", "YEAH", "WOW", "WHY", "YOU", "OH", "LA", "AH-OO", "REALLY",
     "MAMA", "NO", "NOW", "ONE", "AMEN", "YES", "HELLO", "ROBOT", "SEVEN",
-    "JAH", "DOO", "SND-SYS", "RASTA", "CHANT", "BABYLON"
+    "DOO", "SND-SYS", "CHANT", "HEAVE", "HO", "AWAY"
 };
 #else
     "BLAH\0AH\0\0\0";

@@ -953,25 +953,6 @@ touched:1797465600
 
 ---
 
-@LAT-49LON16 | created:1797465600 | updated:1797552852 | relates:
-[ew]
-conf:110
-rev:1
-sal:0
-touched:1797552852
-[/ew]
-
-## zh (word)
-
-*The zh of the j in jah, after a d.*
-
-**SOUND** id:ZH slot:26 f1_hz:300 f2_hz:2000 f3_hz:2500 f4_hz:3400 voice:14 aa:0 fa:10 ff_hz:2700 na:0 nf_hz:0
-
-- **Class:** fricative, postalveolar
-- Added in the port: checked on spectrograms and balanced for loudness, not yet tuned by ear on its own. Added 2026-12-17 with the six new words, and heard on the FM-1 the same day as the j of jah, which sounds right.
-
----
-
 @LAT0LON-120 | created:1797465600 | updated:1797465600 | relates:
 [ew]
 conf:230
@@ -1430,42 +1411,19 @@ touched:1797465600
 
 ---
 
-@LAT0LON60 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-35LON0,uses>@LAT-49LON16,uses>@LAT5LON40
+@LAT0LON70 | created:1797465600 | updated:1797724800 | relates:uses>@LAT-35LON0,uses>@LAT53LON66
 [ew]
 conf:200
-rev:1
+rev:2
 sal:0
-touched:1797552852
-[/ew]
-
-## jah
-
-*Words mode's word 18.*
-
-**WORD** number:18 screen:JAH
-**STEP** sound:D time:25 pitch:0
-**STEP** sound:ZH time:45 pitch:0
-**STEP** sound:AH time:len30 pitch:0
-**STEP** sound:AH time:len90 pitch:0
-
-- **Class:** word
-- Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
-
----
-
-@LAT0LON70 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-35LON0,uses>@LAT53LON66
-[ew]
-conf:200
-rev:1
-sal:0
-touched:1797552852
+touched:1797724800
 [/ew]
 
 ## doo
 
-*Words mode's word 19.*
+*Words mode's word 18.*
 
-**WORD** number:19 screen:DOO
+**WORD** number:18 screen:DOO
 **STEP** sound:D time:30 pitch:0
 **STEP** sound:D time:15 pitch:0
 **STEP** sound:OO time:len30 pitch:0
@@ -1473,22 +1431,23 @@ touched:1797552852
 
 - **Class:** word
 - Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
+- Renumbered 2026-12-20, when jah, rasta and babylon were taken out.
 
 ---
 
-@LAT0LON80 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-50LON0,uses>@LAT5LON40,uses>@LAT53LON66,uses>@LAT-20LON0,uses>@LAT36LON-55,uses>@LAT-80LON0,uses>@LAT-34LON1,uses>@LAT26LON-44,uses>@LAT-20LON-40
+@LAT0LON80 | created:1797465600 | updated:1797724800 | relates:uses>@LAT-50LON0,uses>@LAT5LON40,uses>@LAT53LON66,uses>@LAT-20LON0,uses>@LAT36LON-55,uses>@LAT-80LON0,uses>@LAT-34LON1,uses>@LAT26LON-44,uses>@LAT-20LON-40
 [ew]
 conf:200
-rev:1
+rev:2
 sal:0
-touched:1797552852
+touched:1797724800
 [/ew]
 
 ## sound-system
 
-*Words mode's word 20.*
+*Words mode's word 19.*
 
-**WORD** number:20 screen:SND-SYS
+**WORD** number:19 screen:SND-SYS
 **STEP** sound:S time:25 pitch:0
 **STEP** sound:S time:45 pitch:0
 **STEP** sound:AH time:len20 pitch:0
@@ -1508,50 +1467,23 @@ touched:1797552852
 
 - **Class:** word
 - Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
+- Renumbered 2026-12-20, when jah, rasta and babylon were taken out.
 
 ---
 
-@LAT0LON90 | created:1797465600 | updated:1797552852 | relates:uses>@LAT35LON30,uses>@LAT5LON40,uses>@LAT-50LON0,uses>@LAT-80LON0,uses>@LAT-34LON1
+@LAT0LON100 | created:1797465600 | updated:1797724800 | relates:uses>@LAT-80LON0,uses>@LAT-34LON1,uses>@LAT-50LON15,uses>@LAT11LON-29,uses>@LAT-20LON0
 [ew]
 conf:200
-rev:1
+rev:2
 sal:0
-touched:1797552852
-[/ew]
-
-## rasta
-
-*Words mode's word 21.*
-
-**WORD** number:21 screen:RASTA
-**STEP** sound:R time:35 pitch:0
-**STEP** sound:AH time:len30 pitch:0
-**STEP** sound:AH time:len35 pitch:0
-**STEP** sound:S time:25 pitch:0
-**STEP** sound:S time:45 pitch:0
-**STEP** sound:QUIET time:18 pitch:0
-**STEP** sound:T time:8 pitch:0
-**STEP** sound:AH time:len20 pitch:-2
-**STEP** sound:AH time:len50 pitch:-2
-
-- **Class:** word
-- Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
-
----
-
-@LAT0LON100 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-80LON0,uses>@LAT-34LON1,uses>@LAT-50LON15,uses>@LAT11LON-29,uses>@LAT-20LON0
-[ew]
-conf:200
-rev:1
-sal:0
-touched:1797552852
+touched:1797724800
 [/ew]
 
 ## chant
 
-*Words mode's word 22.*
+*Words mode's word 20.*
 
-**WORD** number:22 screen:CHANT
+**WORD** number:20 screen:CHANT
 **STEP** sound:QUIET time:10 pitch:0
 **STEP** sound:T time:8 pitch:0
 **STEP** sound:SH time:12 pitch:0
@@ -1566,34 +1498,77 @@ touched:1797552852
 
 - **Class:** word
 - Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
+- Renumbered 2026-12-20, when jah, rasta and babylon were taken out.
 
 ---
 
-@LAT0LON110 | created:1797465600 | updated:1797552852 | relates:uses>@LAT-35LON-40,uses>@LAT11LON-29,uses>@LAT36LON-55,uses>@LAT42LON55,uses>@LAT5LON40,uses>@LAT-20LON0
+@LAT0LON130 | created:1797724800 | updated:1797724800 | relates:uses>@LAT-65LON55,uses>@LAT53LON-53,uses>@LAT-49LON-24
 [ew]
-conf:200
-rev:1
+conf:90
+rev:0
 sal:0
-touched:1797552852
+touched:1797724800
 [/ew]
 
-## babylon
+## heave
+
+*Words mode's word 21.*
+
+**WORD** number:21 screen:HEAVE
+**STEP** sound:H time:30 pitch:0
+**STEP** sound:H time:40 pitch:0
+**STEP** sound:EE time:len30 pitch:0
+**STEP** sound:EE time:len50 pitch:0
+**STEP** sound:V time:25 pitch:-1
+**STEP** sound:V time:35 pitch:-1
+
+- **Class:** word
+- Added in the port, 2026-12-20, for the SHANTY song's crew. Not yet heard on the FM-1.
+
+---
+
+@LAT0LON140 | created:1797724800 | updated:1797724800 | relates:uses>@LAT-65LON55,uses>@LAT23LON61,uses>@LAT53LON66
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1797724800
+[/ew]
+
+## ho
+
+*Words mode's word 22.*
+
+**WORD** number:22 screen:HO
+**STEP** sound:H time:30 pitch:0
+**STEP** sound:H time:35 pitch:0
+**STEP** sound:OH time:len40 pitch:0
+**STEP** sound:OH time:len60 pitch:0
+**STEP** sound:OO time:len40 pitch:-3
+
+- **Class:** word
+- Added in the port, 2026-12-20, for the SHANTY song's crew. Not yet heard on the FM-1.
+
+---
+
+@LAT0LON150 | created:1797724800 | updated:1797724800 | relates:uses>@LAT15LON20,uses>@LAT51LON89,uses>@LAT26LON-44,uses>@LAT53LON-53
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1797724800
+[/ew]
+
+## away
 
 *Words mode's word 23.*
 
-**WORD** number:23 screen:BABYLON
-**STEP** sound:B time:25 pitch:0
-**STEP** sound:B time:20 pitch:0
-**STEP** sound:AE time:len25 pitch:0
-**STEP** sound:AE time:len30 pitch:0
-**STEP** sound:B time:25 pitch:0
-**STEP** sound:B time:15 pitch:0
-**STEP** sound:IH time:len20 pitch:0
-**STEP** sound:L time:35 pitch:0
-**STEP** sound:AH time:len20 pitch:-2
-**STEP** sound:AH time:len35 pitch:-2
-**STEP** sound:N time:40 pitch:-2
-**STEP** sound:N time:60 pitch:-3
+**WORD** number:23 screen:AWAY
+**STEP** sound:UH time:len20 pitch:-2
+**STEP** sound:W time:30 pitch:0
+**STEP** sound:EH time:len30 pitch:0
+**STEP** sound:EH time:len40 pitch:0
+**STEP** sound:EE time:len40 pitch:-1
 
 - **Class:** word
-- Added in the port, 2026-12-17: checked on spectrograms and balanced for loudness. Checked on the FM-1 by ear the same day: it sounds right.
+- Added in the port, 2026-12-20, for the SHANTY song's lead. Not yet heard on the FM-1.

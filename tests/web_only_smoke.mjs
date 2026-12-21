@@ -20,7 +20,7 @@ let c;
 
 // Starts a fresh device. Without `flash` its storage is as from the factory;
 // with it, the device starts up on that storage, as after a power cycle. A
-// fresh one's song is REGGAE; most checks here want the hymn, the last one.
+// fresh one's song is SHANTY; most checks here want the hymn, the last one.
 function start(flash, song = 'hymn') {
   c = new WebAssembly.Instance(module, {}).exports;
   c._initialize();
@@ -572,7 +572,7 @@ const REC = 13;
   check('and SAVE rewrites it as the new record, knobs kept, without asking',
     word(now, KNOBS) === RECORD && word(now, KNOBS + 4) === 0 && same,
     `magic ${word(now, KNOBS).toString(16)} mode ${word(now, KNOBS + 4)} knobs ${same ? 'kept' : 'changed'}`);
-  check('with the song a fresh FM-1 has, REGGAE', now[KNOBS + 63] === 12, `song ${now[KNOBS + 63]}`);
+  check('with the song a fresh FM-1 has, SHANTY', now[KNOBS + 63] === 12, `song ${now[KNOBS + 63]}`);
 }
 
 // Parts that sing words and keystrokes (step 5): SINGS runs VOWEL, SEVEN,
@@ -773,7 +773,7 @@ const REC = 13;
   check('and plays', level > AUDIBLE, level.toFixed(4));
   // to an arrangement and back while it plays
   tapSeq();
-  turn(PRESETS, 6);                          // past REGGAE and LOUNGE to ARR 1
+  turn(PRESETS, 6);                          // past SHANTY and LOUNGE to ARR 1
   check('SONG ARR 1: Parts in place of Sequence', vbPage() === 12, `page ${vbPage()}`);
   peak(4.0);
   level = peak(1.0);
@@ -792,7 +792,7 @@ const REC = 13;
     steps(flash, 0, 0).slice(0, 8).join());
 }
 
-// REGGAE, the song template a fresh FM-1 starts on: SEQ opens Template and
+// SHANTY, the song template a fresh FM-1 starts on: SEQ opens Template and
 // Voices (pages 15 and 16), PLAY loops it, its eight settings change it as it
 // plays, the keys sing the lead over it, REC writes a lead of the player's
 // own, SEQ held + REC takes that back and then everything. SAVE keeps it.
@@ -808,7 +808,7 @@ const REC = 13;
   start(undefined, 'as it comes');
   peak(0.3);
   const fresh = save();
-  check('a fresh FM-1 has REGGAE chosen, at 73 BPM in A', fresh[KNOBS + 63] === 12 && fresh[at] === 73 && fresh[set + 1] === 9,
+  check('a fresh FM-1 has SHANTY chosen, at 100 BPM in A', fresh[KNOBS + 63] === 12 && fresh[at] === 100 && fresh[set + 1] === 9,
     `song ${fresh[KNOBS + 63]} tempo ${fresh[at]} settings ${settings(fresh).join()}`);
   press(PLAY);
   level = peak(4.0);
@@ -819,18 +819,18 @@ const REC = 13;
   tapSeq();
   if (vbPage() !== 15) tapSeq();
   turn(KNOB1, 2);                            // KEY: A to B
-  turn(KNOB2, 3);                            // CHORDS: SUNNY
-  turn(KNOB3, 2);                            // GROOVE: STEPPERS
+  turn(KNOB2, 3);                            // CHORDS: HARBOR
+  turn(KNOB3, 2);                            // GROOVE: HAUL
   turn(KNOB4, 4);                            // TEMPO
   tapSeq();
   turn(KNOB1, 1);                            // LEAD: LYRIC 2
-  turn(KNOB2, 1);                            // BACKING: JAH to DOO
+  turn(KNOB2, 1);                            // BACKING: HO to AWAY
   turn(KNOB3, -3);                           // BALANCE
   turn(KNOB4, -1);                           // ECHO
   level = peak(3.0);
   check('its settings turn while it plays', level > AUDIBLE && led(PLAY) === 1 && vbPage() === 16, level.toFixed(4));
   let flash = save();
-  check('and SAVE keeps all eight', settings(flash).join() === '0,11,3,3,2,5,253,0,2,19,2,1' && flash[at] > 76,
+  check('and SAVE keeps all eight', settings(flash).join() === '0,11,3,3,2,2,253,0,2,23,2,21' && flash[at] > 100,
     `${settings(flash).join()} tempo ${flash[at]}`);
   start(flash);
   peak(0.3);
@@ -878,7 +878,7 @@ const REC = 13;
   check('which takes over', level > AUDIBLE && level < 0.999 && led(PLAY) === 1, level.toFixed(4));
   turn(KNOB1, 2);                            // LEAD: LYRIC 3
   const two = save(), second = at + 144;
-  check('and SAVE keeps it beside REGGAE', two[KNOBS + 63] === 13 && two[second] === 88 && two[second + 2] === 1 &&
+  check('and SAVE keeps it beside SHANTY', two[KNOBS + 63] === 13 && two[second] === 88 && two[second + 2] === 1 &&
     two[second + 4] === 1 && two[second + 8] === 3 && two[set + 4] === 0, Array.from(two.subarray(second, second + 16)).join());
   start(two);
   peak(0.3);
@@ -904,7 +904,7 @@ const REC = 13;
   start(old);
   peak(0.3);
   flash = save();
-  check('a save without templates loads, REGGAE as written', word(flash, KNOBS) === RECORD && flash[KNOBS + 63] === 8 &&
+  check('a save without templates loads, SHANTY as written', word(flash, KNOBS) === RECORD && flash[KNOBS + 63] === 8 &&
     flash.subarray(at, at + 144).every((x, i) => x === fresh[at + i]), `song ${flash[KNOBS + 63]}`);
 }
 

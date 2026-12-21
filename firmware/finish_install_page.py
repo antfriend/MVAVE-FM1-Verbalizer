@@ -33,7 +33,7 @@ SAMPLES_STEP = (
 
 QUICK_START = (
     "Verbalizer installed. Quick start: PRESETS picks the song PLAY plays and "
-    "ALGORITHM the word (T/S/R first). It starts on REGGAE: press PLAY, then SEQ "
+    "ALGORITHM the word (T/S/R first). It starts on SHANTY: press PLAY, then SEQ "
     "for the knobs that bend it, and sing over it on the keys. To write a song, "
     "choose SEQ 1, press REC "
     "and then keys: each writes a note, a tap on SEQ a rest, REC again goes to "

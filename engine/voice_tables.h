@@ -37,7 +37,7 @@ enum {
     /* the fourteen phonemes, in knob order */
     S_M, S_N, S_NG, S_W, S_Y, S_H, S_F, S_S, S_SH, S_V, S_Z, S_B, S_D, S_G,
     /* only used by words */
-    S_QUIET, S_T, S_EE, S_IH, S_EH, S_AE, S_AH, S_OH, S_OO, S_R, S_L, S_UH, S_ZH
+    S_QUIET, S_T, S_EE, S_IH, S_EH, S_AE, S_AH, S_OH, S_OO, S_R, S_L, S_UH
 };
 
 static const vb_sound sounds[] VB_DATA = {
@@ -67,8 +67,7 @@ static const vb_sound sounds[] VB_DATA = {
     [S_OO]    = { HZ(275),  HZ(850),  HZ(2400), HZ(3500),  23,   0,   0, 0,            0, 0 },
     [S_R]     = { HZ(450),  HZ(1200), HZ(1500), HZ(3050),  11,   0,   0, 0,            0, 0 },
     [S_L]     = { HZ(380),  HZ(950),  HZ(2700), HZ(3600),  19,   0,   0, 0,            0, 0 },
-    [S_UH]    = { HZ(650),  HZ(1300), HZ(2600), HZ(3100),  30,   0,   0, 0,            0, 0 },
-    [S_ZH]    = { HZ(300),  HZ(2000), HZ(2500), HZ(3400),  14,   0,  10, HZ2(2700),    0, 0 }
+    [S_UH]    = { HZ(650),  HZ(1300), HZ(2600), HZ(3100),  30,   0,   0, 0,            0, 0 }
 };
 
 /* The words, from word 1 (word 0, "blah", is go_blah()). Each step is a sound,
@@ -101,21 +100,19 @@ static const uint8_t words[] VB_DATA = {
                  S_AH, LEN | 20, (uint8_t)-2,  S_AH, LEN | 40, (uint8_t)-2,  S_QUIET, 35, (uint8_t)-2,  S_T, 8, (uint8_t)-2,  S_QUIET, 20, (uint8_t)-2,  END,
     /* seven  */ S_S, 25, 0,  S_S, 80, 0,  S_EH, LEN | 35, 0,  S_EH, LEN | 30, 0,  S_V, 25, 0,
                  S_V, 30, (uint8_t)-1,  S_EH, LEN | 20, (uint8_t)-2,  S_N, 40, (uint8_t)-2,  S_N, 60, (uint8_t)-3,  END,
-    /* jah    */ S_D, 25, 0,  S_ZH, 45, 0,  S_AH, LEN | 30, 0,  S_AH, LEN | 90, 0,  END,
     /* doo    */ S_D, 30, 0,  S_D, 15, 0,  S_OO, LEN | 30, 0,  S_OO, LEN | 90, 0,  END,
     /* sound-system */
                  S_S, 25, 0,  S_S, 45, 0,  S_AH, LEN | 20, 0,  S_AH, LEN | 25, 0,  S_OO, LEN | 20, 0,
                  S_N, 45, 0,  S_S, 25, 0,  S_S, 35, 0,  S_IH, LEN | 25, 0,  S_S, 45, 0,
                  S_QUIET, 15, 0,  S_T, 8, 0,  S_EH, LEN | 15, (uint8_t)-2,  S_EH, LEN | 20, (uint8_t)-2,  S_M, 40, (uint8_t)-2,
                  S_M, 50, (uint8_t)-3,  END,
-    /* rasta  */ S_R, 35, 0,  S_AH, LEN | 30, 0,  S_AH, LEN | 35, 0,  S_S, 25, 0,  S_S, 45, 0,
-                 S_QUIET, 18, 0,  S_T, 8, 0,  S_AH, LEN | 20, (uint8_t)-2,  S_AH, LEN | 50, (uint8_t)-2,  END,
     /* chant  */ S_QUIET, 10, 0,  S_T, 8, 0,  S_SH, 12, 0,  S_SH, 50, 0,  S_AE, LEN | 35, 0,
                  S_AE, LEN | 50, 0,  S_N, 40, 0,  S_N, 35, 0,  S_QUIET, 18, 0,  S_T, 8, 0,
                  S_QUIET, 20, 0,  END,
-    /* babylon*/ S_B, 25, 0,  S_B, 20, 0,  S_AE, LEN | 25, 0,  S_AE, LEN | 30, 0,  S_B, 25, 0,
-                 S_B, 15, 0,  S_IH, LEN | 20, 0,  S_L, 35, 0,  S_AH, LEN | 20, (uint8_t)-2,  S_AH, LEN | 35, (uint8_t)-2,
-                 S_N, 40, (uint8_t)-2,  S_N, 60, (uint8_t)-3,  END
+    /* heave  */ S_H, 30, 0,  S_H, 40, 0,  S_EE, LEN | 30, 0,  S_EE, LEN | 50, 0,  S_V, 25, (uint8_t)-1,
+                 S_V, 35, (uint8_t)-1,  END,
+    /* ho     */ S_H, 30, 0,  S_H, 35, 0,  S_OH, LEN | 40, 0,  S_OH, LEN | 60, 0,  S_OO, LEN | 40, (uint8_t)-3,  END,
+    /* away   */ S_UH, LEN | 20, (uint8_t)-2,  S_W, 30, 0,  S_EH, LEN | 30, 0,  S_EH, LEN | 40, 0,  S_EE, LEN | 40, (uint8_t)-1,  END
 };
 
 #endif /* VB_NO_EXTRAS */
