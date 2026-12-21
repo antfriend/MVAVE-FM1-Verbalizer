@@ -27,7 +27,7 @@ Status: the Verbalizer plays on a real FM-1. One firmware is kept, the **Verbali
 | FPU | Don't rely on one | Stock engine is fixed-point |
 | Audio | 44,100 Hz (11.2896 MHz = 256 fs). The audio interrupt handles blocks of 128 stereo frames (`FM1_BLOCK_FRAMES`), signed Q23 in 32-bit words, interleaved L/R. A block is about 2.9 ms, or 69,659 ticks of the 24 MHz timer. | From fm1_open source, measured on the device |
 | Output | The block is stereo and the firmware writes both channels: the spatializer's left and right | Two channels reach the output: Dan heard the stereo spread on the device, 2026-12-10 |
-| App image | 453,921 bytes allowed. The Verbalizer-only build uses 453,116 bytes (2026-12-20, with CHIP and FOLK), so about 800 bytes are free; the knob popup's descriptions take about 7 KB. | From the SDK's build checks |
+| App image | 453,921 bytes allowed. The Verbalizer-only build uses 449,052 bytes (2026-12-20, with CHIP and FOLK and the spatializer's log table built at start-up), so about 4.9 KB are free; the knob popup's descriptions take about 7 KB. | From the SDK's build checks |
 | RAM | Everything the audio interrupt runs or reads must be in RAM (`FM1_AUDIO_CODE`, and `VB_CODE`/`VB_DATA` in the engine): it keeps running while flash is written. No C library calls there, and no 64-bit division (a library call). | From fm1_open source |
 | CPU | Four voices fit in the Verbalizer-only build. Data-dependent branches in the per-sample code are costly (mispredicted about half the time); the CORDIC is branch-free and unrolled for that reason. | Measured on the device with `tools/fm1_stats.ps1` |
 | Controls | 27 note keys (F3–G5), 7 endless encoders, 1 analogue knob (MASTER), 14 buttons, 240 × 240 screen | From fm1_open source; see `docs/controls.md` |
@@ -48,7 +48,7 @@ Status: the Verbalizer plays on a real FM-1. One firmware is kept, the **Verbali
 engine/          Portable C99 DSP: vocal tract, voice/phoneme logic, mixing, resampler.
                  No platform headers. Fixed-point. Builds on desktop and device.
   vocal_tract.c/.h   Port of VocalTract.spin (13-byte frame -> samples), bit-exact
-  vt_tables*.c/.h    Antilog and sine tables (or built in RAM at start-up)
+  vt_tables*.c/.h    Antilog and sine tables (or built in RAM at start-up, with sp_log_table)
   voice.c/.h         Port of Voice.spin (phonemes, trigger/sustain/release, words)
   phonemes.ttdb.md   The phonemes', sounds' and words' values as TTDB records (RFCs/): their source
   voice_tables.h     Those values as C, generated from phonemes.ttdb.md by tools/phonemes.py; never edit
@@ -60,7 +60,7 @@ engine/          Portable C99 DSP: vocal tract, voice/phoneme logic, mixing, res
   song_template.c/.h Song templates (SHANTY, LOUNGE, CHIP, FOLK): settings worked out into a pattern
   artic.c/.h         Articulatory layer (planned; see below)
   spatializer.c/.h   Port of StereoSpatializer, bit-exact; the instrument's stereo and echo
-  sp_log_table.c     Propeller ROM log table for the spatializer (generated)
+  sp_log_table.c     Propeller ROM log table for the spatializer (generated; on the FM-1 built at start-up)
 host/            Desktop tools: verbalize (score -> WAV), vt_script (tract script -> WAV)
 tests/           test_engine.c, golden tract scripts and hashes, browser smoke test
 tools/           Table generators (phonemes.py: the TTDB to voice_tables.h), phoneme_fit.py (fits vowels to recordings through the tract), pasm_ref.py (emulates the original PASM), fm1_stats.ps1

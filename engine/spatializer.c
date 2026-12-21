@@ -46,6 +46,7 @@
  * change, not every sample (place_input); the output is the same.
  */
 #include "spatializer.h"
+#include "vt_tables.h"
 
 #include "vt_tables.h"
 
@@ -60,6 +61,7 @@ VB_COLD_CODE void sp_init(spatializer *sp, uint16_t *buffer, unsigned size)
         size = SP_SIZE_MIN;
     if (size > SP_SIZE_MAX)
         size = SP_SIZE_MAX;
+    vt_tables_init();    /* the log table, where it is built at start-up */
     vb_fill(sp, 0, sizeof *sp);
     vb_fill(buffer, 0, (size_t)size * 2u * sizeof *buffer);
     sp->buffer = buffer;

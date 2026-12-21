@@ -47,8 +47,14 @@ extern "C" {
 #define SP_ANGLE_CENTRE 32768
 #define SP_ANGLE_RIGHT  65535
 
-/* Propeller ROM log table ($C000): round(log2(1 + i/2048) * 65536). */
+/* Propeller ROM log table ($C000): round(log2(1 + i/2048) * 65536). A
+ * constant (sp_log_table.c), or with VT_TABLES_IN_RAM built at start-up by
+ * vt_tables_init() (vt_tables_gen.c), which sp_init() calls. */
+#ifdef VT_TABLES_IN_RAM
+extern uint16_t sp_log_table[2048];
+#else
 extern const uint16_t sp_log_table[2048];
+#endif
 
 /* Where an input currently sits, worked out from its angle and depth. */
 typedef struct {

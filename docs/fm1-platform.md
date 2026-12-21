@@ -75,9 +75,9 @@ The engine first added 18.9 KB. What brought it down:
 | Compile everything that does not run per sample for size (`VB_COLD_CODE`). | 2.2 KB |
 | Cut the stock DX7 factory bank from 128 voices to 16. | 9.1 KB |
 
-That was for the first build, which kept the stock instrument; cutting its factory bank was only acceptable in a test build. The current firmware replaces the stock screens (`app/screen.c`) and the other stock sources instead, which left 63 KB free then; the pages, arranger and knob popup added since leave about 21 KB (431,976 bytes, 2026-12-13).
+That was for the first build, which kept the stock instrument; cutting its factory bank was only acceptable in a test build. The current firmware replaces the stock screens (`app/screen.c`) and the other stock sources instead, which left 63 KB free then; the pages, arranger and knob popup added since leave about 21 KB (431,976 bytes, 2026-12-13). By 2026-12-20, with four song templates, 805 bytes were left; building the spatializer's 4 KB log table at start-up as well (the same file, the same kind of exact integer routine, checked against the stored table and by the spatializer's bit-exact golden scripts) brought it back to 4,869 free (449,052 bytes).
 
-RAM is not tight: the engine needs about 4 KB of working memory, 8 KB for the two tables and 9 KB of RAM-resident code and filter table, against 276 KB the stock firmware already uses.
+RAM is not tight: the engine needs about 4 KB of working memory, 12 KB for the three tables and 9 KB of RAM-resident code and filter table, against 276 KB the stock firmware already uses.
 
 ## Rules the engine now follows for this target
 

@@ -7,7 +7,8 @@
  * Normally they are constants in vt_tables.c (see tools/gen_tables.py). With
  * VT_TABLES_IN_RAM defined they are ordinary arrays that vt_tables_init()
  * fills in, which must then be called before the first sample. The FM-1
- * build does this to keep 8 KB out of its nearly full program image.
+ * build does this to keep 8 KB out of its nearly full program image, and
+ * the same for the spatializer's 4 KB log table (spatializer.h).
  */
 #ifndef VT_TABLES_H
 #define VT_TABLES_H
@@ -34,6 +35,9 @@ void vt_tables_init(void);
 
 /* Compute both tables into the caller's arrays. */
 void vt_tables_generate(uint16_t antilog[2048], uint16_t sine[2049]);
+
+/* Compute the spatializer's log table, round(log2(1 + i/2048) * 65536). */
+void vt_log_table_generate(uint16_t log_table[2048]);
 
 #ifdef __cplusplus
 }

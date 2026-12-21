@@ -125,6 +125,9 @@ static void test_tables(void)
         vt_tables_generate(antilog, sine);
         CHECK(memcmp(antilog, vt_antilog_table, sizeof antilog) == 0);
         CHECK(memcmp(sine, vt_sine_table, sizeof sine) == 0);
+        /* and the spatializer's log table: antilog is free again to hold it */
+        vt_log_table_generate(antilog);
+        CHECK(memcmp(antilog, sp_log_table, sizeof antilog) == 0);
     }
 }
 

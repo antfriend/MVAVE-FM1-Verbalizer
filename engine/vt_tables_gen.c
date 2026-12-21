@@ -12,8 +12,15 @@
  *   sine:    (c, s) = (cos, sin)(i * 90deg / 2048), rotating by one step
  * The error after 2048 steps is around 2^-50, far inside the rounding margin
  * of every entry.
+ *
+ * The spatializer's log table (ROM $C000, 4 KB) is built the same way: the
+ * log2 of y = 1 + i/2048 one bit at a time, by squaring y (in [1, 2)) and
+ * halving it whenever it reaches 2, which makes that bit a one. Each
+ * squaring adds about 2^-61 of error to the result, so 17 bits come out
+ * exact and round to the table's 16.
  */
 #include "vt_tables.h"
+#include "spatializer.h"
 
 #define ONE_Q62    ((uint64_t)1 << 62)
 #define ROOT_Q62   0x40058bce410147e8ull /* 2^(1/2048) */
@@ -58,10 +65,31 @@ VB_COLD_CODE void vt_tables_generate(uint16_t antilog[2048], uint16_t sine[2049]
     }
 }
 
+VB_COLD_CODE void vt_log_table_generate(uint16_t log_table[2048])
+{
+    int i, bit;
+
+    for (i = 0; i < 2048; i++) {
+        uint64_t y = ONE_Q62 + ((uint64_t)i << 51);     /* 1 + i/2048 */
+        uint32_t v = 0;                                 /* log2(y) in 1/2^17 */
+
+        for (bit = 0; bit < 17; bit++) {
+            y = mul_q62(y, y);                          /* below 4, so it fits */
+            v <<= 1;
+            if (y >= ONE_Q62 << 1) {
+                y >>= 1;
+                v |= 1;
+            }
+        }
+        log_table[i] = (uint16_t)((v + 1) >> 1);
+    }
+}
+
 #ifdef VT_TABLES_IN_RAM
 
 uint16_t vt_antilog_table[2048];
 uint16_t vt_sine_table[2049];
+uint16_t sp_log_table[2048];
 
 VB_COLD_CODE void vt_tables_init(void)
 {
@@ -69,6 +97,7 @@ VB_COLD_CODE void vt_tables_init(void)
 
     if (!done) {
         vt_tables_generate(vt_antilog_table, vt_sine_table);
+        vt_log_table_generate(sp_log_table);
         done = 1;
     }
 }
