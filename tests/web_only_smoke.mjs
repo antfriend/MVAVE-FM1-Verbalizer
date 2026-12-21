@@ -57,7 +57,7 @@ function check(name, ok, detail) {
   if (!ok) failures++;
 }
 
-const RECORD = 0x35424256;   // "VBB5", what SAVE writes
+const RECORD = 0x36424256;   // "VBB6", what SAVE writes
 const SILENT = 1e-4, AUDIBLE = 0.01;
 const OCT_UP = 1, GLO = 7, HOME = 8, SAVE = 9, ARP = 10; // buttons
 const SELECT = 0, ALGORITHM = 1, KNOB1 = 2, KNOB2 = 3, KNOB4 = 5, PRESETS = 6;   // encoders
@@ -773,12 +773,12 @@ const REC = 13;
   check('and plays', level > AUDIBLE, level.toFixed(4));
   // to an arrangement and back while it plays
   tapSeq();
-  turn(PRESETS, 6);                          // past SHANTY and LOUNGE to ARR 1
+  turn(PRESETS, 8);                          // past the four templates to ARR 1
   check('SONG ARR 1: Parts in place of Sequence', vbPage() === 12, `page ${vbPage()}`);
   peak(4.0);
   level = peak(1.0);
   check('which takes over', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
-  turn(PRESETS, -6);
+  turn(PRESETS, -8);
   peak(4.0);
   level = peak(10.0);                        // its loop is 9.6 s, half of it empty
   check('and back to SEQ 1', level > AUDIBLE && led(PLAY) === 1 && vbPage() === 11, level.toFixed(4));
@@ -886,11 +886,11 @@ const REC = 13;
   tapSeq();
   press(PLAY);
   peak(1.0);
-  turn(PRESETS, 1);
-  check('SONG goes on to ARR 1 and Parts', vbPage() === 12, `page ${vbPage()}`);
+  turn(PRESETS, 3);
+  check('SONG goes on past CHIP and FOLK to ARR 1 and Parts', vbPage() === 12, `page ${vbPage()}`);
   peak(4.0);
-  turn(PRESETS, -3);
-  check('and back past both to SEQ 4 and Sequence', vbPage() === 11, `page ${vbPage()}`);
+  turn(PRESETS, -5);
+  check('and back past the four to SEQ 4 and Sequence', vbPage() === 11, `page ${vbPage()}`);
   press(PLAY);
   peak(2.0);
   // the save of the build before the templates ("VBB4") still loads
@@ -906,6 +906,20 @@ const REC = 13;
   flash = save();
   check('a save without templates loads, SHANTY as written', word(flash, KNOBS) === RECORD && flash[KNOBS + 63] === 8 &&
     flash.subarray(at, at + 144).every((x, i) => x === fresh[at + i]), `song ${flash[KNOBS + 63]}`);
+  // the save of the build with two templates ("VBB5") loads them, and CHIP and FOLK as written
+  const five = two.slice(), view5 = new DataView(five.buffer), end5 = at + 2 * 144;
+  view5.setUint32(KNOBS, 0x35424256, true);
+  five.fill(0xff, end5, KNOBS + 4096);
+  let sum5 = 0x31424256;
+  for (let i = 0; i < end5 - KNOBS; i++) sum5 = (Math.imul(sum5, 31) + five[KNOBS + i]) >>> 0;
+  view5.setUint32(end5, sum5, true);
+  start(five);
+  peak(0.3);
+  flash = save();
+  check('a save with two templates loads, CHIP and FOLK as written',
+    word(flash, KNOBS) === RECORD && flash[KNOBS + 63] === 13 && flash[second + 4] === 1 &&
+    flash.subarray(end5, end5 + 288).every((x, i) => x === fresh[end5 + i]) && flash[end5] === 150 && flash[end5 + 144] === 112,
+    `song ${flash[KNOBS + 63]} lead ${flash[second + 4]} tempos ${flash[end5]} ${flash[end5 + 144]}`);
 }
 
 // REC (docs/arranger-plan.md): REC on, nothing playing, KNOB 4 is POSITION

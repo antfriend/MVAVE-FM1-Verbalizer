@@ -2976,6 +2976,23 @@ static void test_template(void)
     CHECK(loudest > 0x10000000 && loudest < 0x7FFFFFFF);
     vb_arrange_stop(&vb);
 
+    /* CHIP in C: the backing voices run up the chord, C4 C4, E4 E4, G3 G4;
+     * the lead starts on C4 */
+    tpl_default(&u, &a, TPL_CHIP);
+    tpl_expand(&u, &a, &pat);
+    CHECK(a.tempo == 150 && pat.swing == 0 && a.part[1].sings == ARR_VOWEL && pat.step[0][0] == (36 - 20) * 4);
+    CHECK(pat.step[1][0] == (60 - 20) * 4 && pat.step[2][0] == (60 - 20) * 4 &&
+          pat.step[1][2] == (64 - 20) * 4 && pat.step[2][2] == (64 - 20) * 4 &&
+          pat.step[1][4] == (55 - 20) * 4 && pat.step[2][4] == (67 - 20) * 4 && pat.step[3][0] == (60 - 20) * 4);
+    /* FOLK in G: the bass on G1, the trio's chop on B3 and D4, and in bar
+     * four the lead ends its line while the trio holds */
+    tpl_default(&u, &a, TPL_FOLK);
+    tpl_expand(&u, &a, &pat);
+    CHECK(a.tempo == 112 && pat.swing == 2 && pat.step[0][0] == (31 - 20) * 4 &&
+          pat.step[1][4] == (59 - 20) * 4 && pat.step[2][4] == (62 - 20) * 4);
+    CHECK(pat.step[3][48] != ARR_TAKE_REST && pat.step[3][56] == ARR_TAKE_REST &&
+          pat.step[1][56] != ARR_TAKE_TIE && pat.step[1][56] != ARR_TAKE_REST && pat.step[1][63] == ARR_TAKE_TIE);
+
     /* LOUNGE in F: Gm7 in bar 3 has the choir on Bb3 and F4, the bass walks
      * F A C and leads into Dm's D from a semitone below */
     tpl_default(&u, &a, TPL_LOUNGE);

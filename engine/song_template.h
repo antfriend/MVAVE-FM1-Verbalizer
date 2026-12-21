@@ -18,6 +18,14 @@
  * a soft choir on the third and the seventh, and a crooning lead that slides
  * into its notes. Its groove is first of all how hard it swings.
  *
+ * CHIP: chiptune, as an old games console played it. A bouncing octave
+ * bass, the backing voices running arpeggios up and down the chord, and a
+ * busy lead held steady on its pitch.
+ *
+ * FOLK: American folk as early radio played it. A boom-chick bass walking
+ * from root to fifth, the backing voices a close-harmony trio with the
+ * lead, and in bars four and eight a held chord to end the line on.
+ *
  * The tunes are this project's own.
  *
  * Nothing here runs in the audio interrupt. Integer arithmetic only.
@@ -31,7 +39,7 @@
 extern "C" {
 #endif
 
-typedef enum { TPL_SHANTY, TPL_LOUNGE, TPL_KINDS } tpl_kind;
+typedef enum { TPL_SHANTY, TPL_LOUNGE, TPL_CHIP, TPL_FOLK, TPL_KINDS } tpl_kind;
 
 #define TPL_BARS     ARR_PATTERN_BARS
 #define TPL_STEPS    ARR_PATTERN_STEPS

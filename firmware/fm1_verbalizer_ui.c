@@ -133,8 +133,8 @@ static const char *const help[LABELS][2] = {
     [L_PAN]    = {"PAN", "WHERE THE PART SITS, FROM -50 AT THE LEFT TO +50 AT THE RIGHT."},
     [L_PLAYS]  = {"PLAYS", "ON, MUTE OR SOLO. ONCE ANY PART IS SOLOED ONLY THE SOLOED PARTS SING. "
                   "SEQ HELD WITH F3 TO G#3 MUTES PARTS AS IT PLAYS."},
-    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, LOOPS YOU WRITE FROM THE KEYS (REC); SHANTY "
-                  "AND LOUNGE, SONGS TO BEND; ARR 1 TO 6, ARRANGEMENTS OF THE HYMN; SEVEN AND HYMN AS CHIP GRACEY'S PROPELLER SANG THEM. "
+    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, LOOPS YOU WRITE FROM THE KEYS (REC); SHANTY, "
+                  "LOUNGE, CHIP AND FOLK, SONGS TO BEND; ARR 1 TO 6, ARRANGEMENTS OF THE HYMN; SEVEN AND HYMN AS CHIP GRACEY'S PROPELLER SANG THEM. "
                   "SEQ (BUTTON) OPENS ITS PAGES."},
     [L_CHAIN]  = {"CHAIN SLOT", "WHICH STEP OF THE ARRANGEMENT'S CHAIN PHRASE EDITS, OF UP TO SIXTEEN. "
                   "ONE PAST THE END ADDS A STEP."},
@@ -160,7 +160,7 @@ static const char *const help[LABELS][2] = {
     [L_KEY]    = {"KEY", "THE KEY OF THE WHOLE SONG, YOUR OWN LEAD TOO."},
     [L_CHORDS] = {"CHORDS", "SIX CHORD PROGRESSIONS, EACH WITH ITS OWN TUNE."},
     [L_GROOVE] = {"GROOVE", "FROM SPARSE TO BUSY: THE BASS LINE, WHERE THE BACKING VOICES SING AND, IN "
-                  "JIG AND LOUNGE, HOW HARD IT SWINGS."},
+                  "SOME, HOW HARD IT SWINGS."},
     [L_LEAD]   = {"LEAD VOICE", "WHAT THE LEAD SINGS: OFF, TO PLAY IT YOURSELF; LYRIC 1 TO 3, A WORD A "
                   "NOTE; OR ONE SOUND ON EVERY NOTE. ON THESE PAGES THE KEYS SING IT. REC WRITES A "
                   "LEAD OF YOUR OWN."},
@@ -282,13 +282,17 @@ static const struct {
 static const char sync_names[3][5] = {"AUTO", "INT", "EXT"};
 static const char plays_names[3][5] = {"ON", "MUTE", "SOLO"};
 static const char key_names[12][3] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const char template_names[TPL_KINDS][7] = {"SHANTY", "LOUNGE"};
+static const char template_names[TPL_KINDS][7] = {"SHANTY", "LOUNGE", "CHIP", "FOLK"};
 static const char chords_names[TPL_KINDS][TPL_CHORDS][8] = {
     {"BOSUN", "TIDE", "ANCHOR", "HARBOR", "GALE", "LANTERN"},
-    {"MOON", "VELVET", "SMOKE", "NEON", "MARTINI", "RAIN"}};
+    {"MOON", "VELVET", "SMOKE", "NEON", "MARTINI", "RAIN"},
+    {"LEVEL 1", "CASTLE", "SPACE", "BOSS", "VICTORY", "PIXEL"},
+    {"CABIN", "RAILWAY", "RAGTIME", "HOLLOW", "GOSPEL", "SWEETIE"}};
 static const char groove_names[TPL_KINDS][TPL_GROOVES][9] = {
     {"DRIFT", "CAPSTAN", "JIG", "HAUL", "STORM"},
-    {"STRAIGHT", "EASY", "SWING", "SHUFFLE", "HARD"}};
+    {"STRAIGHT", "EASY", "SWING", "SHUFFLE", "HARD"},
+    {"BLIP", "ARP", "BOUNCE", "SHUFFLE", "TURBO"},
+    {"PORCH", "RADIO", "HOEDOWN", "TRAIN", "REEL"}};
 
 /* Phonemes by name (docs/phonemes.md), five characters each. Below 3 is
  * silence. Without the extras 20..33 and 36 are all the same noise, so only

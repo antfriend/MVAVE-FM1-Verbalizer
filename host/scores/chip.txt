@@ -1,0 +1,29 @@
+# The CHIP song template, two rounds as written (eight bars at 150 BPM is
+# 12.8 s), then a round of each of its other chords and grooves. Render with:
+#   verbalize host/scores/chip.txt chip.wav 44100
+
+wait 300
+template chip
+arrange
+wait 25600
+
+# the other chord progressions, eight bars each, the groove changing
+template chords 1
+template groove 0
+wait 12800
+template chords 2
+template groove 2
+template lead 2
+wait 12800
+template chords 3
+template groove 3
+wait 12800
+template chords 4
+template groove 1
+template lead 3
+wait 12800
+template chords 5
+template groove 4
+wait 12800
+arrange off
+wait 3000

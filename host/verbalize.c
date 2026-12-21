@@ -46,7 +46,7 @@
  *
  * Song templates (engine/song_template.h), played by `arrange` as well:
  *
- *   template shanty|lounge    the template as written, in place of the piece
+ *   template shanty|lounge|chip|folk  the template as written, in place of the piece
  *   template <setting> <n>    key 0..11 (C..B), chords 0..5, groove 0..4,
  *                             lead 0..4 (off, three lyrics, one word),
  *                             balance -10..10, echo 0..7,
@@ -135,7 +135,7 @@ static bool clock_for(verbalizer *vb, samples *out, double bpm, long ms, double 
     return true;
 }
 
-/* `template shanty` or `lounge`, or one of the template's settings. */
+/* `template shanty`, `lounge`, `chip` or `folk`, or one of the template's settings. */
 static bool template_line(verbalizer *vb, const char *name, long n, bool have_n)
 {
     static song_template t;
@@ -145,6 +145,10 @@ static bool template_line(verbalizer *vb, const char *name, long n, bool have_n)
         tpl_default(&t, &a, TPL_SHANTY);
     } else if (strcmp(name, "lounge") == 0) {
         tpl_default(&t, &a, TPL_LOUNGE);
+    } else if (strcmp(name, "chip") == 0) {
+        tpl_default(&t, &a, TPL_CHIP);
+    } else if (strcmp(name, "folk") == 0) {
+        tpl_default(&t, &a, TPL_FOLK);
     } else if (!have_n || !vb->arr.pat.bars) {
         return false;
     } else if (strcmp(name, "key") == 0) {

@@ -87,11 +87,68 @@ static const progression lounge[TPL_CHORDS] = {
       "b---c-b-7-------", "9---7-4-0-------", "2---4-5-9---7---", "5---2-------...."}}
 };
 
+static const progression chip[TPL_CHORDS] = {
+    /* LEVEL 1, in C: C Am F G, twice */
+    {{0, 9 | MINOR, 5, 7, 0, 9 | MINOR, 5, 7},
+     {"0-4-7-c-b-7-4-7-", "9-7-4-0-4-7-9---", "5-9-c-9-5-9-7-5-", "7---b---7-5-4-2-",
+      "c-b-c-7-4-7-c---", "9-b-c-b-9-7-4---", "5-7-9-5-c---9-7-", "2---7---b---...."}},
+    /* CASTLE: Am F G E, twice */
+    {{9 | MINOR, 5, 7, 4, 9 | MINOR, 5, 7, 4},
+     {"9---c-9-4-9-c-9-", "c---9-5-0-5-9-5-", "7---b-7-2-7-b-7-", "8---4-z-4-8-b-8-",
+      "4-4-9-9-c-c-9---", "5-5-9-9-c-c-9---", "7-7-b-b-2-2-7---", "8---b---4---z---"}},
+    /* SPACE: Cm Eb Fm G, twice */
+    {{0 | MINOR, 3, 5 | MINOR, 7, 0 | MINOR, 3, 5 | MINOR, 7},
+     {"0---3---7---3-7-", "a---7---3---7-a-", "8---5---0---5-8-", "7---b---2---b---",
+      "c---a-7-3-7-a-c-", "a---7-3-a-7-3-7-", "8-7-5-3-0-3-5-8-", "7---2-z-7-------"}},
+    /* BOSS: Cm Cm Db Db, Cm Cm B G */
+    {{0 | MINOR, 0 | MINOR, 1, 1, 0 | MINOR, 0 | MINOR, 11, 7},
+     {"0-0-3-0-7-0-6-7-", "0-0-3-0-a-7-3-0-", "1-1-5-1-8-1-5-8-", "d-c-8-5-1-5-8-c-",
+      "c---7---3---7---", "c-a-7-a-c-a-7-3-", "b---6---3---6---", "7-7-b-b-2-2-7---"}},
+    /* VICTORY: C Ab Bb C, twice */
+    {{0, 8, 10, 0, 0, 8, 10, 0},
+     {"0-4-7-c---7-c---", "0-3-8-c---8-c---", "a-5-2-5-a---c---", "c-----------....",
+      "7-7-7-7-4-7-c---", "8-8-8-8-3-8-c---", "a-a-a-a-5-a-c---", "c---------------"}},
+    /* PIXEL: C Em F G, twice */
+    {{0, 4 | MINOR, 5, 7, 0, 4 | MINOR, 5, 7},
+     {"4-7-c-7-4-7-c-7-", "b-7-4-7-b-7-4-7-", "9-5-0-5-9-5-c-9-", "7-b-2-b-7-5-4-2-",
+      "0-4-7-4-c-7-4-7-", "b-b-7-7-4-4-7-b-", "c-9-5-9-c-9-5-9-", "7---2---7---...."}}
+};
+
+/* In bars four and eight the lead ends its line and the trio holds a chord. */
+static const progression folk[TPL_CHORDS] = {
+    /* CABIN, in G: G G C G, G G D G */
+    {{0, 0, 5, 0, 0, 0, 7, 0},
+     {"0---0-2-4---7---", "7-4-2-0-4-------", "5---5-4-5---9---", "7---4---........",
+      "7---7-9-c---9---", "7-4-0-4-7-------", "7---b-9-7---2---", "0-------........"}},
+    /* RAILWAY: G C G D7, G C D7 G */
+    {{0, 5, 0, 7 | DOM7, 0, 5, 7 | DOM7, 0},
+     {"0-2-4-7-4---0---", "5-4-5-9-5---0---", "4-2-0-4-7---4---", "2---b---........",
+      "0-2-4-7-c---9---", "9-7-5-9-c---9---", "7-5-b-2-7---5---", "4-2-0---........"}},
+    /* RAGTIME: G E7 A7 D7, twice */
+    {{0, 9 | DOM7, 2 | DOM7, 7 | DOM7, 0, 9 | DOM7, 2 | DOM7, 7 | DOM7},
+     {"0-4-7-c-4-7-0---", "1-4-9-4-1---7---", "6-9-c-9-6---2---", "5-2-b-7-........",
+      "c-b-c-7-4---0---", "d-c-9-4-1---4---", "c-9-6-2-6---9---", "b-7-5-2-........"}},
+    /* HOLLOW: Em D Em Em, G D Em Em */
+    {{9 | MINOR, 7, 9 | MINOR, 9 | MINOR, 0, 7, 9 | MINOR, 9 | MINOR},
+     {"9---9-7-4---4---", "7---7-9-b---7---", "9---c-9-7-4-2---", "4-------........",
+      "0---4-7-c---7---", "b---9-7-2---7---", "9---7-4-2-0-x---", "x-------........"}},
+    /* GOSPEL: G G7 C C, G D7 G G */
+    {{0, 0 | DOM7, 5, 5, 0, 7 | DOM7, 0, 0},
+     {"0---4-7-c---7---", "a---9-7-4---0---", "5---9-c-9---5---", "9---5---........",
+      "7---4-0-4---7---", "5---4-2-b---2---", "0---4-7-4---0---", "0-------........"}},
+    /* SWEETIE: G Em C D, twice */
+    {{0, 9 | MINOR, 5, 7, 0, 9 | MINOR, 5, 7},
+     {"7---4-2-0---4---", "4---7---b---9---", "9---7-5-4---0---", "2---b---........",
+      "7---9-7-4---0---", "b---c-b-7---4---", "5---4-5-9---7---", "7---2---........"}}
+};
+
 /*
  * A groove, the same for every bar or two: the bass's line ('1' the chord's
  * root, '3' its third, '5' its fifth, '7' its seventh, '8' the root an octave
  * up, 'a' a semitone under the next bar's root), where the backing voices
- * sing, and the swing (arr_pattern.swing).
+ * sing ('x' the chord, or an arpeggio's note: '1' both on the root, '3' the
+ * third, '5' the fifth, '7' the seventh, or the fifth in a triad), and the
+ * swing (arr_pattern.swing).
  */
 typedef struct {
     char bass[2][ARR_BAR_STEPS + 1];
@@ -115,6 +172,22 @@ static const groove lounge_groove[TPL_GROOVES] = {
     {{"1-1-3---5-5-a-a-", "1-1-5---3-3-a-a-"}, "x-..x-..x-x-....", 6}    /* HARD */
 };
 
+static const groove chip_groove[TPL_GROOVES] = {
+    {{"1---....1---....", "1---....5---a---"}, "x---....x---....", 0},   /* BLIP */
+    {{"1-..8-..1-..8-..", "1-..8-..5-..a-.."}, "1-3-5-7-1-3-5-7-", 0},   /* ARP */
+    {{"1-8-1-8-1-8-1-8-", "1-8-1-8-5-8-a-8-"}, "1-3-5-3-1-3-5-3-", 0},   /* BOUNCE */
+    {{"1-..8-..1-..8-..", "1-..8-..5-..a-.."}, "1-5-3-5-1-5-3-5-", 4},   /* SHUFFLE */
+    {{"1-1-8-1-1-1-8-1-", "1-1-8-1-5-5-a-a-"}, "1357135713571357", 0}    /* TURBO */
+};
+
+static const groove folk_groove[TPL_GROOVES] = {
+    {{"1-------5-------", "1-------5---a---"}, "x---------------", 0},   /* PORCH */
+    {{"1-------5-------", "1-------5---a---"}, "....x-......x-..", 2},   /* RADIO */
+    {{"1---5---1---5---", "1---5---3---a---"}, "..x-..x-..x-..x-", 0},   /* HOEDOWN */
+    {{"1---5---1---5---", "1---5---8---a---"}, "..xx..xx..xx..xx", 0},   /* TRAIN */
+    {{"1-5-1-5-1-5-1-5-", "1-5-1-5-3-5-a-5-"}, "..x-..x-..x-..x-", 2}    /* REEL */
+};
+
 /* What makes a kind of song, beside the settings a player turns. */
 static const struct {
     const progression *chords;
@@ -134,13 +207,19 @@ static const struct {
      {230, 200, 200, 255}, {30, 24, 24, 24}, {0, 0, 0, 4}, 100, 9, 1, 3, ARR_WORD, HO, HEAVE},
     /* the lead in front, the choir soft */
     {lounge, lounge_groove, {3, 4, 2}, 0, 14,
-     {255, 110, 130, 255}, {28, 36, 36, 30}, {0, 3, 3, ARR_SLIDE | 8}, 88, 5, 2, 3, ARR_VOWEL, DOO, YOU}
+     {255, 110, 130, 255}, {28, 36, 36, 30}, {0, 3, 3, ARR_SLIDE | 8}, 88, 5, 2, 3, ARR_VOWEL, DOO, YOU},
+    /* quick and nearly dry, the lead held on its notes like a square wave */
+    {chip, chip_groove, {2, 5, 1}, 0, 0,
+     {230, 140, 140, 255}, {30, 28, 28, 28}, {0, 0, 0, 2}, 150, 0, 1, 1, ARR_VOWEL, LA, LA},
+    /* the trio warm and a little wavering, no echo, as off a wire */
+    {folk, folk_groove, {6, 4, 1}, 8, 8,
+     {220, 130, 130, 255}, {28, 30, 30, 28}, {0, 3, 3, 5}, 112, 7, 1, 0, ARR_VOWEL, OH, MAMA}
 };
 
 /* What the lead sings: a line a bar, a word a note, starting the line again
  * if the bar has more notes. Every bar has one, for a lead of one's own. */
 #define LINE 6
-#define SHEETS 5
+#define SHEETS 7
 static const uint8_t lyrics[SHEETS][TPL_BARS][LINE] = {
     {{HEAVE, HO, AWAY, NOW, HEAVE, HO}, {AWAY, AWAY, HO, OH, OH, OH},
      {HELLO, MAMA, AWAY, NOW, HO, HO}, {HEAVE, HO, OH, OH, OH, OH},
@@ -161,7 +240,15 @@ static const uint8_t lyrics[SHEETS][TPL_BARS][LINE] = {
     {{MAMA, OH, MAMA, WHY, OH, OH}, {NO, NO, REALLY, NOW, OH, OH},
      {MAMA, OH, MAMA, WHY, OH, OH}, {WHY, OH, OH, OH, OH, OH},
      {HELLO, MAMA, YES, NOW, OH, OH}, {LA, LA, LA, OH, OH, OH},
-     {ONE, YOU, NOW, REALLY, OH, OH}, {YES, AMEN, OH, OH, OH, OH}}
+     {ONE, YOU, NOW, REALLY, OH, OH}, {YES, AMEN, OH, OH, OH, OH}},
+    {{WOW, WOW, YEAH, YEAH, ONE, ONE}, {ROBOT, ROBOT, NO, NO, OH, OH},
+     {HELLO, YOU, HELLO, YOU, WOW, OH}, {YES, YES, NO, NO, YEAH, OH},
+     {WOW, WOW, YEAH, YEAH, ONE, ONE}, {ROBOT, ROBOT, YES, YES, OH, OH},
+     {HELLO, ROBOT, HELLO, ROBOT, WOW, OH}, {ONE, ONE, YEAH, OH, OH, OH}},
+    {{OH, MAMA, WHY, YOU, NOW, OH}, {NO, NO, MAMA, OH, OH, OH},
+     {OH, YES, MAMA, YES, NOW, OH}, {AMEN, OH, OH, OH, OH, OH},
+     {HELLO, MAMA, HELLO, YOU, NOW, OH}, {WHY, WHY, NO, NOW, OH, OH},
+     {ONE, MAMA, ONE, YOU, OH, OH}, {AMEN, AMEN, OH, OH, OH, OH}}
 };
 
 TPL_CODE void tpl_default(song_template *t, arrangement *a, tpl_kind kind)
@@ -292,8 +379,16 @@ TPL_CODE void tpl_expand(const song_template *t, arrangement *a, arr_pattern *pa
             line(&pat->step[0][at + k], c, c == 'a' ? next - 1 : root + (c == '3' ? third : c == '5' ? 7 :
                                                                      c == '7' ? top : c == '8' ? 12 : 0));
             c = held ? (k == hold ? 'x' : '-') : gr->chop[k];
-            line(&pat->step[1][at + k], c, low);
-            line(&pat->step[2][at + k], c, high);
+            if (c >= '1' && c <= '7') {
+                /* an arpeggio's note, both voices on it, an octave or a unison apart */
+                int tone = root + (c == '1' ? 0 : c == '3' ? third : c == '5' ? 7 : top);
+
+                line(&pat->step[1][at + k], c, fold(tone, 55));
+                line(&pat->step[2][at + k], c, fold(tone, 60));
+            } else {
+                line(&pat->step[1][at + k], c, low);
+                line(&pat->step[2][at + k], c, high);
+            }
             c = pr->tune[bar][k];
             if (t->own)
                 pat->step[TPL_LEAD][at + k] = moved(t->own_lead[at + k], key - 57);
