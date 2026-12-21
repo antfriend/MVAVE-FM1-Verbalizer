@@ -119,6 +119,8 @@ int fm1_verbalizer_set_song(unsigned song);
 arr_pattern *fm1_verbalizer_pattern(void);
 song_template *fm1_verbalizer_template(void);
 void fm1_verbalizer_template_reset(void);
+/* The sequence chosen as it starts: its song's backing, track 4 empty. */
+void fm1_verbalizer_sequence_reset(void);
 
 /*
  * Writing a sequence. While _note_events(1) is on, every note played, on the

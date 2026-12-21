@@ -687,9 +687,53 @@ const REC = 13;
   start();
   peak(0.3);
   turn(PRESETS, -20);                        // to the first song: SEQ 1
+  const undo = () => { c.sim_control(0, SEQ, 1); peak(0.05); press(REC); peak(0.05); c.sim_control(0, SEQ, 0); peak(0.05); };
+  const count = (flash, n, track) => steps(flash, n, track).filter((x) => x !== 0 && x !== 255).length;
+  const backing = save();
+  check('SEQ 1 to 4 start as backings: tracks 1 to 3 written, 4 empty, four bars', [0, 1, 2, 3].every((n) =>
+    [0, 1, 2].every((k) => count(backing, n, k) > 3) && steps(backing, n, 3).every((x) => x === 0) && (backing[at(n) + 36] & 7) === 4),
+    [0, 1, 2, 3].map((n) => [0, 1, 2, 3].map((k) => count(backing, n, k)).join()).join(' '));
+  check('at their songs\' tempos', [0, 1, 2, 3].map((n) => backing[at(n) + 32]).join() === '100,88,150,112',
+    [0, 1, 2, 3].map((n) => backing[at(n) + 32]).join());
+  press(PLAY);
+  level = peak(3.0);
+  check('PLAY sings SEQ 1\'s backing', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
+  press(REC); peak(0.1);
+  c.sim_control(1, 9, 1); peak(0.6); c.sim_control(1, 9, 0); peak(0.3);
+  press(REC); peak(0.1);
+  check('REC is on for track 4, and off after it', led(REC) === 0 && led(PLAY) === 1, `rec ${led(REC)}`);
+  press(PLAY); peak(1.0);
+  const sung = save();
+  check('and what was sung is on track 4, the backing as it was', count(sung, 0, 3) === 1 && steps(sung, 0, 3).includes(gp(9)) &&
+    [0, 1, 2].every((k) => steps(sung, 0, k).join() === steps(backing, 0, k).join()), steps(sung, 0, 3).join());
+  start(sung);
+  peak(0.3);
+  check('after a restart it is back', save().subarray(KNOBS, KNOBS + 4096).every((x, i) => x === sung[KNOBS + i]), 'sector compared');
+  // a save whose sequences were never written (no 0x40 in bars) gets the backings
+  const blank = sung.slice(), bv = new DataView(blank.buffer);
+  for (let n = 0; n < 4; n++) { blank.fill(0, at(n) + 37, at(n) + 293); blank[at(n) + 36] = 2; }
+  const end = at(4) + 8 * 144;
+  let sum = 0x31424256;
+  for (let i = KNOBS; i < end; i++) sum = (Math.imul(sum, 31) + blank[i]) >>> 0;
+  bv.setUint32(end, sum, true);
+  start(blank);
+  peak(0.3);
+  check('a save with empty sequences gets the backings', save().subarray(at(0), at(4)).every((x, i) => x === backing[at(0) + i]), 'sequences compared');
+  // cleared track by track, it is a plain loop of one's own
+  turn(KNOB1, -3); tapSeq(); if (vbPage() !== 11) tapSeq();
+  turn(KNOB1, -3);
+  undo(); turn(KNOB1, 1); undo(); turn(KNOB1, 1); undo();
+  const plain = save();
+  check('SEQ held + REC on each track leaves a blank loop', [0, 1, 2, 3].every((k) => count(plain, 0, k) === 0) &&
+    plain[at(0) + 36] === 0x42 && plain[at(0) + 32] === 100, `bars ${plain[at(0) + 36]}`);
+  undo();
+  check('and once more brings the backing back', save().subarray(at(0), at(1)).every((x, i) => x === backing[at(0) + i]), 'sequence compared');
+  start(plain);
+  peak(0.3);
+  check('a loop saved blank stays blank', save()[at(0) + 36] === 0x42, 'bars');
   press(PLAY);
   level = peak(1.0);
-  check('SEQ 1 is empty at first: PLAY does not start it', led(PLAY) === 0 && level < SILENT, `light ${led(PLAY)}`);
+  check('and PLAY does not start it', led(PLAY) === 0 && level < SILENT, `light ${led(PLAY)}`);
   check('SEQ opens Sequence, then Mix, then round', tapSeq() === 11 && tapSeq() === 13 && tapSeq() === 11, `page ${vbPage()}`);
   turn(SELECT, 1);
   check('SELECT goes on to Mix, the last page there is', vbPage() === 13 && (turn(SELECT, 1), vbPage()) === 13, `page ${vbPage()}`);
@@ -733,8 +777,7 @@ const REC = 13;
   level = peak(3.0);
   check('and loops', level > AUDIBLE && led(PLAY) === 1, level.toFixed(4));
   // recorded in time, on the third track, which is still empty
-  turn(KNOB1, 2);
-  press(REC);
+  press(REC);                                // it is the one shown
   peak(0.2);
   check('REC while it plays', led(REC) === 1 && led(PLAY) === 1, `rec ${led(REC)}`);
   c.sim_control(1, 10, 1);
@@ -761,7 +804,7 @@ const REC = 13;
   turn(ALGORITHM, 1);                        // SINGS: LA to AH-OO
   turn(KNOB2, 2);                            // four bars
   flash = save();
-  check('WORD is what the track sings, BARS the loop', flash[at(0) + 2 * 8 + 0] === 2 && flash[at(0) + 36] === 4,
+  check('WORD is what the track sings, BARS the loop', flash[at(0) + 2 * 8 + 0] === 2 && flash[at(0) + 36] === 0x44,
     `parts ${Array.from(flash.subarray(at(0), at(0) + 32)).join()} bars ${flash[at(0) + 36]}`);
   check('SAVE keeps the song: SEQ 1', flash[KNOBS + 63] === 8, `song ${flash[KNOBS + 63]}`);
   start(flash);
@@ -782,6 +825,7 @@ const REC = 13;
   peak(4.0);
   level = peak(10.0);                        // its loop is 9.6 s, half of it empty
   check('and back to SEQ 1', level > AUDIBLE && led(PLAY) === 1 && vbPage() === 11, level.toFixed(4));
+  turn(KNOB1, -3);                           // from the empty track 4 to track 1
   c.sim_control(0, SEQ, 1); peak(0.05);
   press(REC);
   c.sim_control(0, SEQ, 0); peak(0.05);

@@ -182,6 +182,12 @@ static void template_default(unsigned i)
     tpl_expand(&templates[i], &songs[SLOT_TEMPLATE + i], &patterns[FM1_VERBALIZER_SEQUENCES + i]);
 }
 
+/* Sequence i starts as a backing to sing over: template i's first bars. */
+static void sequence_default(unsigned i)
+{
+    tpl_sequence(&songs[SLOT_SEQUENCE + i], &patterns[i], (tpl_kind)i);
+}
+
 static void songs_init(void)
 {
     unsigned i;
@@ -192,7 +198,7 @@ static void songs_init(void)
     for (i = 0; i < FM1_VERBALIZER_SONGS; i++)
         arr_example(&songs[i], i);
     for (i = 0; i < FM1_VERBALIZER_SEQUENCES; i++)
-        arr_sequence_default(&songs[SLOT_SEQUENCE + i], &patterns[i]);
+        sequence_default(i);
     for (i = 0; i < FM1_VERBALIZER_TEMPLATES; i++)
         template_default(i);
     songs_ready = 1;
@@ -286,6 +292,15 @@ void fm1_verbalizer_template_reset(void)
     if (!fm1_verbalizer_template())
         return;
     template_default(slot - SLOT_TEMPLATE);
+    mail_wanted = 1;
+    fm1_verbalizer_poll();
+}
+
+void fm1_verbalizer_sequence_reset(void)
+{
+    if (slot < SLOT_SEQUENCE || slot >= SLOT_TEMPLATE)
+        return;
+    sequence_default(slot - SLOT_SEQUENCE);
     mail_wanted = 1;
     fm1_verbalizer_poll();
 }
@@ -553,6 +568,11 @@ int fm1_verbalizer_set_mode(unsigned next)
  * version 6 four, and version 7 room for eight, each with its check after
  * its templates. */
 #define V2_SONG_BYTES 62U
+/* With a sequence's bars: it has its song's feel (tpl_feel); and it was
+ * saved by a build whose sequences start as backings. Without the second an
+ * empty one was never written, and becomes its backing. */
+#define SEQ_FEEL 0x80U
+#define SEQ_KEPT 0x40U
 #define STORED_TEMPLATES 8U
 #define V5_TEMPLATES 2U
 #define V6_TEMPLATES 4U
@@ -666,11 +686,20 @@ STORE_CODE int fm1_verbalizer_load(uint32_t offset)
         if (record.magic >= STORE_MAGIC_4)
             for (i = 0; i < FM1_VERBALIZER_SEQUENCES; i++) {
                 arrangement *a = &songs[SLOT_SEQUENCE + i];
+                unsigned bars = record.sequence[i].bars, steps = 0;
 
+                for (part = 0; part < ARR_PARTS * ARR_SEQ_STEPS; part++)
+                    steps |= record.sequence[i].step[part / ARR_SEQ_STEPS][part % ARR_SEQ_STEPS];
+                if (!steps && !(bars & SEQ_KEPT))
+                    continue;
                 vb_copy(a->part, record.sequence[i].part, sizeof a->part);
                 a->tempo = record.sequence[i].tempo;
                 a->knobs = record.sequence[i].knobs;
-                patterns[i].bars = record.sequence[i].bars > ARR_SEQ_BARS ? ARR_SEQ_BARS : record.sequence[i].bars;
+                vb_fill(&patterns[i], 0, sizeof patterns[i]);
+                if (bars & SEQ_FEEL)
+                    tpl_feel(&patterns[i], (tpl_kind)i);
+                bars &= SEQ_KEPT - 1U;
+                patterns[i].bars = (uint8_t)(bars > ARR_SEQ_BARS ? ARR_SEQ_BARS : bars);
                 for (part = 0; part < ARR_PARTS; part++)
                     vb_copy(patterns[i].step[part], record.sequence[i].step[part], ARR_SEQ_STEPS);
                 arr_clamp(a);
@@ -736,7 +765,7 @@ STORE_CODE int fm1_verbalizer_save(uint32_t offset, int replace)
         vb_copy(record.sequence[i].part, a->part, sizeof a->part);
         record.sequence[i].tempo = a->tempo;
         record.sequence[i].knobs = a->knobs;
-        record.sequence[i].bars = patterns[i].bars;
+        record.sequence[i].bars = (uint8_t)(patterns[i].bars | SEQ_KEPT | (patterns[i].lift[0] ? SEQ_FEEL : 0U));
         for (part = 0; part < ARR_PARTS; part++)
             vb_copy(record.sequence[i].step[part], patterns[i].step[part], ARR_SEQ_STEPS);
     }

@@ -81,6 +81,15 @@ void tpl_clamp(song_template *t);
 void tpl_expand(const song_template *t, arrangement *a, arr_pattern *pat);
 
 /*
+ * A sequence to sing over: the song's first four bars as written, the bass
+ * and the backing voices on tracks 1 to 3, and track 4, the lead's, empty.
+ * tpl_feel() gives a sequence only how the song is sung, its swing, lift and
+ * croon, which are not notes.
+ */
+void tpl_sequence(arrangement *a, arr_pattern *pat, tpl_kind kind);
+void tpl_feel(arr_pattern *pat, tpl_kind kind);
+
+/*
  * The player's own lead. tpl_own_begin() makes the lead the player's, empty,
  * unless it is already (and turns a lead that is OFF on again); write into
  * pat->step[TPL_LEAD], then tpl_own_keep() stores it. It follows KEY from

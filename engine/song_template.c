@@ -374,6 +374,18 @@ TPL_CODE static void line(uint8_t *to, char c, int note)
     *to = c == '.' ? ARR_TAKE_REST : c == '-' ? ARR_TAKE_TIE : step_of(note);
 }
 
+TPL_CODE static void feel(arr_pattern *pat, unsigned kind, const groove *gr)
+{
+    pat->swing = gr->swing;
+    vb_copy(pat->lift, kinds[kind].lift, ARR_PARTS);
+    vb_copy(pat->croon, kinds[kind].croon, ARR_PARTS);
+}
+
+TPL_CODE void tpl_feel(arr_pattern *pat, tpl_kind kind)
+{
+    feel(pat, kind, &kinds[kind].grooves[kinds[kind].groove]);
+}
+
 TPL_CODE void tpl_expand(const song_template *t, arrangement *a, arr_pattern *pat)
 {
     static const uint16_t angle[ARR_PARTS] = { 0x8000, 0x2000, 0xE000, 0x9000 };
@@ -405,9 +417,7 @@ TPL_CODE void tpl_expand(const song_template *t, arrangement *a, arr_pattern *pa
 
     vb_fill(pat, 0, sizeof *pat);
     pat->bars = TPL_BARS;
-    pat->swing = gr->swing;
-    vb_copy(pat->lift, kinds[t->kind].lift, ARR_PARTS);
-    vb_copy(pat->croon, kinds[t->kind].croon, ARR_PARTS);
+    feel(pat, t->kind, gr);
     for (bar = 0; bar < TPL_BARS; bar++) {
         unsigned at = bar * ARR_BAR_STEPS;
         int root = fold(key + (pr->chord[bar] & 15), 31);       /* G1 to F#2 */
@@ -457,6 +467,19 @@ TPL_CODE void tpl_expand(const song_template *t, arrangement *a, arr_pattern *pa
                 pat->say[i] = (uint8_t)(sheet[i / ARR_BAR_STEPS][k++ % LINE] + 1);
         }
     }
+}
+
+TPL_CODE void tpl_sequence(arrangement *a, arr_pattern *pat, tpl_kind kind)
+{
+    song_template t;
+    unsigned i;
+
+    tpl_default(&t, a, kind);
+    t.lead = TPL_LEAD_OFF;
+    tpl_expand(&t, a, pat);
+    pat->bars = ARR_SEQ_BARS;
+    for (i = 0; i < ARR_PARTS; i++)
+        vb_fill(pat->step[i] + ARR_SEQ_STEPS, ARR_TAKE_REST, TPL_STEPS - ARR_SEQ_STEPS);
 }
 
 TPL_CODE void tpl_own_begin(song_template *t, arr_pattern *pat)

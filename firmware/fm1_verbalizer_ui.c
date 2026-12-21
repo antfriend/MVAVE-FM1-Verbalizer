@@ -133,7 +133,7 @@ static const char *const help[LABELS][2] = {
     [L_PAN]    = {"PAN", "WHERE THE PART SITS, FROM -50 AT THE LEFT TO +50 AT THE RIGHT."},
     [L_PLAYS]  = {"PLAYS", "ON, MUTE OR SOLO. ONCE ANY PART IS SOLOED ONLY THE SOLOED PARTS SING. "
                   "SEQ HELD WITH F3 TO G#3 MUTES PARTS AS IT PLAYS."},
-    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, LOOPS YOU WRITE FROM THE KEYS (REC); SHANTY, "
+    [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, BACKINGS TO SING OVER AND RECORD (REC), OR LOOPS OF YOUR OWN; SHANTY, "
                   "LOUNGE, CHIP, FOLK AND WEAVE, SONGS TO BEND; ARR 1 TO 6, ARRANGEMENTS OF THE HYMN; SEVEN AND HYMN AS CHIP GRACEY'S PROPELLER SANG THEM. "
                   "SEQ (BUTTON) OPENS ITS PAGES."},
     [L_CHAIN]  = {"CHAIN SLOT", "WHICH STEP OF THE ARRANGEMENT'S CHAIN PHRASE EDITS, OF UP TO SIXTEEN. "
@@ -532,6 +532,23 @@ UI_CODE void fm1_vb_seq_track(unsigned to)
     held_gp = 0;
 }
 
+/* A sequence's track to sing next: the first with no notes, or the last. */
+UI_CODE void fm1_vb_seq_pick(void)
+{
+    const arr_pattern *pat = fm1_verbalizer_pattern();
+    unsigned to, i, steps;
+
+    if (!pat || fm1_verbalizer_template())
+        return;
+    for (to = 0; to < ARR_PARTS - 1; to++) {
+        for (i = steps = 0; i < ARR_SEQ_STEPS; i++)
+            steps |= pat->step[to][i];
+        if (!steps)
+            break;
+    }
+    fm1_vb_seq_track(to);
+}
+
 /* Write into the track. A template's is the player's own lead, which takes
  * the written one's place with the first note. */
 UI_CODE static unsigned seq_put(arr_pattern *pat, unsigned at, unsigned gp, unsigned length)
@@ -560,14 +577,22 @@ UI_CODE int fm1_vb_seq_rest(void)
     return pat ? seq_write(pat, ARR_TAKE_REST) : 0;
 }
 
-UI_CODE void fm1_vb_seq_clear(void)
+UI_CODE int fm1_vb_seq_clear(void)
 {
     arr_pattern *pat = fm1_verbalizer_pattern();
     if (!pat)
-        return;
+        return 0;
+    if (arr_pattern_empty(pat)) {
+        fm1_verbalizer_sequence_reset();
+        fm1_vb_seq_pick();
+        return 1;
+    }
     vb_fill(pat->step[part_shown], ARR_TAKE_REST, sizeof pat->step[part_shown]);
+    if (pat->lift[0] && arr_pattern_empty(pat))
+        arr_sequence_default(fm1_verbalizer_edit(), pat);   /* a backing's last notes: a plain one */
     fm1_vb_seq_track(part_shown);
     (void)fm1_verbalizer_commit();
+    return 0;
 }
 
 UI_CODE static void seq_stretch(arr_pattern *pat, int tick)
@@ -970,7 +995,10 @@ UI_CODE static void arranger_turn(unsigned control, int detents)
         break;
     case A_SONG:
         v = clampi((int)fm1_verbalizer_song() + step, 0, FM1_SONG_COUNT - 1);
-        (void)fm1_verbalizer_set_song((unsigned)v);
+        if ((unsigned)v != fm1_verbalizer_song()) {
+            (void)fm1_verbalizer_set_song((unsigned)v);
+            fm1_vb_seq_pick();
+        }
         return;
     case A_CHAIN:
         chain_shown = (uint8_t)clampi(chain_shown + step, 0, clampi(a->chain_length, 0, ARR_CHAIN - 1));

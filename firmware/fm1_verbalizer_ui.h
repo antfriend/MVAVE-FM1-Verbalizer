@@ -124,13 +124,16 @@ void fm1_vb_edit_key(unsigned gp);
  * as long as it was held. _seq_rest() writes a silence of NOTE's length.
  * Both return 1 when that filled the track to the loop's end.
  * _seq_track() goes to a track, at the loop's start; _seq_clear() empties
- * the one shown.
+ * the one shown, or, if no track has a note, brings the sequence's backing
+ * back and returns 1. _seq_pick() goes to the first track with no notes, or
+ * the last: a backing's is the one left to sing.
  */
 unsigned fm1_vb_seq_position(void);
 unsigned fm1_vb_seq_length(void);
 int fm1_vb_seq_note(const fm1_note_event *event);
 int fm1_vb_seq_rest(void);
 void fm1_vb_seq_track(unsigned track);
-void fm1_vb_seq_clear(void);
+int fm1_vb_seq_clear(void);
+void fm1_vb_seq_pick(void);
 
 #endif

@@ -2996,6 +2996,27 @@ static void test_template(void)
     CHECK(pat.step[3][48] != ARR_TAKE_REST && pat.step[3][56] == ARR_TAKE_REST &&
           pat.step[1][56] != ARR_TAKE_TIE && pat.step[1][56] != ARR_TAKE_REST && pat.step[1][63] == ARR_TAKE_TIE);
 
+    /* a sequence to sing over: four bars of each song, its lead's track empty */
+    for (kind = 0; kind < TPL_KINDS; kind++) {
+        static arr_pattern seq, felt;
+        arrangement b;
+
+        tpl_default(&u, &a, (tpl_kind)kind);
+        tpl_expand(&u, &a, &pat);
+        tpl_sequence(&b, &seq, (tpl_kind)kind);
+        CHECK(seq.bars == ARR_SEQ_BARS && b.tempo == a.tempo && b.knobs == a.knobs && b.part[3].sings == ARR_WORD);
+        for (i = bad = 0; i < ARR_PATTERN_STEPS; i++) {
+            for (part = 0; part < TPL_LEAD; part++)
+                bad += seq.step[part][i] != (i < ARR_SEQ_STEPS ? pat.step[part][i] : ARR_TAKE_REST);
+            bad += seq.step[TPL_LEAD][i] || seq.say[i];
+        }
+        CHECK(bad == 0);
+        vb_fill(&felt, 0, sizeof felt);
+        tpl_feel(&felt, (tpl_kind)kind);
+        CHECK(felt.lift[0] && felt.swing == seq.swing && memcmp(felt.lift, seq.lift, sizeof felt.lift) == 0 &&
+              memcmp(felt.croon, seq.croon, sizeof felt.croon) == 0);
+    }
+
     /* WEAVE in A: slow, the backing voices turning Am's arpeggio a quarter at
      * a time (A3 A4, then C4 C4), the lead sliding in from E4, and in bar
      * four the lead ends its line while the voices hold */

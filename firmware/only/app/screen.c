@@ -1631,7 +1631,8 @@ static void track_full(uint32_t now)
     track_say("", track, track < ARR_PARTS - 1 ? " FULL - REC: THE NEXT" : " FULL - PLAY LOOPS IT", now);
 }
 /* REC with a sequence chosen: on at the track shown, then on through the
- * tracks, then off. With SEQ held it clears the track. */
+ * tracks, then off. With SEQ held it clears the track, or, with nothing in
+ * any, brings the backing back. */
 static void sequence_rec(uint32_t now, int seq_held)
 {
     unsigned on = sequencing(), track = fm1_vb_cursor(FM1_VB_SEQUENCE);
@@ -1639,13 +1640,13 @@ static void sequence_rec(uint32_t now, int seq_held)
     if (vb_page != FM1_VB_SEQUENCE) vb_page_go(FM1_VB_SEQUENCE);
     pop_open = 0;
     if (seq_held) {
-        fm1_vb_seq_clear();
-        track_say("", track, " CLEARED", now);
+        if (fm1_vb_seq_clear()) track_say("BACKING BACK - ", fm1_vb_cursor(FM1_VB_SEQUENCE), " IS YOURS", now);
+        else track_say("", track, " CLEARED", now);
         return;
     }
     if (on && track == ARR_PARTS - 1) {
         fm1_vb_set_editing(0);
-        fm1_vb_seq_track(0);
+        fm1_vb_seq_pick();
         notice = "REC OFF - PLAY LOOPS IT";
         notice_until = now + 2500U;
         return;
@@ -1866,6 +1867,7 @@ void groove_screen_control(void)
         if (!fm1_verbalizer_load(GROOVE_VERBALIZER_OFFSET)) {
             vb_page = fm1_vb_mode_page(fm1_verbalizer_mode());
             group_page[group_of(vb_page)] = (uint8_t)vb_page;
+            fm1_vb_seq_pick();
         }
     }
     for (unsigned i = 0; i < 7; ++i)
