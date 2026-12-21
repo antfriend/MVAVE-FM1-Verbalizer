@@ -251,13 +251,12 @@ Checked on a PC:
 - **The six words, 2026-12-17:** with the same build, JAH, DOO, SOUND-SYSTEM, RASTA, CHANT and BABYLON sound right on the FM-1. (JAH, RASTA and BABYLON were taken out on 2026-12-20, with REGGAE.)
 - **The song order, 2026-12-17:** with the same build, SONG's whole order (SEQ 1–4, REGGAE (now SHANTY), LOUNGE, ARR 1–6, SEVEN, HYMN) plays on the FM-1.
 - **The REGGAE (now SHANTY) and LOUNGE pages, 2026-12-17:** with the same build, their Template and Voices pages work on the FM-1.
+- **1.5.0, 2026-12-20:** the release build, installed from its own page with a saved sound, which came back, then V15 and 1.5.0 again. CHIP, FOLK and WEAVE play, and a sequence's backing plays with track 4 sung and recorded over it. Checked by ear; the block counters were not read.
 
 Not checked yet:
 
 - **The rest of the 2026-12-14 controls on the device**: SEL's title page, REC opening Parts and writing notes at POSITION, the keys singing the part on Parts, ALGORITHM as T/S/R and as SINGS, and the FORMANT phoneme. They are installed on Dan's FM-1 but have only been tested in the simulator.
 - **How the sequences' notes were written on the device** (2026-12-17): only their playing has been reported, not which way their notes were written (key by key while stopped, or in time while playing).
-- **The sequences as backings** (2026-12-20): checked in the desktop tests and the simulator, not yet played on the device.
-- **CHIP, FOLK and WEAVE** (2026-12-20): checked in the desktop tests and the simulator (saves from the builds with two and four templates load them, the new ones as written), not yet played on the device. Their levels were set by measurement, as the others'.
 - **SHANTY and LOUNGE's own lead** (2026-12-17): REC writing the player's own lead, and SEQ held with REC bringing it back, are checked in the simulator only. Their levels were set by measurement, not by ear: about as loud as the hymn, the bass over the other voices.
 - **The battery icon's middle steps.** The raw reading (0..1023, from the battery divider; `battery_adc` in `tools/fm1_stats.ps1`) is 632-633 fully charged on battery, 636-637 with USB plugged in, and 516-520 when the battery is nearly empty. The thresholds for four, three, two and one bars (601, 579, 564, 533; going down, each bar goes out 6 lower) are estimates from a typical lithium cell, meant to fall at about 75%, 50%, 25% and 5% of the charge. A log of one whole run-down would check them, and would also measure the battery life, expected to be about 10 hours.
 

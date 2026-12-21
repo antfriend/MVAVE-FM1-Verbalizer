@@ -1,7 +1,6 @@
 # Verbalizer 1.5.0 for the M-VAVE FM-1
 
-<!-- DRAFT, 2026-12-20. Before publishing, do the checks marked TODO under "How it was tested" on this exact build, and remove this line.
-     Publish as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.5.0 -->
+<!-- Tested 2026-12-20. Publish as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.5.0 -->
 
 **Five songs to bend, and four loops with a voice left for you.** SHANTY, LOUNGE, CHIP, FOLK and WEAVE are new songs whose key, chords, groove, words and echo you turn while they play. SEQ 1 to 4 are loops with three voices written and the fourth empty: sing it on the keys, or record it. The Bluetooth page can now balance Bluetooth audio against the Verbalizer.
 
@@ -82,8 +81,8 @@ Attached to this release:
 - **On a PC:** the engine's desktop tests, 4,954 checks, including the sample-for-sample comparison with the original Propeller code, and every key, progression and groove of the five songs.
 - **In the browser simulator:** 208 checks of the firmware, including the songs' pages, recording a lead and a sequence's last track, and saves from earlier versions loading.
 - **On one FM-1, with development builds:** SHANTY and LOUNGE, LOUNGE's two pages, sequences, DOO, SOUND-SYSTEM and CHANT, BALANCE, and MASTER without the popup.
-- **TODO, on one FM-1:** CHIP, FOLK and WEAVE play; a SEQ backing plays, and track 4 is sung and recorded over it; no audio blocks dropped.
-- **TODO, this release, on one FM-1:** installed from its own install page over 1.4.0 or a development build with a saved sound, which came back; then *Restore original V15*, and 1.5.0 installed again.
+- **This release's songs, on the FM-1:** CHIP, FOLK and WEAVE play; a SEQ backing plays, and track 4 was sung and recorded over it. Checked by ear: the dropped-block counter was not read.
+- **This release, on one FM-1:** installed from its own install page with a saved sound, which came back; then *Restore original V15*, and 1.5.0 installed again.
 
 ## Source and licences
 
