@@ -2,7 +2,12 @@
 
 <!-- Tested 2026-12-20. Publish as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.5.0 -->
 
-**Five songs to bend, and four loops with a voice left for you.** SHANTY, LOUNGE, CHIP, FOLK and WEAVE are new songs whose key, chords, groove, words and echo you turn while they play. SEQ 1 to 4 are loops with three voices written and the fourth empty: sing it on the keys, or record it. The Bluetooth page can now balance Bluetooth audio against the Verbalizer.
+**Five songs to bend, and four loops with a voice left for you.** SHANTY, LOUNGE, CHIP, FOLK and WEAVE are new songs whose key, chords, groove, words and echo you turn while they play. SEQ 1 to 4 are loops with three voices written and the fourth empty: sing it on the keys, or record it.    
+
+The Bluetooth page can now balance Bluetooth audio against the Verbalizer.   
+Connect to BT, "FM1 Community" to use your FM-1 as a speaker and play along with the Verbalizer.
+
+
 
 **Unofficial firmware.** It is not made, supported or endorsed by M-VAVE, and you install it at your own risk. While it is installed the FM-1 is the Verbalizer and nothing else: the stock sounds, sequencer and samples are gone until you go back to M-VAVE's firmware.
 
