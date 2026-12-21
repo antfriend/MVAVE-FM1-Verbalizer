@@ -542,17 +542,20 @@ int fm1_verbalizer_set_mode(unsigned next)
 #define STORE_MAGIC_4 0x34424256U /* "VBB4": and the sequences; words a knob step of 10 apart
                                      (never released) */
 #define STORE_MAGIC_5 0x35424256U /* "VBB5": and two song templates (never released) */
-#define STORE_MAGIC   0x36424256U /* "VBB6": and room for four */
+#define STORE_MAGIC_6 0x36424256U /* "VBB6": and four (never released) */
+#define STORE_MAGIC   0x37424256U /* "VBB7": and room for eight */
 
 /* Version 1 is the first three fields and its check. Version 2 adds the
  * rest; the arrangements are stored as the engine's struct, so a change to
  * it needs a new version. Version 3's arrangements add the takes at their
  * end, so version 2's are each a 62-byte start of one (offsetof take).
- * Version 4 adds the sequences after them, version 5 two templates, and
- * version 6 room for four, its check after them. */
+ * Version 4 adds the sequences after them, version 5 two templates,
+ * version 6 four, and version 7 room for eight, each with its check after
+ * its templates. */
 #define V2_SONG_BYTES 62U
-#define STORED_TEMPLATES 4U
+#define STORED_TEMPLATES 8U
 #define V5_TEMPLATES 2U
+#define V6_TEMPLATES 4U
 typedef char templates_fit_the_record[FM1_VERBALIZER_TEMPLATES <= STORED_TEMPLATES ? 1 : -1];
 struct stored {
     uint32_t magic;
@@ -583,7 +586,7 @@ enum { STORED_HYMN, STORED_SEVEN, STORED_ARRANGEMENT,
        STORED_SEQUENCE = STORED_ARRANGEMENT + FM1_VERBALIZER_SONGS,
        STORED_TEMPLATE = STORED_SEQUENCE + FM1_VERBALIZER_SEQUENCES };
 
-/* About 3,000 bytes: kept off the control task's stack. */
+/* About 3,600 bytes: kept off the control task's stack. */
 static struct stored record;
 
 STORE_CODE static uint32_t check_of(const struct stored *r, size_t bytes)
@@ -624,8 +627,9 @@ STORE_CODE int fm1_verbalizer_load(uint32_t offset)
         if (record.check_1 != check_of(&record, offsetof(struct stored, check_1)))
             return -1;
     } else if (record.magic == STORE_MAGIC_2 || record.magic == STORE_MAGIC_3 || record.magic == STORE_MAGIC_4 ||
-               record.magic == STORE_MAGIC_5) {
-        size_t end = record.magic == STORE_MAGIC_5 ? offsetof(struct stored, template) + V5_TEMPLATES * sizeof record.template[0]
+               record.magic == STORE_MAGIC_5 || record.magic == STORE_MAGIC_6) {
+        size_t end = record.magic >= STORE_MAGIC_5 ? offsetof(struct stored, template) + sizeof record.template[0] *
+                     (record.magic == STORE_MAGIC_5 ? V5_TEMPLATES : V6_TEMPLATES)
                    : record.magic == STORE_MAGIC_4 ? offsetof(struct stored, template)
                    : offsetof(struct stored, songs) + FM1_VERBALIZER_SONGS *
                      (record.magic == STORE_MAGIC_2 ? V2_SONG_BYTES : sizeof(arrangement));
@@ -673,7 +677,8 @@ STORE_CODE int fm1_verbalizer_load(uint32_t offset)
                 arr_pattern_clamp(&patterns[i]);
             }
         if (record.magic >= STORE_MAGIC_5)
-            for (i = 0; i < (record.magic == STORE_MAGIC_5 ? V5_TEMPLATES : FM1_VERBALIZER_TEMPLATES); i++) {
+            for (i = 0; i < (record.magic == STORE_MAGIC_5 ? V5_TEMPLATES : record.magic == STORE_MAGIC_6 ? V6_TEMPLATES
+                             : FM1_VERBALIZER_TEMPLATES); i++) {
                 arrangement *a = &songs[SLOT_TEMPLATE + i];
 
                 if (!record.template[i].used)
@@ -705,7 +710,8 @@ STORE_CODE int fm1_verbalizer_save(uint32_t offset, int replace)
         return -1;
     /* Only ever erase a blank sector or an earlier record, unless the
      * player has chosen to replace what is there. */
-    if (record.magic != STORE_MAGIC && record.magic != STORE_MAGIC_5 && record.magic != STORE_MAGIC_4 && record.magic != STORE_MAGIC_3 &&
+    if (record.magic != STORE_MAGIC && record.magic != STORE_MAGIC_6 && record.magic != STORE_MAGIC_5 &&
+        record.magic != STORE_MAGIC_4 && record.magic != STORE_MAGIC_3 &&
         record.magic != STORE_MAGIC_2 && record.magic != STORE_MAGIC_1 && !replace)
         for (i = 0; i < FM1_FLASH_SECTOR_BYTES; i++)
             if (sector[i] != 0xff)

@@ -134,7 +134,7 @@ static const char *const help[LABELS][2] = {
     [L_PLAYS]  = {"PLAYS", "ON, MUTE OR SOLO. ONCE ANY PART IS SOLOED ONLY THE SOLOED PARTS SING. "
                   "SEQ HELD WITH F3 TO G#3 MUTES PARTS AS IT PLAYS."},
     [L_SONG]   = {"SONG", "WHAT PLAY PLAYS: SEQ 1 TO 4, LOOPS YOU WRITE FROM THE KEYS (REC); SHANTY, "
-                  "LOUNGE, CHIP AND FOLK, SONGS TO BEND; ARR 1 TO 6, ARRANGEMENTS OF THE HYMN; SEVEN AND HYMN AS CHIP GRACEY'S PROPELLER SANG THEM. "
+                  "LOUNGE, CHIP, FOLK AND WEAVE, SONGS TO BEND; ARR 1 TO 6, ARRANGEMENTS OF THE HYMN; SEVEN AND HYMN AS CHIP GRACEY'S PROPELLER SANG THEM. "
                   "SEQ (BUTTON) OPENS ITS PAGES."},
     [L_CHAIN]  = {"CHAIN SLOT", "WHICH STEP OF THE ARRANGEMENT'S CHAIN PHRASE EDITS, OF UP TO SIXTEEN. "
                   "ONE PAST THE END ADDS A STEP."},
@@ -282,17 +282,19 @@ static const struct {
 static const char sync_names[3][5] = {"AUTO", "INT", "EXT"};
 static const char plays_names[3][5] = {"ON", "MUTE", "SOLO"};
 static const char key_names[12][3] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const char template_names[TPL_KINDS][7] = {"SHANTY", "LOUNGE", "CHIP", "FOLK"};
+static const char template_names[TPL_KINDS][7] = {"SHANTY", "LOUNGE", "CHIP", "FOLK", "WEAVE"};
 static const char chords_names[TPL_KINDS][TPL_CHORDS][8] = {
     {"BOSUN", "TIDE", "ANCHOR", "HARBOR", "GALE", "LANTERN"},
     {"MOON", "VELVET", "SMOKE", "NEON", "MARTINI", "RAIN"},
     {"LEVEL 1", "CASTLE", "SPACE", "BOSS", "VICTORY", "PIXEL"},
-    {"CABIN", "RAILWAY", "RAGTIME", "HOLLOW", "GOSPEL", "SWEETIE"}};
+    {"CABIN", "RAILWAY", "RAGTIME", "HOLLOW", "GOSPEL", "SWEETIE"},
+    {"WARP", "WEFT", "SHUTTLE", "LOOM", "SKEIN", "QUILT"}};
 static const char groove_names[TPL_KINDS][TPL_GROOVES][9] = {
     {"DRIFT", "CAPSTAN", "JIG", "HAUL", "STORM"},
     {"STRAIGHT", "EASY", "SWING", "SHUFFLE", "HARD"},
     {"BLIP", "ARP", "BOUNCE", "SHUFFLE", "TURBO"},
-    {"PORCH", "RADIO", "HOEDOWN", "TRAIN", "REEL"}};
+    {"PORCH", "RADIO", "HOEDOWN", "TRAIN", "REEL"},
+    {"THREAD", "BRAID", "SWAY", "KNOT", "LACE"}};
 
 /* Phonemes by name (docs/phonemes.md), five characters each. Below 3 is
  * silence. Without the extras 20..33 and 36 are all the same noise, so only

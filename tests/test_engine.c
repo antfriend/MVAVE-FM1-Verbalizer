@@ -2996,6 +2996,17 @@ static void test_template(void)
     CHECK(pat.step[3][48] != ARR_TAKE_REST && pat.step[3][56] == ARR_TAKE_REST &&
           pat.step[1][56] != ARR_TAKE_TIE && pat.step[1][56] != ARR_TAKE_REST && pat.step[1][63] == ARR_TAKE_TIE);
 
+    /* WEAVE in A: slow, the backing voices turning Am's arpeggio a quarter at
+     * a time (A3 A4, then C4 C4), the lead sliding in from E4, and in bar
+     * four the lead ends its line while the voices hold */
+    tpl_default(&u, &a, TPL_WEAVE);
+    tpl_expand(&u, &a, &pat);
+    CHECK(a.tempo == 66 && pat.croon[3] == (ARR_SLIDE | 6) && pat.step[0][0] == (33 - 20) * 4);
+    CHECK(pat.step[1][0] == (57 - 20) * 4 && pat.step[2][0] == (69 - 20) * 4 &&
+          pat.step[1][4] == (60 - 20) * 4 && pat.step[2][4] == (60 - 20) * 4 && pat.step[3][0] == (64 - 20) * 4);
+    CHECK(pat.step[3][48] != ARR_TAKE_REST && pat.step[3][56] == ARR_TAKE_REST &&
+          pat.step[1][56] != ARR_TAKE_TIE && pat.step[1][63] == ARR_TAKE_TIE);
+
     /* LOUNGE in F: Gm7 in bar 3 has the choir on Bb3 and F4, the bass walks
      * F A C and leads into Dm's D from a semitone below */
     tpl_default(&u, &a, TPL_LOUNGE);

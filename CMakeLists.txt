@@ -70,6 +70,8 @@ add_test(NAME score_chip COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/chip.txt ${CMAKE_CURRENT_BINARY_DIR}/chip.wav)
 add_test(NAME score_folk COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/folk.txt ${CMAKE_CURRENT_BINARY_DIR}/folk.wav)
+add_test(NAME score_weave COMMAND verbalize
+  ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/weave.txt ${CMAKE_CURRENT_BINARY_DIR}/weave.wav)
 add_test(NAME score_demo_44k1 COMMAND verbalize
   ${CMAKE_CURRENT_SOURCE_DIR}/host/scores/demo.txt ${CMAKE_CURRENT_BINARY_DIR}/demo_44k1.wav 44100)
 add_test(NAME score_bad_command COMMAND verbalize

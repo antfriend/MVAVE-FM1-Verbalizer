@@ -142,6 +142,34 @@ static const progression folk[TPL_CHORDS] = {
       "7---9-7-4---0---", "b---c-b-7---4---", "5---4-5-9---7---", "7---2---........"}}
 };
 
+/* Slow: a note of the lead is a half or a quarter. */
+static const progression weave[TPL_CHORDS] = {
+    /* WARP, in A: Am FM7 C G, Am Dm7 E7 Am: a chord from each song */
+    {{0 | MINOR, 8 | MAJ7, 3, 10, 0 | MINOR, 5 | MIN7, 7 | DOM7, 0 | MINOR},
+     {"7-------3---0---", "8-------7---3---", "a-------7---3---", "5-------........",
+      "0---3---7-------", "8-------5---3---", "b---7---5---2---", "0-------........"}},
+    /* WEFT: AM7 F#m7 DM7 E7, twice */
+    {{0 | MAJ7, 9 | MIN7, 5 | MAJ7, 7 | DOM7, 0 | MAJ7, 9 | MIN7, 5 | MAJ7, 7 | DOM7},
+     {"4-------7---b---", "c-------9---4---", "9-------5---4---", "b-------........",
+      "7-------4---0---", "4-------7---9---", "5---4---2---z---", "2-------........"}},
+    /* SHUTTLE: Am G F E, twice */
+    {{0 | MINOR, 10, 8, 7, 0 | MINOR, 10, 8, 7 | DOM7},
+     {"c-------7---3---", "a-------5---2---", "8-------3---0---", "7---b---........",
+      "0---3---7---c---", "a---7---5---2---", "8---7---5---3---", "b-------........"}},
+    /* LOOM: A C#m DM7 Dm7, AM7 Bm7 E7 A */
+    {{0, 4 | MINOR, 5 | MAJ7, 5 | MIN7, 0 | MAJ7, 2 | MIN7, 7 | DOM7, 0},
+     {"0-------4---7---", "b-------7---4---", "9-------5---4---", "8-------........",
+      "7-------4---b---", "9-------5---2---", "7---5---2---z---", "0-------........"}},
+    /* SKEIN: Am7 D7 FM7 E7, twice */
+    {{0 | MIN7, 5 | DOM7, 8 | MAJ7, 7 | DOM7, 0 | MIN7, 5 | DOM7, 8 | MAJ7, 7 | DOM7},
+     {"a-------7---3---", "9-------5---3---", "7-------3---0---", "2---5---........",
+      "0---3---7---a---", "c---9---5---3---", "c---8---7---3---", "b-------........"}},
+    /* QUILT: A E F#m D, A E D A */
+    {{0, 7, 9 | MINOR, 5, 0, 7, 5, 0},
+     {"4-------7---4---", "2-------b---7---", "0-------9---4---", "9-------........",
+      "4---7---c---7---", "b---7---2---7---", "9---5---0---5---", "4-------........"}}
+};
+
 /*
  * A groove, the same for every bar or two: the bass's line ('1' the chord's
  * root, '3' its third, '5' its fifth, '7' its seventh, '8' the root an octave
@@ -188,6 +216,14 @@ static const groove folk_groove[TPL_GROOVES] = {
     {{"1-5-1-5-1-5-1-5-", "1-5-1-5-3-5-a-5-"}, "..x-..x-..x-..x-", 2}    /* REEL */
 };
 
+static const groove weave_groove[TPL_GROOVES] = {
+    {{"1---------------", "5---------------"}, "x---------------", 0},   /* THREAD */
+    {{"1-------5-------", "1-------3---a---"}, "1---3---5---3---", 0},   /* BRAID */
+    {{"1-----5-----8---", "1-----5-----a---"}, "x-----x-----x---", 2},   /* SWAY */
+    {{"1---3---5---7---", "8---5---3---a---"}, "....x-......x-..", 2},   /* KNOT */
+    {{"1---..5-1---..5-", "1---..5-8---..a-"}, "1-3-5-7-5-3-1-3-", 4}    /* LACE */
+};
+
 /* What makes a kind of song, beside the settings a player turns. */
 static const struct {
     const progression *chords;
@@ -213,13 +249,16 @@ static const struct {
      {230, 140, 140, 255}, {30, 28, 28, 28}, {0, 0, 0, 2}, 150, 0, 1, 1, ARR_VOWEL, LA, LA},
     /* the trio warm and a little wavering, no echo, as off a wire */
     {folk, folk_groove, {6, 4, 1}, 8, 8,
-     {220, 130, 130, 255}, {28, 30, 30, 28}, {0, 3, 3, 5}, 112, 7, 1, 0, ARR_VOWEL, OH, MAMA}
+     {220, 130, 130, 255}, {28, 30, 30, 28}, {0, 3, 3, 5}, 112, 7, 1, 0, ARR_VOWEL, OH, MAMA},
+    /* every voice wavering, the lead sliding, all of it in the deepest echo */
+    {weave, weave_groove, {7, 3, 2}, 8, 8,
+     {170, 100, 100, 190}, {28, 30, 30, 28}, {0, 4, 4, ARR_SLIDE | 6}, 66, 9, 1, 7, ARR_VOWEL, OH, OH}
 };
 
 /* What the lead sings: a line a bar, a word a note, starting the line again
  * if the bar has more notes. Every bar has one, for a lead of one's own. */
 #define LINE 6
-#define SHEETS 7
+#define SHEETS 8
 static const uint8_t lyrics[SHEETS][TPL_BARS][LINE] = {
     {{HEAVE, HO, AWAY, NOW, HEAVE, HO}, {AWAY, AWAY, HO, OH, OH, OH},
      {HELLO, MAMA, AWAY, NOW, HO, HO}, {HEAVE, HO, OH, OH, OH, OH},
@@ -248,7 +287,11 @@ static const uint8_t lyrics[SHEETS][TPL_BARS][LINE] = {
     {{OH, MAMA, WHY, YOU, NOW, OH}, {NO, NO, MAMA, OH, OH, OH},
      {OH, YES, MAMA, YES, NOW, OH}, {AMEN, OH, OH, OH, OH, OH},
      {HELLO, MAMA, HELLO, YOU, NOW, OH}, {WHY, WHY, NO, NOW, OH, OH},
-     {ONE, MAMA, ONE, YOU, OH, OH}, {AMEN, AMEN, OH, OH, OH, OH}}
+     {ONE, MAMA, ONE, YOU, OH, OH}, {AMEN, AMEN, OH, OH, OH, OH}},
+    {{HEAVE, HO, AWAY, OH, OH, OH}, {YOU, OH, NOW, OH, OH, OH},
+     {LA, DOO, LA, OH, OH, OH}, {AMEN, OH, OH, OH, OH, OH},
+     {OH, MAMA, YES, YOU, OH, OH}, {HELLO, YOU, OH, OH, OH, OH},
+     {ONE, SEVEN, AWAY, HO, OH, OH}, {AMEN, OH, OH, OH, OH, OH}}
 };
 
 TPL_CODE void tpl_default(song_template *t, arrangement *a, tpl_kind kind)

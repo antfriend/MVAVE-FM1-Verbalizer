@@ -1,0 +1,29 @@
+# The WEAVE song template, two rounds as written (eight bars at 66 BPM is
+# 29.1 s), then a round of each of its other chords and grooves. Render with:
+#   verbalize host/scores/weave.txt weave.wav 44100
+
+wait 300
+template weave
+arrange
+wait 58200
+
+# the other chord progressions, eight bars each, the groove changing
+template chords 1
+template groove 0
+wait 29100
+template chords 2
+template groove 2
+template lead 2
+wait 29100
+template chords 3
+template groove 3
+wait 29100
+template chords 4
+template lead 3
+template groove 1
+wait 29100
+template chords 5
+template groove 4
+wait 29100
+arrange off
+wait 4000

@@ -19,7 +19,7 @@
  *     SONG is a sequence (SEQ 1-4) it opens Sequence: every key writes a
  *     note and moves on, a tap on SEQ writes a rest, and REC goes to the
  *     next track, off after the fourth; while the loop plays the keys
- *     record in time. When SONG is a template (SHANTY, LOUNGE, CHIP, FOLK) it opens Voices and
+ *     record in time. When SONG is a template (SHANTY, LOUNGE, CHIP, FOLK, WEAVE) it opens Voices and
  *     the keys write a lead of the player's own the same way; with SEQ held
  *     it brings the written lead back, and again the whole song;
  *   - PRESETS, the song, and ALGORITHM, the word (T/S/R first, which opens

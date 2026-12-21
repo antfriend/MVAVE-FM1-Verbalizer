@@ -26,6 +26,11 @@
  * from root to fifth, the backing voices a close-harmony trio with the
  * lead, and in bars four and eight a held chord to end the line on.
  *
+ * WEAVE: slow threads from all four. Chords from SHANTY's minor, LOUNGE's
+ * sevenths and FOLK's major; the backing voices turning slow arpeggios as
+ * CHIP's do quickly; the lead sliding as LOUNGE's, singing a line from each
+ * song; FOLK's held chord at the end of each line, in the deepest echo.
+ *
  * The tunes are this project's own.
  *
  * Nothing here runs in the audio interrupt. Integer arithmetic only.
@@ -39,7 +44,7 @@
 extern "C" {
 #endif
 
-typedef enum { TPL_SHANTY, TPL_LOUNGE, TPL_CHIP, TPL_FOLK, TPL_KINDS } tpl_kind;
+typedef enum { TPL_SHANTY, TPL_LOUNGE, TPL_CHIP, TPL_FOLK, TPL_WEAVE, TPL_KINDS } tpl_kind;
 
 #define TPL_BARS     ARR_PATTERN_BARS
 #define TPL_STEPS    ARR_PATTERN_STEPS
