@@ -4,8 +4,8 @@
  *
  * M-VAVE's library still calls the application's project, sample-bank and
  * DX7-library entry points, so they exist here and do nothing. The one thing
- * kept is the Bluetooth settings (on/off, audio, MIDI role, balance), in a sector of
- * their own; the Verbalizer's knobs are stored by fm1_verbalizer.c.
+ * kept is the Bluetooth settings (on/off, audio, MIDI role, balance, and the
+ * keyboard last used as MIDI host), in a sector of their own; the Verbalizer's knobs are stored by fm1_verbalizer.c.
  *
  * No stock data is touched: projects, the sample bank and the DX7 banks stay
  * in flash as they were, unread. The one exception is the player's choice:
@@ -16,9 +16,11 @@
 #include "fm_patch.h"
 #include "fm1_device.h"
 #include "audio_output.h"
+#include "verbalizer/fm1_verbalizer_ble.h"
 #include <string.h>
 
 #define SETTINGS_MAGIC 0x31534256U /* "VBS1" */
+#define HOST_MAGIC 0x31484256U /* "VBH1" */
 enum { SETTINGS_IN_USE = -2 };
 
 struct stored {
@@ -29,6 +31,14 @@ struct stored {
     int8_t balance; /* was spare, always 0, up to 1.4: 0 is the middle */
     uint32_t check;
 };
+/* The keyboard last used as MIDI host, after the settings: they are as 1.5
+ * and before wrote them, so either firmware reads the other's. */
+struct stored_host {
+    uint32_t magic;
+    fm1_vb_ble_peer peer;
+    uint32_t check;
+};
+struct stored_sector { struct stored settings; struct stored_host host; };
 static struct { uint8_t radio_off, role; int8_t balance; } settings;
 static uint8_t load_pending, role_pending, settings_dirty, settings_replace;
 static uint32_t settings_changed;
@@ -41,11 +51,22 @@ static uint32_t check_of(const struct stored *record)
                               (uint32_t)record->scheme << 16 |
                               (uint32_t)(uint8_t)record->balance << 24));
 }
+static uint32_t host_check(const struct stored_host *host)
+{
+    const uint8_t *bytes = (const uint8_t *)&host->peer;
+    uint32_t sum = host->magic;
+    for (unsigned i = 0; i < sizeof host->peer; ++i) sum = (sum << 5 | sum >> 27) ^ bytes[i];
+    return ~sum;
+}
 static int settings_load(void)
 {
-    struct stored record;
-    int result = fm1_flash_read(GROOVE_SETTINGS_OFFSET, &record, sizeof record);
+    struct stored_sector sector;
+    int result = fm1_flash_read(GROOVE_SETTINGS_OFFSET, &sector, sizeof sector);
     if (result) return result;
+    struct stored record = sector.settings;
+    if (record.magic == SETTINGS_MAGIC && sector.host.magic == HOST_MAGIC &&
+        sector.host.check == host_check(&sector.host))
+        fm1_vb_ble_init(&sector.host.peer);
     if (record.magic == SETTINGS_MAGIC && record.check == check_of(&record) &&
         record.radio_off <= GROOVE_RADIO_ALL && record.role <= FM1_BLE_CENTRAL &&
         record.balance >= -FM1_BALANCE_MAX && record.balance <= FM1_BALANCE_MAX) {
@@ -66,14 +87,20 @@ static int settings_save(void)
     if (record.magic != SETTINGS_MAGIC && !settings_replace)
         for (unsigned i = 0; i < FM1_FLASH_SECTOR_BYTES; ++i)
             if (sector[i] != 0xff) return SETTINGS_IN_USE;
+    struct stored_sector out;
+    memset(&out, 0, sizeof out);
     memset(&record, 0, sizeof record);
     record.magic = SETTINGS_MAGIC;
     record.radio_off = settings.radio_off;
     record.role = settings.role;
     record.balance = settings.balance;
     record.check = check_of(&record);
+    out.settings = record;
+    out.host.magic = HOST_MAGIC;
+    out.host.peer = *fm1_vb_ble_saved();
+    out.host.check = host_check(&out.host);
     result = fm1_flash_erase(GROOVE_SETTINGS_OFFSET);
-    return result ? result : fm1_flash_write(GROOVE_SETTINGS_OFFSET, &record, sizeof record);
+    return result ? result : fm1_flash_write(GROOVE_SETTINGS_OFFSET, &out, sizeof out);
 }
 
 /* BLE MIDI follows the radio master switch, as on the stock firmware. */
@@ -126,6 +153,7 @@ void groove_project_init(void)
     linked = (uintptr_t)groove_project_apply_edit;
     linked = (uintptr_t)groove_audio_stats;
     memset(&settings, 0, sizeof settings);
+    fm1_vb_ble_init(0);
     load_pending = 1;
     role_pending = 2;
     settings_dirty = 0;
@@ -147,6 +175,11 @@ void groove_project_poll(void)
     if (role_pending == 1) {
         int result = fm1_ble_set_role(settings.role);
         if (!result || (result != -2 && result != -3)) role_pending = 0;
+    }
+    if (fm1_vb_ble_changed()) {
+        settings_dirty = 1;
+        settings_changed = fm1_millis();
+        settings_result = 0;
     }
     /* A changed setting is written once it has been left alone for a moment. */
     if (settings_dirty && fm1_millis() - settings_changed >= 1500U) {

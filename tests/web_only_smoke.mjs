@@ -300,6 +300,21 @@ check('and so is the Bluetooth setting', saved[SETTINGS + 4] === 3, `flags ${sav
   const left = sung();
   check('all the way left the Verbalizer is at full level', Math.abs(left / even - 1) < 0.05, (left / even).toFixed(3));
   check('stored as -10', flashCopy()[SETTINGS + 7] === 246, `${flashCopy()[SETTINGS + 7]}`);
+
+  // The keyboard last used as MIDI host is kept after them ("VBH1"). The
+  // simulator has no radio to connect one, so its record is made here.
+  const host = kept.slice(), at = SETTINGS + 12, view = new DataView(host.buffer);
+  view.setUint32(at, 0x31484256, true);
+  host.set([1, 2, 3, 4, 5, 6, 0, 1, ...Buffer.from('KEYS')], at + 4);
+  let sum = 0x31484256;
+  for (const x of host.subarray(at + 4, at + 36)) sum = ((sum << 5 | sum >>> 27) ^ x) >>> 0;
+  view.setUint32(at + 36, ~sum >>> 0, true);
+  const record = (f) => Buffer.from(f.subarray(at, at + 40)).toString('hex');
+  start(host); peak(0.3); press(ARP); turn(KNOB4, -1); peak(2.0);
+  check('the remembered keyboard outlives a changed setting', flashCopy()[SETTINGS + 7] === 9 && record(flashCopy()) === record(host), 'record');
+  host[at + 5] ^= 1;
+  start(host); peak(0.3); press(ARP); turn(KNOB4, -1); peak(2.0);
+  check('a damaged one is dropped, the settings are not', flashCopy()[SETTINGS + 7] === 9 && flashCopy()[at + 11] === 0, 'record');
 }
 
 // Stock data in either sector (a sample bank reaching that far) is never

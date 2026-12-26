@@ -55,6 +55,11 @@ target_include_directories(test_bank PRIVATE engine)
 target_compile_definitions(test_bank PRIVATE VB_USER_BANK)
 add_test(NAME user_bank COMMAND test_bank)
 
+# The Bluetooth MIDI host's memory, against a radio played by the test.
+add_executable(test_ble tests/test_ble.c firmware/fm1_verbalizer_ble.c)
+target_include_directories(test_ble PRIVATE tests/stubs firmware)
+add_test(NAME ble_host COMMAND test_ble)
+
 # The desktop tools: every score in the repository has to play, and a broken
 # one has to be refused.
 add_test(NAME score_demo COMMAND verbalize

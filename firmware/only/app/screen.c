@@ -44,6 +44,7 @@
 #include "audio_output.h"
 #include "verbalizer/fm1_verbalizer.h"
 #include "verbalizer/fm1_verbalizer_ui.h"
+#include "verbalizer/fm1_verbalizer_ble.h"
 #include <string.h>
 #include "midi_system.h"
 /* project.c: the Bluetooth settings take their sector too (see SAVE). */
@@ -521,11 +522,20 @@ static __attribute__((noinline)) void draw_ble(const struct fm1_ble_status *stat
         : status->pending ? "APPLYING SETTINGS"
         : !midi ? "MIDI OFF" : status->state == FM1_BLE_OFF ? "STARTING MIDI"
         : status->state <= FM1_BLE_DISCONNECTING ? states[status->state] : "UNKNOWN";
-    char progress[40];
+    char progress[48];
+    const char *looking = fm1_vb_ble_looking();
     if (on && frame_radio.ready && (status->pending || status->state == FM1_BLE_SCANNING ||
         status->state == FM1_BLE_CONNECTING || status->state == FM1_BLE_DISCOVERING)) {
         unsigned n = (unsigned)strlen(state);
         memcpy(progress, state, n);
+        if (looking && !status->pending && status->state == FM1_BLE_SCANNING) {
+            /* the keyboard last used, as much of its name as fits the line */
+            memcpy(progress, "LOOKING FOR ", 12);
+            n = (unsigned)strlen(looking);
+            if (n > 18) n = 18;
+            memcpy(progress + 12, looking, n);
+            n += 12;
+        }
         progress[n++] = ' ';
         decimal(progress + n, (int)ble_seconds, 1);
         n = (unsigned)strlen(progress);
@@ -1471,7 +1481,7 @@ static void ble_controls(const struct fm1_controls *controls, uint32_t pressed, 
         if (pressed & BUTTON(SAVE)) {
             if (ble_action) {
                 if (ble_forget != 1) ble_forget = 1;
-                else { ble_result = fm1_ble_forget_bonds(); ble_forget = ble_result ? 0 : 2; }
+                else { ble_result = fm1_vb_ble_forget(); ble_forget = ble_result ? 0 : 2; }
             } else if ((flags & (GROOVE_RADIO_ON | GROOVE_RADIO_MIDI)) ==
                 (GROOVE_RADIO_ON | GROOVE_RADIO_MIDI) && role == FM1_BLE_CENTRAL) {
                 ble_view = 1; ble_action = ble->count ? 0 : 1; ble_forget = 0;
@@ -1482,11 +1492,11 @@ static void ble_controls(const struct fm1_controls *controls, uint32_t pressed, 
         unsigned count = ble->count > FM1_BLE_MAX_DEVICES ? FM1_BLE_MAX_DEVICES : ble->count;
         ble_device = (unsigned)clamp((int)ble_device + controls->encoders[0], 0, count ? (int)count - 1 : 0);
         if (pressed & BUTTON(SAVE)) {
-            if (!ble_action) ble_result = fm1_ble_connect(ble_device);
+            if (!ble_action) ble_result = fm1_vb_ble_connect(ble_device);
             else if (ble_action == 1) {
                 ble_result = fm1_ble_scan();
                 if (!ble_result) ble_device = 0;
-            } else if (ble_action == 2) ble_result = fm1_ble_disconnect();
+            } else if (ble_action == 2) ble_result = fm1_vb_ble_disconnect();
             else { ble_view = ble_action = ble_forget = 0; ble_result = 0; }
         }
     }
@@ -1991,6 +2001,7 @@ void groove_screen_control(void)
     octave = clamp(octave + !!(pressed & BUTTON(OCT_UP)) - !!(pressed & BUTTON(OCT_DOWN)), -2, 2);
     if (page == BLE) ble_controls(&controls, pressed, &ble);
     else verbalizer_controls(&controls, pressed, now);
+    fm1_vb_ble_poll(&ble, now, page == BLE && ble_view);
     play_keys(controls.keys & ~pad_keys);
     previous_buttons = controls.buttons;
     previous_keys = controls.keys;
