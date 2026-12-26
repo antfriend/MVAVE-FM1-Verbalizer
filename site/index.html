@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Verbalizer studio</title>
+<meta name="claude:search" content="A browser studio for the Verbalizer, a singing vocal-tract synthesizer. Shape sounds on a vowel chart, string them into words, and write four-voice songs on a piano roll with lyrics, all heard through the instrument's own engine. Work is kept as one plain-text store to open and download. Green phosphor on black, like an old terminal. Speech synth, formant editor, sequencer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=VT323&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--in:#071507;--line:#146414;--dim:#4fbf4f;--ink:#d3ffd3;--hot:#33ff33;--red:#ff3b30;--big:VT323,"Courier New",monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip;padding-bottom:150px}
+h1,h2,h3{font-family:var(--big);font-weight:400;color:var(--hot);line-height:1;margin:0}
+h2{font-size:38px}h3{font-size:25px;margin:0 0 10px}
+p{margin:0;max-width:66ch}a{color:var(--hot)}small,.dim{color:var(--dim);font-size:14px}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--in);border:1px solid var(--line);border-radius:3px;min-height:44px;padding:6px 12px;max-width:100%}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--hot)}button:disabled{opacity:.4;cursor:default}
+button.go,button[aria-pressed=true]{background:var(--hot);color:#001a00;border-color:var(--hot);font-weight:600}
+button.rec[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+input[type=range]{width:100%;padding:0;border:0;background:none;accent-color:var(--hot);min-height:32px}
+input[type=checkbox]{min-height:0;width:20px;height:20px;accent-color:var(--hot);vertical-align:-4px;margin:0 6px 0 0}
+label{display:block;font-size:14px;color:var(--dim)}label output{float:right;color:var(--ink)}label select,label input[type=text]{display:block;width:100%;color:var(--ink);font-size:16px;margin-top:3px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.err{color:#ff8a80}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{position:sticky;top:0;z-index:5;background:#000;border-bottom:2px solid var(--line);padding:8px max(16px,2.5vw);display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center}
+header h1{font-size:32px;display:flex;align-items:center;gap:10px}header svg{width:40px;height:40px;flex:none}
+nav{display:flex;flex:1;gap:2px}
+nav a{font:26px/44px var(--big);padding:0 12px;text-decoration:none;color:var(--dim)}
+nav a[aria-current]{background:var(--hot);color:#001a00}
+main{padding:22px max(16px,2.5vw);max-width:1500px;margin:auto}
+#say{min-height:21px;margin:-10px 0 2px;font-size:14px;color:var(--dim)}
+.cols{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:26px;margin-top:18px}
+.list{display:grid;gap:3px;align-content:start}
+.list button{text-align:left;font:22px/1 var(--big);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.list small{font:14px "IBM Plex Sans",sans-serif}
+.list button[aria-pressed=true] small{color:#064006}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}.list{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}header h1 span{display:none}nav a{padding:0 9px;font-size:23px}}
+</style>
+<header>
+  <h1><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="#fff" stroke="#3f3" stroke-width="7"/><g id="iris"><circle cx="50" cy="50" r="24" fill="#f00"/><circle cx="50" cy="50" r="11"/><circle cx="40" cy="40" r="8" fill="#fff"/></g></svg><span>Verbalizer studio</span></h1>
+  <nav aria-label="Pages"><a href="#songs">Songs</a><a href="#words">Words</a><a href="#sounds">Sounds</a><a href="#store">Store</a></nav>
+  <div class="row"><button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Shift+Z">Redo</button></div>
+</header>
+<main>
+  <div id="say" role="status"></div>
+  <section id="page"></section>
+</main>
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 22px;margin:16px 0}
+#chart{display:block;width:100%;height:clamp(300px,46vh,460px);background:var(--in);border:1px solid var(--line);touch-action:none;cursor:crosshair}
+#chart text{fill:var(--dim);font:20px var(--big);pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:14px 0}.bar label{flex:0 1 130px}.bar label:has(select){flex:0 1 210px}
+.steps{display:flex;gap:2px;height:190px;background:var(--in);border:1px solid var(--line);padding:0 6px;align-items:center;overflow-x:auto}
+.steps button{flex:none;height:78px;padding:0 2px;font:24px/1 var(--big);background:#0c3a0c;border-color:var(--dim);overflow:hidden;color:var(--ink)}
+.steps button.hiss{background:repeating-linear-gradient(135deg,#0c3a0c 0 4px,#1c6a1c 4px 7px)}.steps button.hush{background:#000;color:var(--dim)}
+.steps button[aria-pressed=true]{background:var(--red);border-color:#fff;color:#fff}
+.tracks{display:grid;gap:4px;margin:14px 0}
+.track{display:grid;grid-template-columns:110px 96px 130px 1fr 1fr 70px;gap:10px;align-items:center;padding:4px 8px;border:1px solid var(--line)}
+.track>button:last-child{padding:4px}.track.on{border-color:var(--hot);background:var(--in)}.track>button:first-child{font:24px/1 var(--big);text-align:left}
+@media(max-width:900px){.track{grid-template-columns:1fr 1fr 1fr}}
+.roll{position:relative;border:1px solid var(--line);overflow:auto;height:min(56vh,520px);background:#000}
+.roll canvas{position:sticky;left:0;top:0;display:block;touch-action:pan-x pan-y;cursor:crosshair}.roll i{pointer-events:none;display:block;position:absolute;top:0;left:0;width:1px;height:1px}
+textarea{width:100%;height:46vh;font:14px/1.45 ui-monospace,Consolas,monospace;white-space:pre;overflow:auto}
+dialog{background:#000;color:var(--ink);border:2px solid var(--hot);max-width:min(560px,92vw);width:100%;padding:22px}dialog::backdrop{background:#000b}
+#dock{position:fixed;inset:auto 0 0;z-index:6;background:#000;border-top:2px solid var(--line);padding:6px max(8px,1vw) 8px;display:flex;gap:8px;align-items:stretch}
+#dock .row{flex:none;width:150px;align-content:center;font-size:14px}#dock .row button{padding:4px 8px;flex:1}
+#keys{position:relative;flex:1;height:112px;touch-action:none;user-select:none;-webkit-user-select:none}
+#keys b{position:absolute;top:0;bottom:0;background:#e9ffe9;border:1px solid #000;border-radius:0 0 4px 4px;color:#1a5a1a;font:18px/1 var(--big);display:flex;align-items:end;justify-content:center;padding-bottom:5px}
+#keys b.k{height:62%;bottom:auto;background:#052205;color:var(--dim);border-color:var(--line);z-index:1}#keys b.on{background:var(--red);color:#fff}
+@media(max-width:600px){#dock .row{width:76px}#keys b{font-size:0}.track{grid-template-columns:1fr 1fr}}
+</style>
+<div id="dock">
+  <div class="row"><button id="down" aria-label="Octave down">Oct−</button><button id="up" aria-label="Octave up">Oct+</button><button id="midi" title="Play with a MIDI keyboard on this computer">MIDI in</button></div>
+  <div id="keys" role="application" aria-label="Piano: play with the mouse, or the computer keys Z to M and Q to U"></div>
+</div>
+<dialog id="ask"></dialog>
+<input type="file" id="file" accept=".md,.txt,text/markdown,text/plain" hidden>
+<noscript><p>The studio needs JavaScript.</p></noscript>
+<script src="engine.js"></script>
+<script src="store.js"></script>
+<script src="synth.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

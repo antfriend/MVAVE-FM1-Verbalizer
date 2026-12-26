@@ -190,6 +190,58 @@ void vb_voice_null(vb_voice *v);
 void vb_voice_capture_word(vb_voice *v, vb_capture *c, vt_params *p, unsigned word, int key);
 void vb_voice_capture_tsr(vb_voice *v, vb_capture *c, vt_params *p, const uint8_t *pot, int key);
 
+#if defined(VB_USER_BANK) && !defined(VB_NO_EXTRAS)
+/*
+ * The user bank: a second bank of VB_WORDS words, made of the player's own
+ * sounds and the built-in ones. Built only with VB_USER_BANK, which the
+ * firmware does not set yet; the site (site/) does.
+ *
+ * With bank VB_BANK_USER selected, every word number (Words mode's knob, a
+ * part's word, a lyric) means a word of the user bank, word 0 included; the
+ * words keep their places on the knob. An empty place says nothing. With
+ * VB_BANK_FACTORY, the default, the engine is exactly as without this.
+ *
+ * vb_bank_load() takes a pack, checks all of it, and only then copies it, so
+ * a bad one changes nothing. It must not run while the audio does (the site
+ * calls it between renders; the firmware will have to stop the voices). The
+ * pack, whose numbers are little-endian:
+ *
+ *   0   4     "VBP1"
+ *   4   1     sounds, 0..VB_BANK_SOUNDS
+ *   5   1     words, 0..VB_WORDS
+ *   6   2     bytes of steps
+ *   8   10 a sound: f1 f2 f3 f4 (19.53 Hz units; f1 0 keeps the formants),
+ *             voice, aa, fa, ff (39.06 Hz units), na, nf
+ *   .   8 a word: its name for the screen, padded with zeros
+ *   .   the words' steps in turn: sound, time (0x80: LENGTH stretches it),
+ *             semitones; 0xFF ends a word. A sound is a built-in one's
+ *             number, or VB_BANK_SOUND + the pack's own
+ *   .   4     CRC-32 of everything before it
+ */
+#define VB_BANK_SOUNDS     32
+#define VB_BANK_SOUND      0x40
+#define VB_BANK_WORD_STEPS 22     /* the most in one word */
+#define VB_BANK_NAME       8
+#define VB_BANK_STEP_BYTES (VB_WORDS * (3 * VB_BANK_WORD_STEPS + 1))
+#define VB_BANK_MAX_BYTES  (8 + 10 * VB_BANK_SOUNDS + VB_BANK_NAME * VB_WORDS + VB_BANK_STEP_BYTES + 4)
+
+enum { VB_BANK_FACTORY, VB_BANK_USER };
+typedef enum {
+    VB_BANK_OK,
+    VB_BANK_BAD_SIZE,    /* not a pack, or its counts and length disagree */
+    VB_BANK_BAD_CHECK,   /* damaged */
+    VB_BANK_BAD_STEP,    /* a sound that does not exist, or a step cut short */
+    VB_BANK_TOO_LONG     /* a word of more frames than a voice can queue */
+} vb_bank_result;
+
+vb_bank_result vb_bank_load(const uint8_t *pack, size_t bytes);
+/* The user bank cannot be selected until a pack has been loaded. */
+void vb_bank_select(unsigned bank);
+unsigned vb_bank_selected(void);
+/* A user word's name, VB_BANK_NAME bytes; not terminated if it fills them. */
+const uint8_t *vb_bank_name(unsigned word);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

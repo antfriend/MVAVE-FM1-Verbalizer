@@ -48,6 +48,13 @@ if(UNIX)
 endif()
 add_test(NAME engine COMMAND test_engine ${CMAKE_CURRENT_SOURCE_DIR}/tests/golden)
 
+# The user bank (engine/voice.h, VB_USER_BANK): the engine built with it.
+get_target_property(engine_sources verbalizer_engine SOURCES)
+add_executable(test_bank tests/test_bank.c ${engine_sources})
+target_include_directories(test_bank PRIVATE engine)
+target_compile_definitions(test_bank PRIVATE VB_USER_BANK)
+add_test(NAME user_bank COMMAND test_bank)
+
 # The desktop tools: every score in the repository has to play, and a broken
 # one has to be refused.
 add_test(NAME score_demo COMMAND verbalize

@@ -253,6 +253,23 @@ VB_COLD_CODE static void Select_Allophone(vb_voice *v, uint8_t pot_value, int ke
  */
 #ifndef VB_NO_EXTRAS
 
+#ifdef VB_USER_BANK
+/* The user bank (voice.h). Shared by every voice, as the tables above are.
+ * All zero until a pack is loaded, so that it costs no program space. */
+static struct {
+    uint8_t  selected, loaded;
+    vb_sound sound[VB_BANK_SOUNDS];
+    uint8_t  name[VB_WORDS][VB_BANK_NAME];
+    uint16_t at[VB_WORDS];           /* where each word's steps begin */
+    uint8_t  steps[VB_BANK_STEP_BYTES];
+} bank;
+
+#define BUILT_IN_SOUNDS (sizeof sounds / sizeof sounds[0])
+#define SOUND(id) ((id) >= VB_BANK_SOUND ? &bank.sound[(id) - VB_BANK_SOUND] : &sounds[id])
+#else
+#define SOUND(id) (&sounds[id])
+#endif
+
 VB_COLD_CODE static uint8_t scaled(unsigned amount, int level)
 {
     amount = amount * (unsigned)level / 30u;
@@ -263,7 +280,7 @@ VB_COLD_CODE static uint8_t scaled(unsigned amount, int level)
  * before calling this. */
 VB_COLD_CODE static void set_sound(vb_voice *v, unsigned id, int level)
 {
-    const vb_sound *s = &sounds[id];
+    const vb_sound *s = SOUND(id);
 
     /* The hiss and the nasal notch start at their own frequency instead of
      * sweeping to it: move the frequency first, while they are still off. */
@@ -300,6 +317,12 @@ VB_COLD_CODE static void go_word(vb_voice *v, unsigned word, int key)
     const uint8_t *step = words;
     unsigned t = v->pot[VB_POT_WORD_TIME];
 
+#ifdef VB_USER_BANK
+    if (bank.selected) {
+        step = bank.steps + bank.at[word];
+        word = 1;
+    }
+#endif
     /* a pitch byte can equal END, so walk whole steps */
     while (--word) {
         while (step[0] != END)
@@ -316,6 +339,119 @@ VB_COLD_CODE static void go_word(vb_voice *v, unsigned word, int key)
         v->stretch = 0;
     }
 }
+
+#ifdef VB_USER_BANK
+/* True if word 0 is a word of steps too, not go_blah(). */
+#define WORD_HAS_STEPS(word) ((word) || bank.selected)
+
+VB_COLD_CODE vb_bank_result vb_bank_load(const uint8_t *pack, size_t bytes)
+{
+    const uint8_t *own, *names, *step, *p;
+    unsigned n_sounds, n_words, n_steps, word, i;
+    uint32_t crc = 0xFFFFFFFFu;
+
+    if (bytes < 12 || bytes > VB_BANK_MAX_BYTES || pack[0] != 'V' || pack[1] != 'B' ||
+        pack[2] != 'P' || pack[3] != '1')
+        return VB_BANK_BAD_SIZE;
+    n_sounds = pack[4];
+    n_words = pack[5];
+    n_steps = pack[6] | (unsigned)pack[7] << 8;
+    if (n_sounds > VB_BANK_SOUNDS || n_words > VB_WORDS || n_steps > VB_BANK_STEP_BYTES ||
+        bytes != 8u + 10u * n_sounds + VB_BANK_NAME * n_words + n_steps + 4u)
+        return VB_BANK_BAD_SIZE;
+    for (p = pack; p < pack + bytes - 4; p++) {
+        crc ^= *p;
+        for (i = 0; i < 8; i++)
+            crc = crc >> 1 ^ (crc & 1u ? 0xEDB88320u : 0u);
+    }
+    crc = ~crc;
+    if (p[0] != (uint8_t)crc || p[1] != (uint8_t)(crc >> 8) || p[2] != (uint8_t)(crc >> 16) ||
+        p[3] != (uint8_t)(crc >> 24))
+        return VB_BANK_BAD_CHECK;
+
+    own = pack + 8;
+    names = own + 10u * n_sounds;
+    step = names + VB_BANK_NAME * n_words;
+    p = step;
+    for (word = 0; word < n_words; word++) {
+        /* frames: one a step, one more where a hiss or a nasal comes in
+         * (set_sound), and the fade at the end */
+        unsigned frames = 1, hiss = 0, nasal = 0;
+
+        for (;; p += 3) {
+            uint8_t fa, na;
+
+            if (p >= step + n_steps)
+                return VB_BANK_BAD_STEP;
+            if (*p == END)
+                break;
+            if (p + 3 > step + n_steps)
+                return VB_BANK_BAD_STEP;
+            if (*p < BUILT_IN_SOUNDS) {
+                fa = sounds[*p].fa;
+                na = sounds[*p].na;
+            } else if (*p >= VB_BANK_SOUND && *p < VB_BANK_SOUND + n_sounds) {
+                fa = own[10u * (*p - VB_BANK_SOUND) + 6];
+                na = own[10u * (*p - VB_BANK_SOUND) + 8];
+            } else {
+                return VB_BANK_BAD_STEP;
+            }
+            frames += 1u + ((fa && !hiss) || (na && !nasal));
+            hiss = fa;
+            nasal = na;
+            if (frames > VB_CAPTURE_FRAMES)
+                return VB_BANK_TOO_LONG;
+        }
+        p++;
+    }
+    if (p != step + n_steps)
+        return VB_BANK_BAD_STEP;
+
+    /* all of it is good */
+    vb_fill(bank.sound, 0, sizeof bank.sound);
+    vb_fill(bank.name, 0, sizeof bank.name);
+    vb_copy(bank.steps, step, n_steps);
+    for (i = 0; i < n_sounds; i++, own += 10) {
+        vb_sound *s = &bank.sound[i];
+
+        s->f1 = own[0]; s->f2 = own[1]; s->f3 = own[2]; s->f4 = own[3];
+        s->voice = own[4]; s->aa = own[5];
+        s->fa = own[6]; s->ff = own[7];
+        s->na = own[8]; s->nf = own[9];
+    }
+    vb_copy(bank.name, names, VB_BANK_NAME * n_words);
+    for (i = word = 0; word < n_words; word++) {
+        bank.at[word] = (uint16_t)i;
+        while (bank.steps[i] != END)
+            i += 3;
+        i++;
+    }
+    /* the places left over say nothing: they share the last word's END */
+    if (!n_words)
+        bank.steps[i++] = END;
+    for (; word < VB_WORDS; word++)
+        bank.at[word] = (uint16_t)(i - 1u);
+    bank.loaded = 1;
+    return VB_BANK_OK;
+}
+
+VB_COLD_CODE void vb_bank_select(unsigned which)
+{
+    bank.selected = which != VB_BANK_FACTORY && bank.loaded;
+}
+
+VB_COLD_CODE unsigned vb_bank_selected(void)
+{
+    return bank.selected;
+}
+
+VB_COLD_CODE const uint8_t *vb_bank_name(unsigned word)
+{
+    return bank.name[word < VB_WORDS ? word : VB_WORDS - 1u];
+}
+#else
+#define WORD_HAS_STEPS(word) (word)
+#endif
 
 #endif /* VB_NO_EXTRAS */
 
@@ -410,7 +546,7 @@ VB_COLD_CODE void vb_voice_word(vb_voice *v, int key)
 #ifndef VB_NO_EXTRAS
     unsigned word = v->pot[VB_POT_WORD] / VB_WORD_STEP;
 
-    if (word) {
+    if (WORD_HAS_STEPS(word)) {
         go_word(v, word < VB_WORDS ? word : VB_WORDS - 1u, key);
         vb_voice_null(v);
         return;
@@ -497,7 +633,7 @@ VB_COLD_CODE void vb_voice_capture_word(vb_voice *v, vb_capture *c, vt_params *p
     pot[VB_POT_WORD_TIME] = 40;     /* the knob's usual place */
     capture_begin(v, &keep, c, p, pot);
 #ifndef VB_NO_EXTRAS
-    if (word) {
+    if (WORD_HAS_STEPS(word)) {
         go_word(v, word < VB_WORDS ? word : VB_WORDS - 1u, key);
         vb_voice_null(v);
         capture_end(v, &keep, p);
