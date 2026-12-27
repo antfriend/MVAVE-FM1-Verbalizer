@@ -91,8 +91,7 @@ int main(void)
 
     now = 0xFFFFFFFFu - 60000u;                 /* the clock wraps on the way */
     strcpy(air[0].name, "OTHER KEYS");  memcpy(air[0].address, "\1\2\3\4\5\6", 6);
-    strcpy(air[1].name, "A KEYBOARD WITH A LONG NA"); memcpy(air[1].address, "\1\2\3\4\5\7", 6);
-    air[1].name[24] = 0;
+    strcpy(air[1].name, "A KEYBOARD WITH A LONG N"); memcpy(air[1].address, "\1\2\3\4\5\7", 6);
     here[0] = here[1] = 1;
 
     /* nothing remembered: it never scans by itself */
