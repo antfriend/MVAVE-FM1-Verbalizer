@@ -38,7 +38,8 @@ QUICK_START = (
     "backings with a voice left for you: press PLAY, then SEQ, and sing on the "
     "keys; REC records it. ARR 1-6 are arrangements of a hymn: SEQ "
     "opens PARTS, MIX and SONG to change them. SELECT turns the pages of the four "
-    "knobs; turning any knob shows what it does. SEL shows what the "
+    "knobs; turning any knob shows what it does. ARP opens Bluetooth: as MIDI HOST "
+    "it comes back to the keyboard you last connected. SEL shows what the "
     "Verbalizer is. SAVE keeps it all. The Verbalizer has no sampler: it needs no "
     "sample bank, and writing one can erase its SAVE."
 )
