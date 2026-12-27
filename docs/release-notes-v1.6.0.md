@@ -1,7 +1,6 @@
 # Verbalizer 1.6.0 for the M-VAVE FM-1
 
-<!-- DRAFT 2026-12-26: finish the TODOs before publishing.
-     Publish as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.6.0 -->
+<!-- Tested 2026-12-26. Publish as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.6.0 -->
 
 **Your Bluetooth MIDI keyboard comes back by itself.** Connect it to the FM-1 once, and from then on the FM-1 looks for it when you switch on.
 
@@ -55,7 +54,6 @@ Attached to this release:
 - **SAVE makes a tiny dropout** in the sound as it writes.
 - **The battery icon's middle steps are estimates**, and battery life has not been measured.
 - **Not tested yet:**
-  - Bluetooth audio while the FM-1 is looking for a keyboard; <!-- TODO: Dan's check -->
   - MIDI clock over DIN and Bluetooth (USB clock is tested);
   - a newer FM-1 unit with the different flash chip;
   - the Firmware Hub's own Install button.
@@ -64,9 +62,8 @@ Attached to this release:
 
 - **On a PC:** the engine's desktop tests, 4,954 checks, including the sample-for-sample comparison with the original Propeller code; and 32 checks of the reconnecting against a simulated radio.
 - **In the browser simulator:** 210 checks of the firmware, including saves from earlier versions loading.
-- **On one FM-1, with a development build:** the FM-1 connected to a Bluetooth MIDI device from the list and reconnected to it by itself.
-- <!-- TODO: Dan's checks: stopping after six tries, DISCONNECT holding, FORGET MIDI PAIRS -->
-- <!-- TODO: this release installed from its own page over 1.5.0 with a saved sound, then V15 and back -->
+- **This release's reconnecting, on one FM-1:** it reconnects to the keyboard by itself, stops looking after about three minutes, stays disconnected after DISCONNECT, and forgets the keyboard after FORGET MIDI PAIRS. Bluetooth audio played on while it looked.
+- **This release, on one FM-1:** installed from its own install page over 1.5.0 with a saved sound, which came back; then *Restore original V15*, and 1.6.0 installed again.
 
 ## Source and licences
 

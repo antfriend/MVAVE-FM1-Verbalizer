@@ -255,6 +255,7 @@ Checked on a PC:
 - **The REGGAE (now SHANTY) and LOUNGE pages, 2026-12-17:** with the same build, their Template and Voices pages work on the FM-1.
 - **1.5.0, 2026-12-20:** the release build, installed from its own page with a saved sound, which came back, then V15 and 1.5.0 again. CHIP, FOLK and WEAVE play, and a sequence's backing plays with track 4 sung and recorded over it. Checked by ear; the block counters were not read.
 - **The FM-1 as Bluetooth MIDI host, by 2026-12-26:** Dan connected a device from the list and it worked, and with the build of that day the FM-1 reconnected to it by itself.
+- **1.6.0, 2026-12-26:** the release build, installed from its own page over 1.5.0 with a saved sound, which came back, then V15 and 1.6.0 again. As Bluetooth MIDI host it reconnects, stops looking after about three minutes, stays disconnected after DISCONNECT and forgets the keyboard after FORGET MIDI PAIRS; Bluetooth audio played on during a scan. Checked by ear; the block counters were not read.
 
 Not checked yet:
 
@@ -263,6 +264,5 @@ Not checked yet:
 - **SHANTY and LOUNGE's own lead** (2026-12-17): REC writing the player's own lead, and SEQ held with REC bringing it back, are checked in the simulator only. Their levels were set by measurement, not by ear: about as loud as the hymn, the bass over the other voices.
 - **The battery icon's middle steps.** The raw reading (0..1023, from the battery divider; `battery_adc` in `tools/fm1_stats.ps1`) is 632-633 fully charged on battery, 636-637 with USB plugged in, and 516-520 when the battery is nearly empty. The thresholds for four, three, two and one bars (601, 579, 564, 533; going down, each bar goes out 6 lower) are estimates from a typical lithium cell, meant to fall at about 75%, 50%, 25% and 5% of the charge. A log of one whole run-down would check them, and would also measure the battery life, expected to be about 10 hours.
 
-- **The rest of the Bluetooth MIDI host's memory** (2026-12-26): it reconnects on the FM-1, but stopping after six scans, DISCONNECT holding and FORGET MIDI PAIRS are only tested against a made-up radio (`tests/test_ble.c`). Whether its scans disturb Bluetooth audio is not known.
 - Whether switching Bluetooth on or pairing always drops one audio block (it did once).
 - Whether masking interrupts in the MIDI queue is the right lock on this processor, and why very dense notes over USB can restart the device (above). Finding out needs a diagnostic that survives a restart, which needs hardware facts not yet known.
