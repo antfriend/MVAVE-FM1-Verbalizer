@@ -1,6 +1,6 @@
 # Verbalizer 1.7.0 for the M-VAVE FM-1
 
-<!-- DRAFT: the TODO under "How it was tested" waits for Dan's checks. Publish as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.7.0 -->
+<!-- Tested 2026-12-27. Publish as https://github.com/antfriend/fm1-verbalizer/releases/tag/v1.7.0 -->
 
 **The FM-1 can say anything.** A computer sends it a sentence over MIDI, and the Verbalizer speaks it.
 
@@ -62,8 +62,7 @@ Attached to this release:
 
 - **On a PC:** the engine's desktop tests, 5,249 checks, including the sample-for-sample comparison with the original Propeller code.
 - **In the browser simulator:** 223 checks of the firmware, including a sentence from the grimoire, damaged and overlong messages, and saves from earlier versions loading.
-- **Speech, on one FM-1:** the grimoire's scene played over USB with the build before this one.
-- **This release, on one FM-1:** TODO: installed from its own install page over 1.6.0 with a saved sound, which came back; then *Restore original V15*, and 1.7.0 installed again.
+- **This release, on one FM-1:** installed from its own install page over 1.6.0 with a saved sound, which came back; then *Restore original V15*, and 1.7.0 installed again. The grimoire's scene played over USB, and the FM-1 spoke its answers.
 
 ## Source and licences
 

@@ -257,6 +257,7 @@ Checked on a PC:
 - **The FM-1 as Bluetooth MIDI host, by 2026-12-26:** Dan connected a device from the list and it worked, and with the build of that day the FM-1 reconnected to it by itself.
 - **1.6.0, 2026-12-26:** the release build, installed from its own page over 1.5.0 with a saved sound, which came back, then V15 and 1.6.0 again. As Bluetooth MIDI host it reconnects, stops looking after about three minutes, stays disconnected after DISCONNECT and forgets the keyboard after FORGET MIDI PAIRS; Bluetooth audio played on during a scan. Checked by ear; the block counters were not read.
 - **Speech, 2026-12-27:** the development build with speech over SysEx (`docs/midi.md`), from its own install page: the personal grimoire's scene, played over USB, spoke on the FM-1.
+- **1.7.0, 2026-12-27:** the release build, installed from its own page over 1.6.0 with a saved sound, which came back, then V15 and 1.7.0 again; the grimoire's scene spoke.
 
 Not checked yet:
 
