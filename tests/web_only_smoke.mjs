@@ -1296,5 +1296,65 @@ const REC = 13;
   check('WORD back to T/S/R opens the Trigger pages', vbPage() === 1, `page ${vbPage()}`);
 }
 
+// Speech: command 21, as the personal grimoire sends it. The steps are its
+// "I am your grimoire.", made by its speechPhrases().
+{
+  start();
+  const steps = Buffer.from('542b45541e45512945532b43532f43001543002043041d405a2b405a2f401724400d123e0d153e17243e51273e511a3e00153e00203e03203e03073e142b3f14603a1724300e7f2d0e6d2d', 'hex');
+  const message = (...body) => {
+    const m = [0x7d, 0x46, 0x4d, 2, 21, 5, 6, ...body];
+    return [0xf0, ...m, -m.reduce((a, b) => a + b, 0) & 127, 0xf7];
+  };
+  // sends it and gives the answer: its data bytes, unpacked from 7 bits
+  const ask = (m) => {
+    c.sim_midi_capture(1);
+    midi(...m);
+    peak(0.05);
+    const out = c.sim_midi_output();
+    const r = [...new Uint8Array(c.memory.buffer, c.sim_file(), out & 255)];
+    c.sim_midi_capture(0);
+    if (!out) return null;
+    const data = [];
+    let value = 0, bits = 0;
+    for (const b of r.slice(8, -2)) {
+      value |= b << bits; bits += 7;
+      if (bits >= 8) { data.push(value & 255); value >>= 8; bits -= 8; }
+    }
+    return { head: r.slice(0, 8), sum: r.slice(1, -1).reduce((a, b) => a + b, 0) & 127, data };
+  };
+  const page = shownPage();
+  let a = ask(message());
+  check('speech: an empty message is answered', a && a.head.join() === '240,125,70,77,2,85,5,6' && a.sum === 0 && a.data[0] === 0, JSON.stringify(a));
+  check('with the sounds and the most steps', a && a.data[1] === 34 && a.data[2] + a.data[3] * 256 === 336, a && a.data.join());
+  level = peak(0.3);
+  check('and says nothing', level < SILENT, level.toExponential(2));
+  a = ask(message(45, ...steps));
+  level = peak(0.8);
+  check('a phrase is taken and said', a && a.data[0] === 0 && level > AUDIBLE && level < 0.999, level.toFixed(4));
+  check('with the page as it was', shownPage() === page, `page ${shownPage()}`);
+  peak(2);
+  level = peak(0.2);
+  check('it ends by itself', level < SILENT, level.toExponential(2));
+  midi(...message(45, ...steps));
+  peak(0.3);
+  midi(...message());
+  peak(0.6);
+  level = peak(0.2);
+  check('an empty message stops it', level < SILENT, level.toExponential(2));
+  const bad = message(45, ...steps);
+  bad[20] ^= 1;
+  check('a damaged one is not answered', ask(bad) === null, 'no reply');
+  check('nor one cut short', ask(message(45, ...steps.subarray(0, 20))) === null, 'no reply');
+  check('one too long is refused', ask(message(45, ...Array(337 * 3).fill(20)))?.data[0] === 1 || 337 * 3 + 11 > 1024, 'status');
+  level = peak(0.5);
+  check('and none of them is heard', level < SILENT, level.toExponential(2));
+  a = ask(message(45, ...Array(336 * 3).fill(20)));
+  check('the longest is taken', a && a.data[0] === 0, a && a.data.join());
+  level = peak(0.3);
+  check('and said', level > AUDIBLE, level.toFixed(4));
+  midi(...message());
+  peak(1);
+}
+
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exit(failures ? 1 : 0);

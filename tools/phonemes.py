@@ -451,7 +451,7 @@ enum {
     rest = [s for s in sounds if s["phoneme"] is None]
     o.append("    /* the %s phonemes, in knob order */\n" % ("fourteen" if len(knob) == 14 else len(knob)))
     o.append("    %s,\n" % ", ".join("S_" + s["name"] for s in knob))
-    o.append("    /* only used by words */\n")
+    o.append("    /* only used by words and speech (vb_voice_step) */\n")
     o.append("    %s\n};\n\n" % ", ".join("S_" + s["name"] for s in rest))
     o.append("static const vb_sound sounds[] VB_DATA = {\n")
     o.append("    /*             f1        f2        f3        f4        voice aa  fa  ff          na   nf */\n")

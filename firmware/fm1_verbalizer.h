@@ -23,6 +23,15 @@
  * channel message or the queue is full (the message is then dropped). */
 int fm1_verbalizer_midi(const uint8_t *message, size_t bytes);
 
+/*
+ * Speech (vb_say), from any task: `count` steps of three bytes at MIDI note
+ * `note`; 0 steps stop what is being said. The steps are copied. Returns 0,
+ * or -1 if there are too many or the last request has not been taken yet
+ * (the audio interrupt takes one every block).
+ */
+#define FM1_VERBALIZER_SAY_STEPS 336U
+int fm1_verbalizer_say(const uint8_t *steps, size_t count, unsigned note);
+
 /* Audio interrupt only. Writes `frames` interleaved stereo Q23 frames
  * (frames must be FM1_BLOCK_FRAMES or fewer). */
 FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames);

@@ -33,9 +33,11 @@ static uint8_t started;
 /* Queue entries whose first byte is below 0x80 are not MIDI but the
  * firmware's own: set a knob to a full 0..255 value, set the mode, start
  * the singing monks (1 the hymn, 2 Seven) or stop them (0), set the
- * arrangement's tempo (high and low byte) or the clock's sync, or change
- * the song playing (SWITCH, as DEMO counts them). */
-enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3, SET_SYNC = 5, CUE = 6, REC = 7, KEYS = 8, SWITCH = 9 };
+ * arrangement's tempo (high and low byte) or the clock's sync, change
+ * the song playing (SWITCH, as DEMO counts them), or say what is in
+ * say_steps (which of the two, and the note). */
+enum { SET_KNOB = 1, SET_MODE = 2, DEMO = 3, SET_SYNC = 5, CUE = 6, REC = 7, KEYS = 8, SWITCH = 9,
+       SAY = 10 };
 enum { DEMO_ARRANGEMENT = 3 };   /* DEMO's argument: play the engine's arrangement */
 
 /* The demo as last rendered, for the screen: 0 silent, 1 the hymn, 2 Seven,
@@ -815,6 +817,33 @@ int fm1_verbalizer_midi(const uint8_t *message, size_t bytes)
     return result;
 }
 
+/* Two sets of steps, so that new speech never writes over what is being said.
+ * One is written only while no request waits: the interrupt is then done with
+ * it, since the last request it took moved it to the other. */
+static uint8_t say_steps[2][FM1_VERBALIZER_SAY_STEPS * VB_SAY_STEP];
+static volatile uint16_t say_count;
+static volatile uint8_t say_waiting;
+static uint8_t say_next;
+
+int fm1_verbalizer_say(const uint8_t *steps, size_t count, unsigned note)
+{
+    uint32_t flags;
+    int result;
+
+    if (count > FM1_VERBALIZER_SAY_STEPS || say_waiting)
+        return -1;
+    vb_copy(say_steps[say_next], steps, count * VB_SAY_STEP);
+    say_count = (uint16_t)count;
+    flags = queue_lock();
+    result = put(SAY, say_next, (uint8_t)note);
+    if (!result) {
+        say_waiting = 1;
+        say_next ^= 1U;
+    }
+    queue_unlock(flags);
+    return result;
+}
+
 int fm1_verbalizer_demo(unsigned on)
 {
     uint32_t flags = queue_lock();
@@ -900,6 +929,10 @@ FM1_AUDIO_CODE void fm1_verbalizer_render(int32_t *output, unsigned frames)
             vb_set_key_part(&instrument, (int)b - 1);
         else if (a == SWITCH)
             vb_switch(&instrument, b);
+        else if (a == SAY) {
+            vb_say(&instrument, say_steps[b], say_count, (int)c - VB_MIDI_OFFSET);
+            say_waiting = 0;
+        }
         else if (a == SET_SYNC)
             vb_set_sync(&instrument, (arr_sync)b);
         else

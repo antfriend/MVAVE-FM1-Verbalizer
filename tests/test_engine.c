@@ -634,6 +634,99 @@ static void test_instrument_extras(void)
         samples_free(&s);
     }
 }
+/* Speech sent as steps (vb_say): longer than the tract's queue, beside the
+ * keys, over an arrangement, and stopped. */
+static void test_instrument_say(void)
+{
+    static verbalizer vb;
+    static uint8_t steps[336 * VB_SAY_STEP];
+    samples s = { 0 }, t = { 0 };
+    unsigned i, total = 0;
+
+    /* every sound, soft and full, and numbers that are no sound */
+    for (i = 0; i < 336; i++) {
+        steps[3 * i] = (uint8_t)(i * 7 % 128);
+        steps[3 * i + 1] = (uint8_t)(1 + i * 5 % 40);
+        steps[3 * i + 2] = (uint8_t)(VB_SAY_LEVEL + (int)(i % 17) - 8);
+        total += steps[3 * i + 1] * (unsigned)VB_SAY_UNIT;
+    }
+    vb_init(&vb);
+    CHECK(!vb_saying(&vb) && vb_voice_sounds() == 34);
+    vb_say(&vb, steps, 336, 16);
+    CHECK(vb_saying(&vb) && !vb_idle(&vb));
+    /* 700 us a tract step is 14 samples; the frames set_sound adds and the
+     * fade are at most two more a step */
+    render(&vb, &s, total * 14, 256);
+    CHECK(!vb_idle(&vb));
+    CHECK(peak(s.data, total * 14) > (1 << 23) && peak(s.data, total * 14) < (1 << 30));
+    render(&vb, &s, 336 * 28 + 4000, 256);
+    CHECK(vb_idle(&vb) && total_dropped(&vb) == 0);
+
+    /* at the shortest times the queue never runs dry or over */
+    for (i = 0; i < 336; i++)
+        steps[3 * i + 1] = 1;
+    vb_say(&vb, steps, 336, 16);
+    for (i = 0; i < 600 && vb_saying(&vb); i++) {
+        render(&vb, &t, 40, 40);
+        CHECK(!vb_saying(&vb) || voices_busy(&vb) == 1);
+    }
+    CHECK(!vb_saying(&vb) && total_dropped(&vb) == 0);
+
+    /* three keys play beside it, a fourth waits; stopping it lets that in */
+    for (i = 0; i < 336; i++) {
+        steps[3 * i] = 20;
+        steps[3 * i + 1] = 40;
+    }
+    vb_init(&vb);
+    vb.pot[VB_POT_TRIG_TIME] = vb.pot[VB_POT_SUS_TIME] = 20;
+    vb_say(&vb, steps, 336, 16);
+    render(&vb, &t, 400, 40);
+    for (i = 0; i < 4; i++)
+        vb_note_on(&vb, 50 + (int)i);
+    render(&vb, &t, 4000, 40);
+    CHECK(voices_busy(&vb) == 4 && some_voice_has_key(&vb, 52 - VB_MIDI_OFFSET) &&
+          !some_voice_has_key(&vb, 53 - VB_MIDI_OFFSET));
+    vb_say(&vb, steps, 0, 16);
+    CHECK(!vb_saying(&vb));
+    render(&vb, &t, 4000, 40);
+    CHECK(some_voice_has_key(&vb, 53 - VB_MIDI_OFFSET));
+
+    /* its last steps, queued ahead, are stopped too */
+    vb_init(&vb);
+    vb_say(&vb, steps, 4, 16);
+    render(&vb, &t, 1000, 40);
+    CHECK(!vb_saying(&vb) && !vb_idle(&vb));
+    vb_say(&vb, steps, 0, 16);
+    render(&vb, &t, 1000, 40);
+    CHECK(vb_idle(&vb));
+
+    /* a mode change stops it, and a demo gives way to it */
+    vb_say(&vb, steps, 336, 16);
+    vb_set_mode(&vb, VB_MODE_WORDS);
+    CHECK(!vb_saying(&vb));
+    vb_demo_start(&vb, MONKS_HYMN);
+    render(&vb, &t, 4000, 40);
+    vb_say(&vb, steps, 8, 16);
+    render(&vb, &t, 60000, 40);
+    CHECK(!vb_demo_playing(&vb) && !vb_saying(&vb) && vb_idle(&vb));
+
+    /* an arrangement lends it a voice and gets it back; a song that starts
+     * takes it */
+    vb_arrange_start(&vb, &vb.arr.a);
+    render(&vb, &t, 40000, 40);
+    vb_say(&vb, steps, 8, 16);
+    render(&vb, &t, 400, 40);
+    CHECK(vb.lent != 0 && vb_arrange_playing(&vb));
+    render(&vb, &t, 20000, 40);
+    CHECK(vb.lent == 0 && vb_arrange_playing(&vb) && total_dropped(&vb) == 0);
+    vb_say(&vb, steps, 336, 16);
+    render(&vb, &t, 400, 40);
+    vb_arrange_start(&vb, &vb.arr.a);
+    CHECK(!vb_saying(&vb));
+    samples_free(&s);
+    samples_free(&t);
+}
+
 #endif
 
 static void test_instrument_formants(void)
@@ -3098,6 +3191,7 @@ int main(int argc, char **argv)
     test_instrument_words();
 #ifndef VB_NO_EXTRAS
     test_instrument_extras();
+    test_instrument_say();
 #endif
     test_instrument_formants();
     test_formant_phoneme();

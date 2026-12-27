@@ -953,6 +953,158 @@ touched:1797465600
 
 ---
 
+@LAT20LON60 | created:1798329600 | updated:1798329600 | relates:
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1798329600
+[/ew]
+
+## aw (word)
+
+*aw as in saw, the vowel said shorter than ball's.*
+
+**SOUND** id:AO slot:26 f1_hz:600 f2_hz:900 f3_hz:2450 f4_hz:3500 voice:24 aa:0 fa:0 ff_hz:0 na:0 nf_hz:0
+
+- **Class:** vowel
+- Added for speech sent over MIDI (`vb_say`, `docs/midi.md`): no built-in word uses it. Not yet tuned by ear.
+
+---
+
+@LAT32LON15 | created:1798329600 | updated:1798329600 | relates:
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1798329600
+[/ew]
+
+## er (word)
+
+*The vowel in bird.*
+
+**SOUND** id:RR slot:27 f1_hz:480 f2_hz:1350 f3_hz:1650 f4_hz:3200 voice:26 aa:0 fa:0 ff_hz:0 na:0 nf_hz:0
+
+- **Class:** vowel
+- Added for speech sent over MIDI (`vb_say`, `docs/midi.md`): no built-in word uses it. Not yet tuned by ear.
+
+---
+
+@LAT36LON45 | created:1798329600 | updated:1798329600 | relates:
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1798329600
+[/ew]
+
+## uu (word)
+
+*The vowel in foot, said short.*
+
+**SOUND** id:UU slot:28 f1_hz:440 f2_hz:1050 f3_hz:2300 f4_hz:3400 voice:27 aa:0 fa:0 ff_hz:0 na:0 nf_hz:0
+
+- **Class:** vowel
+- Added for speech sent over MIDI (`vb_say`, `docs/midi.md`): no built-in word uses it. Not yet tuned by ear.
+
+---
+
+@LAT-34LON-39 | created:1798329600 | updated:1798329600 | relates:
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1798329600
+[/ew]
+
+## p (burst)
+
+*The burst of p: a puff of breath with a low hiss.*
+
+**SOUND** id:PP slot:29 formants:keep voice:0 aa:6 fa:14 ff_hz:900 na:0 nf_hz:0
+
+- **Class:** stop
+- Added for speech sent over MIDI (`vb_say`, `docs/midi.md`): no built-in word uses it. Not yet tuned by ear.
+
+---
+
+@LAT-34LON36 | created:1798329600 | updated:1798329600 | relates:
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1798329600
+[/ew]
+
+## k (burst)
+
+*The burst of k.*
+
+**SOUND** id:KK slot:30 formants:keep voice:0 aa:0 fa:20 ff_hz:2000 na:0 nf_hz:0
+
+- **Class:** stop
+- Added for speech sent over MIDI (`vb_say`, `docs/midi.md`): no built-in word uses it. Not yet tuned by ear.
+
+---
+
+@LAT-50LON-12 | created:1798329600 | updated:1798329600 | relates:
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1798329600
+[/ew]
+
+## th (thin)
+
+*th without voice, as in thin.*
+
+**SOUND** id:TH slot:31 f1_hz:350 f2_hz:1400 f3_hz:2500 f4_hz:3500 voice:0 aa:3 fa:5 ff_hz:6500 na:0 nf_hz:0
+
+- **Class:** fricative
+- Added for speech sent over MIDI (`vb_say`, `docs/midi.md`): no built-in word uses it. Not yet tuned by ear.
+
+---
+
+@LAT-50LON-13 | created:1798329600 | updated:1798329600 | relates:
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1798329600
+[/ew]
+
+## dh (this)
+
+*th with voice, as in this.*
+
+**SOUND** id:DH slot:32 f1_hz:300 f2_hz:1400 f3_hz:2500 f4_hz:3500 voice:15 aa:2 fa:3 ff_hz:6500 na:0 nf_hz:0
+
+- **Class:** fricative
+- Added for speech sent over MIDI (`vb_say`, `docs/midi.md`): no built-in word uses it. Not yet tuned by ear.
+
+---
+
+@LAT-50LON16 | created:1798329600 | updated:1798329600 | relates:
+[ew]
+conf:90
+rev:0
+sal:0
+touched:1798329600
+[/ew]
+
+## zh (vision)
+
+*The s in vision; after D, the j in jam.*
+
+**SOUND** id:ZH slot:33 f1_hz:300 f2_hz:2000 f3_hz:2500 f4_hz:3400 voice:14 aa:0 fa:10 ff_hz:2700 na:0 nf_hz:0
+
+- **Class:** fricative
+- Added for speech sent over MIDI (`vb_say`, `docs/midi.md`): no built-in word uses it. Not yet tuned by ear.
+
+---
+
 @LAT0LON-120 | created:1797465600 | updated:1797465600 | relates:
 [ew]
 conf:230

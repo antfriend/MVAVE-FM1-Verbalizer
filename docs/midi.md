@@ -31,6 +31,25 @@ In the FM-1 firmware each mode keeps its own set of the sixteen knobs. CC 118 sw
 
 What each knob does in each mode is in [controls.md](controls.md). In Formants mode the knobs are the tract's parameters, so CC 102–117 reach all thirteen of them. Three of those (`ga`, `vp`, `vr`) are divided by 3 on the way, as they were on the original, so they stop at a third of the tract's full range, and pitch moves in whole keys.
 
+## Speech
+
+From 1.7 the firmware says any text a computer has turned into sounds, in one SysEx message of up to 1,024 bytes:
+
+    F0 7D 46 4D 02 15 <token> <token> [<note> <steps...>] <checksum> F7
+
+| Part | Meaning |
+|---|---|
+| token | Two bytes of the sender's, given back in the answer. |
+| note | The MIDI note to speak on, 20–83. |
+| steps | Up to 336, three bytes each: the sound's number (its `slot` in [phonemes.ttdb.md](../engine/phonemes.ttdb.md)), plus 64 for a soft, unstressed one; the time to glide to it in 1.4 ms units, 0–127; and the pitch in quarter-semitones from the note, plus 64. |
+| checksum | Makes the sum from `7D` through itself zero modulo 128. |
+
+With no note and no steps it stops what is being said. New speech takes the place of old. It is spoken on one voice, in any mode, while the keys play the others, and changes no knob; a mode change, all sound off or a song that starts ends it.
+
+Every well-formed message is answered on the port it came from: `F0 7D 46 4D 02 55 <token> <token> <data> <checksum> F7`, where the data is a status byte (0 taken, 1 too long or sent too soon after the last) and a 32-bit word, low byte first, packed into 7-bit bytes: the number of sounds in its low byte, the most steps in the next two. Earlier firmware does not answer, so the empty message is also how to ask whether the FM-1 can do this.
+
+In the engine this is `vb_say()`. The [personal grimoire](https://antfriend.github.io/personal_grimoire/) uses it: its letter-to-sound rules for English are in its FM-1 example store.
+
 ## Velocity
 
 Velocity scales the loudness of everything the note queues: the glottal, aspiration and frication amplitudes are multiplied by velocity / 127. At 127 the note plays exactly what the volume knobs say. The original had no velocity, so 127 is also what the plain `vb_key_down()` and `vb_note_on()` calls use.

@@ -380,6 +380,8 @@ VB_COLD_CODE static void show_start(verbalizer *vb, uint8_t show)
 
     vb->formants_fade_pending = 0;
     vb->switch_to = 0;
+    vb->say_left = 0;
+    vb->say_voice = -1;
     vb_fill(vb->key_state, SILENCE, sizeof vb->key_state);
     vb_fill(vb->key_pedalled, 0, sizeof vb->key_pedalled);
     for (i = 0; i < VB_VOICES; i++) {
@@ -607,12 +609,78 @@ VB_COLD_CODE static bool scan_demo(verbalizer *vb)
     return true;
 }
 
+#ifndef VB_NO_EXTRAS
+/* Speech goes to the tract a few steps ahead of what is heard, since a
+ * sentence is longer than the tract's queue. The voice is never done while
+ * steps are left, so no key takes it. */
+#define SAY_AHEAD 8
+
+VB_COLD_CODE static void scan_say(verbalizer *vb)
+{
+    vb_voice *v;
+    int i;
+
+    if (!vb->say_left)
+        return;
+    if (vb->say_voice < 0) {
+        /* from the top: Formants mode plays its keys on voice 0 */
+        for (i = VB_VOICES - 1; i >= 0; i--) {
+            if (usable(vb, i) && vb_voice_done(&vb->voice[i]))
+                break;
+        }
+        if (i < 0 && sharing(vb))
+            i = borrow(vb, vb->say_key, -1);
+        if (i < 0)
+            return;
+        vb->say_voice = (int8_t)i;
+        vb->voice_key[i] = NO_KEY;
+        vb->space.angle[i] = SP_ANGLE_CENTRE;
+        vb->voice[i].velocity = 127;
+        vb->voice[i].p.vp = 0;
+        vt_set_attenuation(&vb->voice[i].vt, 0);
+    }
+    v = &vb->voice[vb->say_voice];
+    while (vb->say_left && vt_queued(&v->vt) < SAY_AHEAD) {
+        const uint8_t *s = vb->say;
+
+        vb_voice_step(v, s[0] & (VB_SAY_SOFT - 1u), s[1] * (unsigned)VB_SAY_UNIT, vb->say_key,
+                      s[2] - VB_SAY_LEVEL, (s[0] & VB_SAY_SOFT) != 0);
+        vb->say += VB_SAY_STEP;
+        if (!--vb->say_left)
+            vb_voice_null(v);
+    }
+}
+
+VB_COLD_CODE void vb_say(verbalizer *vb, const uint8_t *steps, unsigned count, int key)
+{
+    if (vb->say_voice >= 0) {
+        /* what was being said fades from where it is */
+        vt_cut(&vb->voice[vb->say_voice].vt);
+        vb_voice_null(&vb->voice[vb->say_voice]);
+    }
+    vb->say_voice = -1;
+    vb->say = steps;
+    vb->say_left = (uint16_t)count;
+    vb->say_key = (int8_t)(key < VB_KEY_MIN ? VB_KEY_MIN : key > VB_KEY_MAX ? VB_KEY_MAX : key);
+    if (count && vb->show == VB_SHOW_DEMO)
+        vb_demo_stop(vb);
+}
+
+VB_COLD_CODE bool vb_saying(const verbalizer *vb)
+{
+    return vb->say_left != 0;
+}
+#endif
+
 VB_COLD_CODE static void scan(verbalizer *vb)
 {
     int k, i;
 
     bool showing;
 
+    /* speech lets go of its voice before anything else can have it */
+    if (!vb->say_left && vb->say_voice >= 0 && vb_voice_done(&vb->voice[vb->say_voice]))
+        vb->say_voice = -1;
     arr_clock_time(&vb->arr, vb->rendered);
     showing = scan_demo(vb);
     if (showing && !sharing(vb))
@@ -637,6 +705,9 @@ VB_COLD_CODE static void scan(verbalizer *vb)
         }
         vb->formants_fade_pending = 0;
     }
+#ifndef VB_NO_EXTRAS
+    scan_say(vb);
+#endif
     if (i >= 0) {
         scan_part(vb, i);
     } else {
@@ -708,6 +779,7 @@ VB_COLD_CODE void vb_init(verbalizer *vb)
     vb->arr.tsr_pot = vb->pot;
     arr_init(&vb->arr);
     vb->key_part = vb->keys_sung = -1;
+    vb->say_voice = -1;
 }
 
 VB_COLD_CODE void vb_set_crackle(verbalizer *vb, bool on)
@@ -733,6 +805,7 @@ VB_COLD_CODE static void silence_all(verbalizer *vb)
 {
     int i;
 
+    vb->say_left = 0;
     vb->formants_fade_pending = 0;
     vb_fill(vb->key_state, SILENCE, sizeof vb->key_state);
     vb_fill(vb->key_pedalled, 0, sizeof vb->key_pedalled);
@@ -933,6 +1006,8 @@ VB_COLD_CODE bool vb_idle(const verbalizer *vb)
 {
     int i;
 
+    if (vb->say_left)
+        return false;
     /* an arrangement stopped by MIDI is idle once its voices are */
     if (vb->formants_fade_pending ||
         (vb->demo_state != VB_DEMO_OFF && !(vb_arrange_playing(vb) && vb->arr.paused)))

@@ -19,6 +19,7 @@
  *   pedal on|off              sustain pedal
  *   bend <value>              pitch bend, -8192..8191 for -2..+2 semitones
  *   wait <ms>                 let time pass
+ *   say <note> <hex>          speech (vb_say): the steps' bytes in hexadecimal
  *   monks [seven|off]         start the singing monks (the hymn, or Seven), or stop them
  *
  * The arranger (engine/arrange.h). These edit the instrument's arrangement,
@@ -397,6 +398,23 @@ static bool play_line(verbalizer *vb, samples *out, char *line)
             vb_set_mode(vb, VB_MODE_FORMANTS);
         else
             return false;
+        return true;
+    }
+    if (strcmp(cmd, "say") == 0) {
+        static uint8_t steps[1200];
+        char *hex = strtok(NULL, " \t\r\n"), two[3] = "", *end;
+        unsigned n = 0;
+
+        for (; hex && hex[0] && hex[1] && n < sizeof steps; hex += 2) {
+            two[0] = hex[0];
+            two[1] = hex[1];
+            steps[n++] = (uint8_t)strtol(two, &end, 16);
+            if (*end)
+                return false;
+        }
+        if (!hex || *hex || !n || n % VB_SAY_STEP)
+            return false;
+        vb_say(vb, steps, n / VB_SAY_STEP, (int)strtol(arg, NULL, 10) - VB_MIDI_OFFSET);
         return true;
     }
     if (strcmp(cmd, "crackle") == 0) {

@@ -99,6 +99,9 @@ typedef struct {
     int8_t   keys_sung;                   /* vb_keys_part() at the last scan */
     uint8_t  word_pot[VB_NUM_POTS];       /* the knobs a key singing a word part reads */
     uint32_t rendered;                    /* samples rendered: the MIDI clock's timer */
+    const uint8_t *say;                   /* vb_say: the steps still to come */
+    uint16_t say_left;                    /* how many */
+    int8_t   say_key, say_voice;          /* -1: no voice, or not yet */
     uint8_t  switch_to;                   /* vb_switch: VB_PLAY_* waiting, or 0 */
     uint16_t switch_wait;                 /* scans left before it, over a demo */
     uint32_t switch_bar;                  /* the arranger tick it waits for */
@@ -122,6 +125,26 @@ void vb_init(verbalizer *vb);
  */
 void vb_set_key_part(verbalizer *vb, int part);
 int vb_keys_part(const verbalizer *vb);
+
+#ifndef VB_NO_EXTRAS
+/*
+ * Speech: say `count` steps at `key`'s pitch on one voice, in any mode, while
+ * the keys play the others. A step is three bytes: a sound's number (its slot
+ * in engine/phonemes.ttdb.md) plus VB_SAY_SOFT for an unstressed one, the
+ * time to glide there in VB_SAY_UNIT tract steps (1.4 ms), and the pitch in
+ * quarter-semitones from the key, plus VB_SAY_LEVEL. The caller keeps the
+ * steps until they are said (vb_saying). New speech takes the place of old,
+ * and no steps just stop it, as a mode change, all sound off and a song
+ * starting do. If every voice is busy it waits for one; a demo stops for it,
+ * and an arrangement lends it a part's voice.
+ */
+#define VB_SAY_STEP  3
+#define VB_SAY_SOFT  0x40
+#define VB_SAY_UNIT  2
+#define VB_SAY_LEVEL 64
+void vb_say(verbalizer *vb, const uint8_t *steps, unsigned count, int key);
+bool vb_saying(const verbalizer *vb);
+#endif
 
 /*
  * The FORMANT phoneme (VB_PH_FORMANT) shapes the tract as these knobs do in

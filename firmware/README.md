@@ -31,7 +31,7 @@ What is gone:
 
 - Every stock sound, the sequencer and arpeggiator, the effects, projects, samples and the DX7 library, and all their screens.
 - **MIDI out.** The keys are not sent to DIN, USB or Bluetooth, and there is no thru or clock. The stock router did that for its tracks.
-- **The web tool's transfers.** Requests for projects, samples and DX7 banks are ignored, so after an update the workbench reports that sample initialization is incomplete; nothing has been written. The one request answered is the audio statistics (see "Measuring on a device"). Firmware updates do not go through the application, and M-VAVE's updater still reaches the device: the install page connects to this build and offers the update.
+- **The web tool's transfers.** Requests for projects, samples and DX7 banks are ignored, so after an update the workbench reports that sample initialization is incomplete; nothing has been written. The requests answered are the audio statistics (see "Measuring on a device"), the MIDI system messages' counts, and speech ([docs/midi.md](../docs/midi.md), "Speech"). Firmware updates do not go through the application, and M-VAVE's updater still reaches the device: the install page connects to this build and offers the update.
 
 What to know:
 
@@ -256,6 +256,7 @@ Checked on a PC:
 - **1.5.0, 2026-12-20:** the release build, installed from its own page with a saved sound, which came back, then V15 and 1.5.0 again. CHIP, FOLK and WEAVE play, and a sequence's backing plays with track 4 sung and recorded over it. Checked by ear; the block counters were not read.
 - **The FM-1 as Bluetooth MIDI host, by 2026-12-26:** Dan connected a device from the list and it worked, and with the build of that day the FM-1 reconnected to it by itself.
 - **1.6.0, 2026-12-26:** the release build, installed from its own page over 1.5.0 with a saved sound, which came back, then V15 and 1.6.0 again. As Bluetooth MIDI host it reconnects, stops looking after about three minutes, stays disconnected after DISCONNECT and forgets the keyboard after FORGET MIDI PAIRS; Bluetooth audio played on during a scan. Checked by ear; the block counters were not read.
+- **Speech, 2026-12-27:** the development build with speech over SysEx (`docs/midi.md`), from its own install page: the personal grimoire's scene, played over USB, spoke on the FM-1.
 
 Not checked yet:
 

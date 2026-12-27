@@ -234,7 +234,7 @@ A scene's `device` step in the browser could make the FM-1 speak over Web MIDI t
 - CC 102 chooses the word
 - a note says it
 
-It is limited to the 24 words. Saying any text would need a new SysEx command that queues phonemes (perhaps 0.5–1 KB) and letter-to-sound conversion in the browser. TTG-RFC-0007 asks for the owner's consent before a `device` call, which suits a page that suddenly makes a synth talk.
+Both sizes are built (2026-12-26): the grimoire's FM-1 store says the 24 words on any firmware from 1.5, and any text on 1.7, by speech over SysEx (`docs/midi.md`), which took 0.9 KB of code. As first weighed: it is limited to the 24 words. Saying any text would need a new SysEx command that queues phonemes (perhaps 0.5–1 KB) and letter-to-sound conversion in the browser. TTG-RFC-0007 asks for the owner's consent before a `device` call, which suits a page that suddenly makes a synth talk.
 
 ## If code space is wanted
 

@@ -303,6 +303,22 @@ VB_COLD_CODE static void set_sound(vb_voice *v, unsigned id, int level)
     v->p.na = s->na;
 }
 
+VB_COLD_CODE unsigned vb_voice_sounds(void)
+{
+    return sizeof sounds / sizeof sounds[0];
+}
+
+VB_COLD_CODE void vb_voice_step(vb_voice *v, unsigned sound, unsigned time, int key, int quarter, bool soft)
+{
+    int gp;
+
+    set_gp_to_pitch(v, key);
+    gp = v->p.gp + quarter;
+    v->p.gp = BYTE(gp < 0 ? 0 : gp > 255 ? 255 : gp);
+    set_sound(v, sound < vb_voice_sounds() ? sound : S_QUIET, soft ? 21 : 30);
+    go(v, time);
+}
+
 /*
  * Play word `word`, 1..VB_WORDS - 1, from words[]. Each step is a sound, a
  * time and a pitch: the tract glides to the sound over the time, at the key's

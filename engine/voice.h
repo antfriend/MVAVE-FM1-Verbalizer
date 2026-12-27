@@ -170,6 +170,17 @@ void vb_voice_release(vb_voice *v, int key);
 /* Words mode: say the word. */
 void vb_voice_word(vb_voice *v, int key);
 
+#ifndef VB_NO_EXTRAS
+/*
+ * One step of speech: glide to `sound` over `time` tract steps (700 us) at
+ * `key`'s pitch plus `quarter` quarter-semitones, `soft` for an unstressed
+ * one. Sounds are numbered as in the TTDB's slots, 0..vb_voice_sounds() - 1;
+ * any other number is the quiet one.
+ */
+void vb_voice_step(vb_voice *v, unsigned sound, unsigned time, int key, int quarter, bool soft);
+unsigned vb_voice_sounds(void);
+#endif
+
 /* Formants mode: queue the knobs' current tract settings at this key's pitch. */
 void vb_voice_formants(vb_voice *v, int key);
 

@@ -36,8 +36,8 @@ typedef struct {
 enum {
     /* the fourteen phonemes, in knob order */
     S_M, S_N, S_NG, S_W, S_Y, S_H, S_F, S_S, S_SH, S_V, S_Z, S_B, S_D, S_G,
-    /* only used by words */
-    S_QUIET, S_T, S_EE, S_IH, S_EH, S_AE, S_AH, S_OH, S_OO, S_R, S_L, S_UH
+    /* only used by words and speech (vb_voice_step) */
+    S_QUIET, S_T, S_EE, S_IH, S_EH, S_AE, S_AH, S_OH, S_OO, S_R, S_L, S_UH, S_AO, S_RR, S_UU, S_PP, S_KK, S_TH, S_DH, S_ZH
 };
 
 static const vb_sound sounds[] VB_DATA = {
@@ -67,7 +67,15 @@ static const vb_sound sounds[] VB_DATA = {
     [S_OO]    = { HZ(275),  HZ(850),  HZ(2400), HZ(3500),  23,   0,   0, 0,            0, 0 },
     [S_R]     = { HZ(450),  HZ(1200), HZ(1500), HZ(3050),  11,   0,   0, 0,            0, 0 },
     [S_L]     = { HZ(380),  HZ(950),  HZ(2700), HZ(3600),  19,   0,   0, 0,            0, 0 },
-    [S_UH]    = { HZ(650),  HZ(1300), HZ(2600), HZ(3100),  30,   0,   0, 0,            0, 0 }
+    [S_UH]    = { HZ(650),  HZ(1300), HZ(2600), HZ(3100),  30,   0,   0, 0,            0, 0 },
+    [S_AO]    = { HZ(600),  HZ(900),  HZ(2450), HZ(3500),  24,   0,   0, 0,            0, 0 },
+    [S_RR]    = { HZ(480),  HZ(1350), HZ(1650), HZ(3200),  26,   0,   0, 0,            0, 0 },
+    [S_UU]    = { HZ(440),  HZ(1050), HZ(2300), HZ(3400),  27,   0,   0, 0,            0, 0 },
+    [S_PP]    = { 0,        0,        0,        0,          0,   6,  14, HZ2(900),     0, 0 },
+    [S_KK]    = { 0,        0,        0,        0,          0,   0,  20, HZ2(2000),    0, 0 },
+    [S_TH]    = { HZ(350),  HZ(1400), HZ(2500), HZ(3500),   0,   3,   5, HZ2(6500),    0, 0 },
+    [S_DH]    = { HZ(300),  HZ(1400), HZ(2500), HZ(3500),  15,   2,   3, HZ2(6500),    0, 0 },
+    [S_ZH]    = { HZ(300),  HZ(2000), HZ(2500), HZ(3400),  14,   0,  10, HZ2(2700),    0, 0 }
 };
 
 /* The words, from word 1 (word 0, "blah", is go_blah()). Each step is a sound,
