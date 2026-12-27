@@ -240,7 +240,7 @@ Both sizes are built (2026-12-26): the grimoire's FM-1 store says the 24 words o
 
 Option 4 fits only at the cost of most of the free space. Ways to make room, each a decision for Dan:
 
-- **The knob popup's descriptions** are about 7 KB, the largest single item. They could be shortened, or compressed (a decoder costs a few hundred bytes).
+- **The knob popup's descriptions** were about 7 KB, the largest single item. Shortened to about 5 KB on 2026-12-27, which freed 2 KB. They could still be compressed (a decoder costs a few hundred bytes).
 - **The title page's text** (`title_text` is 878 bytes of code, plus its text).
 - **Moving text into the user partition** would free code space, but installs from the hub would arrive without it.
 

@@ -36,7 +36,7 @@ What is gone:
 What to know:
 
 - **The stock sound code is still in the image, but never runs.** It is inside M-VAVE's closed library, and the SDK's build refuses an image without it. The audio interrupt no longer calls it, so its processor time goes to the Verbalizer. On the device the library runs without complaint.
-- **The image is 450 KB of the 454 KB allowed, so 3.6 KB are free** (450,336 bytes, 2026-12-17; the knob popup's descriptions take about 7 KB of it).
+- **The image is 451 KB of the 454 KB allowed, so 3 KB are free** (450,860 bytes, 2026-12-27; the knob popup's descriptions take about 5 KB of it).
 - **It plays in stereo, through a port of the original's spatializer.** Each voice is placed by its key, low keys to the left, and the ECHO control picks one of the original's eight echo settings.
 
 ## The Verbalizer page
